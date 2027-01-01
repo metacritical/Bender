@@ -73,6 +73,24 @@ def check(work):
         ROOT / "test/c/wpo-state-call.c", lib, *LIBS, "-o", work / "linked")
     print(run(work / "linked").stdout.decode(), end="")
 
+    combined, gen, _ = compile_case("combined", GAME / "fasta.ben", "gen-random", BENDER_WPO_STATE_CHAIN="1")
+    assert "nx_state_chain_" in (gen / "native.c").read_text()
+    for options, enabled in [({}, True), ({"BENDER_GC_VERIFY":"1","BENDER_HEAP_VERIFY":"1"}, True),
+                             ({"BENDER_TIMESLICE":"1"}, True), ({"BENDER_NATIVE_NO_CONTINUATION":"1"}, False),
+                             ({"BENDER_NATIVE_FORCE_DEOPT":"1"}, False), ({"BENDER_NATIVE_S1B":"0"}, False)]:
+        result = run(combined, "1000", **options)
+        assert result.stdout == expected
+        count, = map(int, re.findall(rb"^state-chain commits=(\d+)$", result.stderr, re.M))
+        assert (0 < count <= 8000 if enabled else count == 0), (count, options)
+        print("producer/consumer",options,"commits",count)
+    labels = {row.split()[1]:row.split()[0] for row in (gen / "native-executors.txt").read_text().splitlines()}
+    leaf, parent = labels["gen-random"], labels["select-char"]
+    run(*CC, *flags, "-UNDEBUG", "-I", gen, "-iquote", ROOT / "src/core",
+        f"-DSTATE_CALL=nx_state_call_{leaf}", f"-DSTATE_CODE=nx_{leaf}_code",
+        f"-DSTATE_CHAIN=nx_state_chain_{parent}", f"-DCHAIN_CODE=nx_{parent}_code",
+        ROOT / "test/c/wpo-state-call.c", lib, *LIBS, "-o", work / "chain-linked")
+    print(run(work / "chain-linked").stdout.decode(), end="")
+
     # A bad denominator is encountered *after* the speculative SETU. Every
     # iteration must increment once, even when replay takes the real call.
     source = work / "counter.ben"

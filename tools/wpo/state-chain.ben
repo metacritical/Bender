@@ -1,0 +1,238 @@
+# Inline a captured numeric producer and a read-only consumer at the
+# consumer's caller. The only store is staged until the entire CFG has
+# reached an indexed return. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./cfg)
+(import ../bytecode-compat :as bc)
+
+(def- relations '{lt "<" gt ">" eq "==" neq "!="})
+
+# Trace every reaching definition back to a dominating initialization.
+# Slot reuse is legal: an integer, predicate and binary64 temporary in
+# the same VM slot have separate locals and cannot meet at a read.
+(defn- analyze [d]
+  (assert (and (= 2 (d :arity)) (<= 3 (d :slotcount) 32)
+               (<= 5 (length (d :bytecode)) 64)
+               (= [-1] (tuple #@(d :environments)))))
+  (def {:rows rows :preds preds :reachable reachable} (cfg/build d))
+  (def [load nested] rows)
+  (def [callee env binding] (load :args))
+  (def [result source] (nested :args))
+  (assert (and (= 'ldu (load :op)) (= 0 env) (= 'call (nested :op))
+               (= source callee) (>= callee 2) (>= result 2)))
+  (def kinds @{})
+  (def ops @{})
+  (def constants @{})
+  (var returns 0)
+  (eachp [pc row] rows
+    (def [a b] (row :args))
+    (def op (bc/canonical-op (row :op)))
+    (put ops pc op)
+    (assert (and (reachable pc) (empty? (row :may-defs))))
+    (each dest (row :defs) (assert (>= dest 2)))
+    (when (>= pc 2)
+      (each edge (row :successors) (assert (>= edge 2)))
+      (cond
+        (= op 'len) (assert (= 0 b))
+        (= op 'ldc) (do (assert (= not ((d :constants) b))) (put constants b true))
+        (= op 'call1) (assert (not= b 1))
+        (= op 'push) (assert (= 'tcall (get-in rows [(inc pc) :op])))
+        (= op 'tcall) (do (assert (and (= a 1) (= 'push ((rows (dec pc)) :op))
+                                        (= [(dec pc)] (tuple #@(preds pc)))))
+                          (++ returns))
+        (has-value? '[jmpno jmpif] op) (assert (and (= 2 (length (row :successors)))
+                                                    (> (last (row :successors)) pc)))
+        (or (relations op) (has-value? '[jmp ldi addim subim] op)) nil
+        (error :chain-operation)))
+    (put kinds pc
+      (cond (= pc 0) :closure (= pc 1) :number
+            (= op 'ldc) :not
+            (= op 'call1) (if (= b 0) :number :bool)
+            (relations op) :bool
+            (has-value? '[len ldi addim subim] op) :integer)))
+  (assert (pos? returns))
+  (defn kind [pc slot]
+    (assert (>= slot 2))
+    (def pending (array #@(preds pc)))
+    (def seen @{})
+    (var found nil)
+    (while (not (empty? pending))
+      (def pred (array/pop pending))
+      (unless (seen pred)
+        (put seen pred true)
+        (if (has-value? ((rows pred) :defs) slot)
+          (do
+            (assert (and (kinds pred) (or (nil? found) (= found (kinds pred)))))
+            (set found (kinds pred)))
+          (do (assert (pos? pred))
+              (each earlier (preds pred) (array/push pending earlier))))))
+    (assert found)
+    found)
+  (def comparisons @{})
+  (for pc 2 (length rows)
+    (def [a b c] ((rows pc) :args))
+    (def op (ops pc))
+    (cond
+      (= 'call1 op)
+      (if (= b 0) (assert (= :integer (kind pc c)))
+        (assert (and (= :not (kind pc b)) (= :bool (kind pc c)))))
+      (has-value? '[addim subim] op) (assert (= :integer (kind pc b)))
+      (relations op)
+      (do (def k (kind pc b))
+          (assert (and (= k (kind pc c))
+                       (or (= :integer k) (and (= :number k) (has-value? '[lt gt] op)))))
+          (put comparisons pc k))
+      (has-value? '[jmpno jmpif] op) (assert (= :bool (kind pc a)))
+      (= op 'push) (assert (= :integer (kind pc a)))))
+  {:rows rows :ops ops :kinds kinds :compare comparisons :result result
+   :binding binding :constants (sort (keys constants))})
+
+(defn verify [d] (try (analyze d) ([_] nil)))
+
+(def- support ```
+/* All declines after the producer division roll back its sticky status.
+ * No callback or safepoint can run in the speculative suffix. */
+#if defined(__aarch64__)
+#define NX_CHAIN_SAVE() uint64_t status; __asm__ volatile("mrs %0, fpsr" : "=r"(status) :: "memory")
+#define NX_CHAIN_RESTORE() __asm__ volatile("msr fpsr, %0" :: "r"(status) : "memory")
+#else
+#define NX_CHAIN_SAVE() uint32_t status; __asm__ volatile("stmxcsr %0" : "=m"(status) :: "memory")
+#define NX_CHAIN_RESTORE() __asm__ volatile("ldmxcsr %0" :: "m"(status) : "memory")
+#endif
+#ifdef BENDER_WPO_STATE_CALL_PROBE
+static BENDER_THREAD_LOCAL unsigned long long nx_chain_commits;
+static void __attribute__((destructor)) nx_chain_report(void) {
+  fprintf(stderr, "state-chain commits=%llu\n", nx_chain_commits);
+}
+#endif
+static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, size_t size) {
+  return p && q && length <= UINTPTR_MAX - p && size <= UINTPTR_MAX - q &&
+         (p + length <= q || q + size <= p);
+}
+```)
+
+(defn- suffix [out proof]
+  (def {:rows rows :ops ops :kinds kinds :compare comparisons} proof)
+  (def prefix {:integer "i" :number "x" :bool "b"})
+  (def types {:integer "int32_t" :number "double" :bool "int"})
+  (def declared @{})
+  (for pc 1 (length rows)
+    (when-let [p (prefix (kinds pc))]
+      (def name (string p (first ((rows pc) :defs))))
+      (unless (declared name)
+        (out "  " (types (kinds pc)) " " name ";")
+        (put declared name true))))
+  (out "  int32_t ticks = 2, key; unsigned loops = 0; Bender element;")
+  (out "  NX_CHAIN_SAVE();")
+  (out "  x" (proof :result) " = " (proof :quotient) ";")
+  (for pc 2 (length rows)
+    (def op (ops pc))
+    (def [a b c] ((rows pc) :args))
+    (def edges ((rows pc) :successors))
+    (out "p" pc ":;")
+    (cond
+      (= op 'ldi) (out "  i" a " = " b ";")
+      (= op 'len) (out "  i" a " = input->count;")
+      (= op 'ldc) nil
+      (has-value? '[addim subim] op)
+      (out "  if (__builtin_" (if (= op 'addim) "add" "sub") "_overflow(i" b ", " c ", &i" a ")) goto abort_chain;")
+      (relations op)
+      (do (def p (prefix (comparisons pc)))
+          (out "  b" a " = " p b " " (relations op) " " p c ";"))
+      (= op 'call1)
+      (do
+        (out "  ++ticks;")
+        (if (= b 0)
+          (do
+            (out "  if ((uint32_t)i" c " >= (uint32_t)input->count) goto abort_chain;")
+            (out "  element = input->data[i" c "];")
+            (out "  if ((element.u64 << 1) && ((element.u64 << 1) < UINT64_C(0x0020000000000000) ||")
+            (out "      (element.u64 << 1) >= UINT64_C(0xffe0000000000000))) goto abort_chain;")
+            (out "  x" a " = bender_unwrap_number(element);"))
+          (out "  b" a " = !b" c ";")))
+      (= op 'jmp)
+      (do (when (<= (first edges) pc)
+            (out "  if (++loops > 128) goto abort_chain;")
+            (out "  ++ticks;"))
+          (out "  goto p" (first edges) ";"))
+      (has-value? '[jmpno jmpif] op)
+      (out "  if (" (if (= op 'jmpno) "!" "") "b" a ") goto p" (last edges) ";")
+      (= op 'push) (out "  key = i" a ";")
+      (= op 'tcall) (out "  goto finish;")
+      (error :chain-op)))
+  (out "finish:")
+  (out "  if ((uint32_t)key >= (uint32_t)length || !bender_native_state_chain_commit(ticks + 1)) goto abort_chain;"))
+
+(defn- body [out id proof leaf spec]
+  (def [cell value] (spec :store))
+  (out "static const BenderNativeCode nx_" id "_code;")
+  (out "static int __attribute__((noinline)) nx_state_chain_" id "(BenderFiber *f, Bender outer, Bender *dst) {")
+  (out "  Bender *args = f->data + f->stackstart;")
+  (out "  if (!bender_checktype(args[0], BENDER_ARRAY) || !bender_checktype(args[1], BENDER_STRING)) return 0;")
+  (out "  uintptr_t sp;")
+  (out "#if defined(__aarch64__)")
+  (out "  __asm__ volatile(\"mov %0, sp\" : \"=r\"(sp));")
+  (out "#else")
+  (out "  __asm__ volatile(\"mov %%rsp, %0\" : \"=r\"(sp));")
+  (out "#endif")
+  (out "  if (!nx_wpo_chain_fp_ok()) return 0;")
+  (out "  Bender *v = bender_native_state_chain(f, outer, &nx_" id "_code, " (proof :binding)
+       ", &nx_" leaf "_code, " (spec :last-slot) ", sp);")
+  (out "  if (!v) return 0;")
+  (each i (proof :constants)
+    (out "  Bender c" i " = bender_unwrap_function(outer)->def->constants[" i "];")
+    (out "  if (!bender_checktype(c" i ", BENDER_CFUNCTION) ||")
+    (out "      !bender_native_is_not_cfun(bender_unwrap_cfunction(c" i "))) return 0;"))
+  (out "  const BenderArray *input = bender_unwrap_array(args[0]);")
+  (out "  const uint8_t *bytes = bender_unwrap_string(args[1]);")
+  (out "  int32_t length = bender_string_length(bytes);")
+  (out "  uintptr_t store = (uintptr_t)&v[" cell "];")
+  (out "  if ((uint32_t)input->count > 4096 || input->capacity < input->count || length <= 0 ||")
+  (out "      !nx_chain_separate((uintptr_t)input->data, input->count * sizeof(Bender), store, sizeof(Bender)) ||")
+  (out "      !nx_chain_separate((uintptr_t)input->data, input->count * sizeof(Bender),")
+  (out "                         (uintptr_t)f->data, f->capacity * sizeof(Bender)) ||")
+  (out "      !nx_chain_separate((uintptr_t)bytes, (size_t)length, store, sizeof(Bender))) return 0;")
+  (each line (spec :lines) (out line))
+  (suffix out (assoc proof :quotient (spec :result)))
+  (out "  v[" cell "] = bender_wrap_number((double)" value ");")
+  (out "  *dst = bender_wrap_integer(bytes[key]);")
+  (out "  NX_STATE_COMMITTED();")
+  (out "#ifdef BENDER_WPO_STATE_CALL_PROBE")
+  (out "  ++nx_chain_commits;")
+  (out "#endif")
+  (out "  return 1;")
+  (out "abort_chain:")
+  (out "  NX_CHAIN_RESTORE();")
+  (out "  return 0;\n}"))
+
+(defn- site [id]
+  (fn [out pc dst]
+    (out "#ifdef NX_STATE_CALL_ENABLED")
+    (out "  if (nxargc_ == 2 && nx_state_chain_" (string id) "(f, nxcallee_, &s[" (string dst) "])) {")
+    (out "    f->stacktop = f->stackstart;")
+    (out "    NX_CONT(); NX_RETIRE(" (string pc) ");")
+    (out "    goto L" (string (inc pc)) ";")
+    (out "  }")
+    (out "#endif")))
+
+(defn prepare [defs callers edges sites plans]
+  (def eligible @{})
+  (each id callers
+    (def leaf (get-in edges [id 1]))
+    (when (and (number? leaf) (plans leaf) (get-in sites [id 1]))
+      (when-let [proof (verify ((defs id) :d))]
+        (put eligible id [proof leaf]))))
+  (def used @{})
+  (each id callers
+    (def code (get-in defs [id :d :bytecode]))
+    (eachp [pc target] (get edges id {})
+      (when (and (number? target) (eligible target) (< pc (dec (length code)))
+                 (= 'call ((code pc) 0)))
+        (unless (sites id) (put sites id @{}))
+        (put (sites id) pc (site target))
+        (put used target true))))
+  (unless (empty? used)
+    (fn [out]
+      (out support)
+      (each id (sort (keys used))
+        (def [proof leaf] (eligible id))
+        (body out id proof leaf (plans leaf))))))

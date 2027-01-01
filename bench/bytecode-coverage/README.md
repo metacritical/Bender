@@ -156,6 +156,18 @@ tests observer and interrupt refusal, and checks a post-store failure
 against the interpreter. `--no-wpo` disables the experiment.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+`BENDER_WPO_STATE_CHAIN=1` additionally attempts a two-argument
+read-only consumer whose first operation calls the captured producer.
+The consumer may compare numeric array elements, update integer indices,
+branch and return an indexed string byte. A complete CFG proof checks
+reaching definitions, push/tail pairing and primitive identities. Both
+frames must fit. The limit is 64 instructions, 32 slots, 4,096 elements
+and 128 backedges. Both calls, all taken backedges, primitive calls and
+the indexed tail consume polls. Failure restores FP status and leaves
+the argument stack and producer cell untouched for normal execution.
+`test-wpo-state` also exercises this opt-in path. AI-authored by OpenAI
+GPT-6.3 Astra.
+
 ### FASTA source comparison
 
 On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL, start from a

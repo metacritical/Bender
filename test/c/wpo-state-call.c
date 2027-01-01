@@ -58,6 +58,70 @@ static void hit(BenderFiber *f, Bender callee, Bender *cell, unsigned seed) {
     assert(result.u64 == bender_wrap_number(residue / 139968).u64);
 }
 
+/* One outer call, one producer, two unary calls per visited element,
+ * one poll per backedge and one indexed tail. Refusal at every shorter
+ * budget must leave both the result and the argument stack replayable.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+#ifdef STATE_CHAIN
+static void chains(BenderFiber *f, Bender consumer, Bender receiver, Bender chars, Bender *cells) {
+    BenderArray *a = bender_unwrap_array(receiver);
+    Bender *args = f->data + f->stackstart;
+    assert(f->stacktop == f->stackstart && f->stackstart + 2 < f->capacity);
+    args[0] = receiver;
+    args[1] = chars;
+    f->stacktop += 2;
+    double next = fmod(42.0 * 3877.0 + 29573.0, 139968.0);
+    double fraction = next / 139968.0;
+    for (int i = 0; i <= 4; ++i) {
+        int cost = i < 4 ? 3 * i + 5 : 3 * i + 3;
+        for (int k = 0; k < 4; ++k) a->data[k] = bender_wrap_number(k < i ? fraction : 1.0);
+        for (int budget = 0; budget <= cost + 1; ++budget) {
+            cells[4] = bender_wrap_integer(42);
+            Bender dst = bender_wrap_integer(-3);
+            bender_vm.quantum_remaining = budget;
+            uint64_t edges = bender_vm.native_continuations;
+            assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+            int before = fetestexcept(FE_ALL_EXCEPT);
+            int ok = STATE_CHAIN(f, consumer, &dst);
+            assert(ok == (budget > cost));
+            assert(bender_vm.quantum_remaining == budget - ok * cost);
+            assert(bender_vm.native_continuations == edges + 2 * ok);
+            assert(bender_unwrap_number(cells[4]) == (ok ? next : 42.0));
+            assert(bender_unwrap_number(dst) == (ok ? "abcd"[i < 4 ? i : 3] : -3));
+            assert(f->stacktop == f->stackstart + 2);
+            assert(args[0].u64 == receiver.u64 && args[1].u64 == chars.u64);
+            if (!ok) assert(before == fetestexcept(FE_ALL_EXCEPT));
+        }
+    }
+    cells[4] = bender_wrap_integer(42);
+    Bender sentry = bender_wrap_false(), saved = cells[5];
+    bender_vm.quantum_remaining = 100;
+    for (int i = 0; i < 6; ++i) {
+        int32_t limit = f->maxstack;
+        Bender *data = a->data;
+        if (i == 0) a->data[3].u64 = UINT64_C(0x7ff0000000000001);
+        if (i == 1) cells[5] = bender_wrap_nil();
+        if (i == 2) a->data = cells + 1;
+        if (i == 3) f->maxstack = f->stacktop + 3;
+        if (i == 4) bender_vm.auto_suspend = 1;
+        if (i == 5) args[1] = bender_wrap_nil();
+        assert(!feclearexcept(FE_ALL_EXCEPT));
+        assert(!STATE_CHAIN(f, consumer, &sentry));
+        assert(!fetestexcept(FE_ALL_EXCEPT));
+        assert(bender_vm.quantum_remaining == 100 && bender_unwrap_number(cells[4]) == 42);
+        assert(sentry.u64 == bender_wrap_false().u64);
+        cells[5] = saved;
+        a->data = data;
+        a->data[3] = bender_wrap_number(fraction);
+        f->maxstack = limit;
+        bender_vm.auto_suspend = 0;
+        args[1] = chars;
+    }
+    f->stacktop -= 2;
+    puts("PASS state chain: ties, exhaustion, late refusals, FP status and exact poll budgets");
+}
+#endif
+
 int main(void) {
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
@@ -67,8 +131,13 @@ int main(void) {
         "(do (def factory (fn [unused modulus factor bias]"
         " (var seed 42) (defn gen-random []"
         " (set seed (% (+ (* seed factor) bias) modulus))"
-        " (/ (* 1.0 seed) modulus)) gen-random))"
-        " [factory (factory nil 139968 3877 29573) (factory nil 139968 3877 29573)])",
+        " (/ (* 1.0 seed) modulus))"
+        " (defn select-char [cum chars] (def r (gen-random)) (var i 0) (def n (length cum))"
+        " (while (and (< i n) (not (< r (cum i)))) (++ i))"
+        " (if (= i n) (chars (- n 1)) (chars i)))"
+        " [gen-random select-char]))"
+        " (def pair (factory nil 139968 3877 29573))"
+        " [factory (pair 0) ((factory nil 139968 3877 29573) 0) (pair 1) @[0 0 0 0] \"abcd\"])",
         "state-test", &objects));
     bender_gcroot(objects);
     BenderTuple all = bender_unwrap_tuple(objects);
@@ -77,6 +146,9 @@ int main(void) {
     BenderFunction *other = bender_unwrap_function(all[2]);
     assert(first != other && first->def == other->def);
     assert(bender_native_register(first, &STATE_CODE));
+#ifdef STATE_CHAIN
+    assert(bender_native_register(bender_unwrap_function(all[3]), &CHAIN_CODE));
+#endif
     Bender args[] = {bender_wrap_nil(), bender_wrap_integer(139968),
                      bender_wrap_integer(3877), bender_wrap_integer(29573)};
     BenderFiber *f = bender_fiber(factory, 128, 4, args);
@@ -91,6 +163,10 @@ int main(void) {
     Bender *seed = &v[4];
     bender_vm.quantum = 1;
     assert(!fesetenv(FE_DFL_ENV));
+#ifdef STATE_CHAIN
+    assert(v[5].u64 == all[1].u64);
+    chains(f, all[3], all[4], all[5], v);
+#endif
     for (unsigned i = 0; i < 139968; ++i) hit(f, all[1], seed, i);
     Bender saved = *seed;
     hit(f, all[2], other->envs[0]->as.values + 4, 873);

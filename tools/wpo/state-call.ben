@@ -7,6 +7,7 @@
 (import ../native-captured-state-wpo :as captured)
 (import ../native-exact-divide :as exact)
 (import ../bytecode-compat :as bc)
+(import ./state-chain :as chain)
 
 (def- arithmetic '{add "+" addim "+" mul "*" mulim "*" rem "%" div "/" divim "/"})
 
@@ -146,6 +147,8 @@ static void __attribute__((destructor)) nx_state_report(void) {
         (when (plans rep)
           (unless (sites id) (put sites id @{}))
           (put (sites id) pc (call rep))))))
+  (def emit-chain (when (= "1" (os/getenv "BENDER_WPO_STATE_CHAIN"))
+                    (chain/prepare defs callers edges sites plans)))
   (unless (empty? sites)
     (fn [emit]
       (defn out [& xs] (emit (string #@xs)))
@@ -153,4 +156,5 @@ static void __attribute__((destructor)) nx_state_report(void) {
       (out (exact/positive-u32 "nx_state_u32"))
       (each rep (sort (keys plans))
         (when (plans rep) (body out rep (plans rep))))
+      (when emit-chain (emit-chain out))
       (out "#endif"))))

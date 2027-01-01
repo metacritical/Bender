@@ -35,6 +35,13 @@ BENDER_API Bender *bender_native_state_call(BenderFiber *f, Bender callee,
         const BenderNativeCode *code, int32_t last_slot, uintptr_t sp);
 /* Final poll and accounting. On success the generated store is mandatory. */
 BENDER_API int bender_native_state_commit(void);
+/* Two fixed frames, one captured store. The generated suffix may read
+ * disjoint indexed data but must roll back FP status on any refusal.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API Bender *bender_native_state_chain(BenderFiber *f, Bender outer,
+        const BenderNativeCode *parent, int32_t binding,
+        const BenderNativeCode *leaf, int32_t last_slot, uintptr_t sp);
+BENDER_API int bender_native_state_chain_commit(int32_t ticks);
 /* AI-authored (Phase 3h step 5, src/core/native_strip_call.c): the entry
  * gate of loop strips with inlined call sites: 1 when the fiber state the
  * inlined calls' JOP_CALL would consult lets them run in place. */

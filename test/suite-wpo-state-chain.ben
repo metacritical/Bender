@@ -1,0 +1,32 @@
+# Prove the complete consumer, including all exits and both sides of a
+# join. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/state-chain :as chain)
+(start-suite)
+(defn factory [draw]
+  (fn [a bytes]
+    (def x (draw))
+    (var i 0)
+    (def n (length a))
+    (while (and (< i n) (not (< x (a i)))) (++ i))
+    (if (= i n) (bytes (- n 1)) (bytes i))))
+(def d (disasm (factory (fn [] 0.5))))
+(def proof (chain/verify d))
+(assert proof)
+(assert (= 0 (proof :binding)))
+(assert (= 1 (length (proof :constants))))
+(assert (nil? (chain/verify (assoc d :arity 1))))
+(assert (nil? (chain/verify (assoc d :slotcount 33))))
+(assert (nil? (chain/verify (assoc d :constants [inc]))))
+(assert (nil? (chain/verify (assoc d :environments [0]))))
+(def words (array #@(d :bytecode-words)))
+(eachp [pc old] words
+  (put words pc (+ 128 old))
+  (assert (nil? (chain/verify (assoc d :bytecode-words words))))
+  (put words pc old))
+(defn refuse [draw]
+  [(fn [a bytes] (def x (draw)) (put a 0 x) (bytes 1))
+   (fn [a bytes] (def x (draw)) (if (< x (a 0)) (bytes 0) (draw)))
+   (fn [a bytes] (def x (draw)) (bytes x))])
+(each f (refuse (fn [] 1)) (assert (nil? (chain/verify (disasm f)))))
+(end-suite)
