@@ -377,6 +377,10 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
 #include "wpo-retain-update.h"
 #endif
 
+#ifdef REVERSE_INTERVAL
+#include "wpo-retain-reverse.h"
+#endif
+
 #ifdef READ_VALUE
 /* On the final pass, suspend after the loaded cell has changed but before
  * either store of the saved value. The VM must see the boxed copy.
@@ -454,7 +458,9 @@ int main(int argc, char **argv) {
     assert(!bender_dostring(env, argv[1], "retain", &functions));
     bender_gcroot(functions);
     BenderTuple pair = bender_unwrap_tuple(functions);
-#if defined(UPDATE_CELL)
+#if defined(REVERSE_INTERVAL)
+    check_reversals();
+#elif defined(UPDATE_CELL)
     update_cell(pair, 3, 10, 9, 0);
     update_cell(pair, 3, 11, 12, 0);
     update_cell(pair, 3, 12, 17, 1);

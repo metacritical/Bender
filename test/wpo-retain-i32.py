@@ -15,6 +15,7 @@ CLI = BUILD / "bender"
 GAME = ROOT / "bench/benchmarksgame"
 COUNTS = re.compile(rb"^wpo-retained regions=(\d+) calls=(\d+)$", re.M)
 BATCHES = re.compile(rb"^wpo-retained updates=(\d+) shifts=(\d+)$", re.M)
+PACKED = re.compile(rb"^wpo-retained packed=(\d+)$", re.M)
 PROGRAM = """(defn adjust [dest src]
   (def n (length dest))
   (for i 0 n (put dest i (src i)))
@@ -98,7 +99,8 @@ def qualify(work):
         defs = {v[1]: v[0] for v in (s.split() for s in (gen / "native-executors.txt").read_text().splitlines())}
         run(*shlex.split(os.environ.get("CC", "cc")), "-O3", "-fwrapv", "-ffp-contract=off", *flags,
             "-fno-fast-math", "-UNDEBUG", "-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_WPO_UNBOXED_PROBE",
-            f"-DCALLER=nx_{defs['process']}_code", f"-DLEAF=nx_{defs['adjust']}_code",
+             f"-DCALLER=nx_{defs['process']}_code", f"-DLEAF=nx_{defs['adjust']}_code",
+             f"-DREVERSE_WRITER=nx_wpo_unboxed_{defs['adjust']}_retained",
             "-I", gen, "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
             "-iquote", ROOT / "src/core", ROOT / "test/c/wpo-retain-i32.c", BUILD / "libbender.a",
             *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", work / "linked")
@@ -137,8 +139,13 @@ def qualify(work):
     for marker in ("Retained forward shift", "Retained integer update and reload"):
         assert code.count(marker) == 1
         assert marker not in (work / "permutation-native/native.c").read_text()
-    (updates, shifts), = BATCHES.findall(run(bounded, "7").stderr)
+    probe = run(bounded, "7")
+    (updates, shifts), = BATCHES.findall(probe.stderr)
     assert int(updates) > 4900 and int(shifts) > 4900, (updates, shifts)
+    assert "Packed interval reversal" in code and "vqtbx1q_u8" in code
+    packed = int(PACKED.findall(probe.stderr)[0])
+    assert packed == 0 or packed == int(COUNTS.findall(probe.stderr)[0][1])
+    print("permutation: packed calls", packed)
     # Preserve the pre-loop value through the intervening array updates.
     # AI-authored by OpenAI GPT-6.3 Astra.
     assert "temp_37 = decoded[index];" in code
@@ -154,6 +161,45 @@ def qualify(work):
         assert hits_with_bounds > 0, n
         assert compare(bounded,[n],expected,BENDER_NATIVE_FORCE_DEOPT="1") == (0,0)
     print("permutation: regions",regions,"commits",hits,"full-barrier fallback passed")
+
+    # An independent interval, arbitrary bytes, and both induction values
+    # in the return expression. AI-authored by OpenAI GPT-6.3 Astra.
+    reverse = work / "reverse.ben"
+    reverse.write_text("""(defn adjust [dst src]
+  (def n (length dst))
+  (for i 0 n (put dst i (src i)))
+  (var i (src 0))
+  (var j (src 1))
+  (while (< i j)
+    (def t (dst i))
+    (put dst i (dst j))
+    (put dst j t)
+    (++ i)
+    (-- j))
+  (- (+ i (dst 0)) j))
+(defn process [dst src n value k]
+  (var sum 0)
+  (for i 0 n
+    (+= sum (adjust dst src))
+    (put src k value))
+  sum)
+(def args (dyn :args))
+(def n (scan-number (args 1)))
+(def src (array/new-filled n 9))
+(def dst (array/new-filled n nil))
+(print (process dst src 17 (scan-number (args 2)) 0))
+(print (string/format "%q %q" src dst))
+""")
+    reverse_image = compile_program("reverse", reverse, bounds=True)
+    assert "Packed interval reversal" in (work / "reverse-native/native.c").read_text()
+    for flags in (["-DREVERSE_INTERVAL"], ["-DREVERSE_INTERVAL", "-DBENDER_RETAIN_SCALAR"]):
+        check_linked("reverse", reverse.read_text().split("(def args")[0], flags)
+    for v in ("0", "3", "9", "256", "-0.0", "9.25"):
+        args = ["11", v]
+        expected = run(CLI, "--no-jit", reverse, *args, BENDER_NATIVE_EXECUTORS="0").stdout
+        for options in ({}, {"BENDER_NATIVE_FORCE_DEOPT":"1"}, {"BENDER_TIMESLICE":"1"},
+                        {"BENDER_HEAP_VERIFY":"1", "BENDER_GC_VERIFY":"1"}):
+            compare(reverse_image, args, expected, **options)
 
     # At capacity, a strict i < end test protects dst[i] but not src[i+1].
     # Preserve all earlier stores on refusal and resume at the loop header.

@@ -1,0 +1,128 @@
+# Refine two-ended induction proofs into reversals of a byte-sized slice.
+# The rest of the writer, including its enclosing control flow, still uses
+# the ordinary SSA emitter. AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn- check [ok] (unless ok (error :packed-reverse)))
+
+(defn- classify [plan full bounds]
+  (def {:flow flow :rows rows} plan)
+  (def records (flow :values))
+  (defn input [pc k] (get-in flow [:uses pc k :value]))
+  (defn op [pc] (get-in rows [pc :op]))
+  (defn definition [id pc]
+    (and (= :def ((records id) :kind)) (= pc ((records id) :pc))))
+  (check (and (plan :retain-i32) (= :preserved (plan :fp-status))
+              (= [:array :array] (plan :guards)) (= 0 (plan :write-arg))
+              (= [1] (full :sources))))
+  # The initial fill must copy source[i] with no transformation. Retain
+  # the original fill loop for all other live values and poll accounting.
+  (def fill (full :fill))
+  (def read-pc ((records (input fill 2)) :pc))
+  (check (and (definition (input fill 2) read-pc) (get-in full [:bounded read-pc])
+              (= 1 (input read-pc 0)) (= (input fill 1) (input read-pc 1))))
+  (def headers @{})
+  (def inner @{})
+  (def loads @{})
+  (eachp [[_ h] proof] (bounds :entries)
+    (when (and (>= h (full :exit)) (proof :inclusive)
+               (= [(+ h 2) (+ h 9)] (get-in rows [(inc h) :successors])))
+      (def {:lo lo :hi hi} proof)
+      (defn at [k] (+ h k))
+      (defn operand [k n] (input (at k) n))
+      (check (and (= "+" (get-in proof [:steps (at 6)]))
+                  (= "-" (get-in proof [:steps (at 7)]))
+                  (= 'put (op (at 4))) (= 'put (op (at 5)))
+                  (all |(= 0 (operand $ 0)) [2 3 4 5])
+                  (= lo (operand 2 1) (operand 4 1))
+                  (= hi (operand 3 1) (operand 5 1))
+                  (definition (operand 4 2) (at 3))
+                  (definition (operand 5 2) (at 2))))
+      (var polls 1)
+      (each k [2 3]
+        (def code (op (at k)))
+        (check (has-value? '[call1 in get] code))
+        (when (= 'call1 code) (++ polls)))
+      # Only the tested induction phis can carry state across an iteration.
+      # No intermediate value may escape to an enclosing loop or an exit.
+      (each v records
+        (def pc (v :pc))
+        (when (and pc (<= h pc (at 8)))
+          (if (= :phi (v :kind))
+            (check (and (= h pc) (has-value? [lo hi] (v :id))))
+            (when (> pc (inc h))
+              (each u (v :users)
+                (check (if (= :phi (u :kind))
+                         (and (= (at 8) (u :pred)) (has-value? [lo hi] (u :value)))
+                         (<= (at 2) (u :pc) (at 8)))))))))
+      (put headers h {:lo lo :hi hi :polls polls})
+      (for pc (+ h 2) (+ h 9) (put inner pc true))))
+  (check (not (empty? headers)))
+  (eachp [pc row] rows
+    (unless (or (inner pc) (= pc fill))
+      (def code (row :op))
+      (check (not (has-value? '[put puti] code)))
+      (when (and (has-value? '[call1 calli in get inim geti] code) (= 0 (input pc 0)))
+        (check (and (has-value? '[calli inim geti] code) (<= 0 ((row :args) 2) 15)))
+        (put loads pc true))))
+  {:headers headers :inner inner :loads loads :fill fill})
+
+(defn select [plan full bounds]
+  (try (classify plan full bounds) ([_] nil)))
+
+(def guard ```
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__clang__) && \
+    !defined(__AARCH64EB__) && !defined(BENDER_RETAIN_SCALAR)
+```)
+
+(defn dispatch [out name]
+  # The retained caller initializes at least 16 cells of its 128-cell
+  # decoded bank. Out-of-range lanes can only force scalar execution.
+  (out guard)
+  (out ```
+  if ((uint32_t)ls_0->count <= 16u) {
+    uint32x4_t a = vreinterpretq_u32_s32(vld1q_s32(decoded));
+    uint32x4_t b = vreinterpretq_u32_s32(vld1q_s32(decoded + 4));
+    uint32x4_t c = vreinterpretq_u32_s32(vld1q_s32(decoded + 8));
+    uint32x4_t d = vreinterpretq_u32_s32(vld1q_s32(decoded + 12));
+    if (vmaxvq_u32(vmaxq_u32(vmaxq_u32(a, b), vmaxq_u32(c, d))) <= 255u) {
+      uint8x16_t lanes = vcombine_u8(vmovn_u16(vcombine_u16(vmovn_u32(a), vmovn_u32(b))),
+                                    vmovn_u16(vcombine_u16(vmovn_u32(c), vmovn_u32(d))));
+```)
+  (out "      return " name "_packed(ls_0, ls_1, cells, decoded, cache, polls, result, lanes);")
+  (out "    }\n  }\n#endif"))
+
+(defn reverse-loop [out proof]
+  (def lo (string "ls_" (proof :lo)))
+  (def hi (string "ls_" (proof :hi)))
+  # The interval guard has already checked the inclusive high endpoint
+  # for nonempty loops. TBX leaves indices >=16 unchanged; a subtraction
+  # past the right edge wraps to 241..255. Update both live-out endpoints.
+  (out "  if (" lo " < " hi ") { /* Packed interval reversal */")
+  (out "    int32_t n = (" hi " - " lo " + 1) / 2;")
+  (out "    if ((latches += n) > 128) return 0;")
+  (out "    ticks += " (string (proof :polls)) " * n;")
+  (out "    const uint8x16_t ramp = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};")
+  (out "    uint8x16_t off = vsubq_u8(ramp, vdupq_n_u8((uint8_t)" lo "));")
+  (out "    uint8x16_t idx = vsubq_u8(vdupq_n_u8((uint8_t)" hi "), off);")
+  (out "    if (" lo " != 0) idx = vorrq_u8(idx, vcgtq_u8(off, vdupq_n_u8((uint8_t)(" hi " - " lo "))));")
+  (out "    lanes = vqtbx1q_u8(lanes, lanes, idx);")
+  (out "    " lo " += n; " hi " -= n;\n  }"))
+
+(defn read-cell [out row dst]
+  (def i (string ((row :args) 2)))
+  (out "  if (" i " >= original->count) return 0;")
+  (when (= 'calli (row :op)) (out "  ++ticks;"))
+  (out "  " dst " = vgetq_lane_u8(lanes, " i ");"))
+
+(def commit ```
+  {
+  uint16x8_t low = vmovl_u8(vget_low_u8(lanes)), high = vmovl_u8(vget_high_u8(lanes));
+  vst1q_s32(cells, vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(low))));
+  vst1q_s32(cells+4, vreinterpretq_s32_u32(vmovl_u16(vget_high_u16(low))));
+  vst1q_s32(cells+8, vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(high))));
+  vst1q_s32(cells+12, vreinterpretq_s32_u32(vmovl_u16(vget_high_u16(high))));
+#ifdef BENDER_WPO_UNBOXED_PROBE
+  ++nx_retained_packed;
+#endif
+  }
+```)

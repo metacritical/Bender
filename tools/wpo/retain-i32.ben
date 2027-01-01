@@ -247,11 +247,13 @@
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_updates, nx_retained_shifts;
+static BENDER_THREAD_LOCAL uint64_t nx_retained_packed;
 static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
           nx_retained_regions, nx_retained_calls);
   fprintf(stderr, "wpo-retained updates=%" PRIu64 " shifts=%" PRIu64 "\n",
           nx_retained_updates, nx_retained_shifts);
+  fprintf(stderr, "wpo-retained packed=%" PRIu64 "\n", nx_retained_packed);
 }
 #endif
 static inline int nx_retained_number(Bender value) {
@@ -322,6 +324,8 @@ static inline double nx_retained_operand(Bender value) {
     (out "  int32_t " (iv i) ";")
     (when (= :guard (narrow i))
       (out "  if (!nx_i32_decode(" (slot i) ".u64, &" (iv i) ")) return " start ";")))
+  (when (= "1" (os/getenv "BENDER_WPO_I32_BOUNDS"))
+    (out "  memset(decoded, 0, 16 * sizeof(*decoded));"))
   (out "  for (int32_t i = 0; i < " src "->count; ++i)")
   (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return " start ";")
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_regions;\n#endif")
