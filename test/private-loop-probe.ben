@@ -5,7 +5,7 @@
 (import ../tools/native-loop-strip-private-emit :as emit)
 (import ../tools/native-loop-strip-int :as ints)
 (os/setenv "BENDER_WPO_PRIVATE_COUNTDOWN" "1")
-(os/setenv "BENDER_WPO_MACHINE_DOUBLE" "1")
+(os/setenv "BENDER_WPO_PRIVATE_DOUBLE" "1")
 (defn make-stop [limit]
   (fn [v]
     (var x v) (var i 0)

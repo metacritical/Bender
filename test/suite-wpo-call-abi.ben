@@ -416,7 +416,7 @@
 
   (def experimental (string dir "/experimental"))
   (def opt-in @{"BENDER_WPO_I32_PERMUTATION" "1" "BENDER_WPO_FOLD_SPINE" "1"
-                "BENDER_WPO_PRIVATE_COUNTDOWN" "1" "BENDER_WPO_MACHINE_DOUBLE" "1"})
+                "BENDER_WPO_PRIVATE_COUNTDOWN" "1" "BENDER_WPO_PRIVATE_DOUBLE" "1"})
   (def [erc _ eerr] (run-capture [bender-exe "build" src "--production" "--no-incremental"
                                   "--no-pgo" "-o" experimental] opt-in))
   (assert (= erc 0) (string "experimental build failed: " eerr))

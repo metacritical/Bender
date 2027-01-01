@@ -26,9 +26,10 @@ def check_settings(source):
                                        env={**env, **(overrides or {})})
         return dict(line.split('=', 1) for line in data.splitlines())
 
-    captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY'.split()
+    captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS'.split()
+    private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE']
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
-              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured
+              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured + private
     defaults = {'BENDER_WPO_' + name: '1' for name in passes}
     defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
@@ -53,7 +54,7 @@ def check_settings(source):
     assert disabled['BENDER_WPO_STATE_CALL'] == disabled['BENDER_WPO_I32_RETAIN'] == '0'
     assert disabled['BENDER_WPO_STATE_CHAIN'] == disabled['BENDER_WPO_STATE_REPEAT'] == '0'
     assert disabled['BENDER_WPO_STATE_CARRY'] == '0'
-    promoted = {'BENDER_WPO_' + k: '1' for k in ['GLOBAL_ARRAYS', 'SLICE_HIT', *captured]}
+    promoted = {'BENDER_WPO_' + k: '1' for k in ['GLOBAL_ARRAYS', 'SLICE_HIT', *captured, *private]}
     for args in [('--dev',), ('--release',), ('--production', '--no-native'),
                  ('--production', '--no-wpo')]:
         actual = settings(*args, overrides=promoted)
@@ -109,6 +110,7 @@ def check_captured_calls():
         cases.append((name, flags, {'BENDER_WPO_STATE_CARRY': '0'}, '11111'))
     cases.append(('no-repeat', ['--production'], {'BENDER_WPO_STATE_CARRY': '1',
                                                  'BENDER_WPO_STATE_REPEAT': '0'}, '11110'))
+    cases.append(('no-counters', ['--production'], {'BENDER_WPO_STATE_COUNTERS': '0'}, '11111'))
     for name, flags, switches, bits in cases:
         exe = work / name
         subprocess.run([CLI, 'build', source, *flags, '--no-pgo', '--no-jit',
@@ -118,9 +120,32 @@ def check_captured_calls():
         actual = ''.join('1' if marker in code else '0' for marker in markers)
         assert actual == bits, (name, actual, bits)
         assert ('nx_chain_consume_' in code) == (bits.endswith('1') and not name.startswith('boxed-')), name
+        assert ('++counter_4;' in code) == ('nx_chain_consume_' in code and name != 'no-counters'), name
+        assert 'nx_repeat_number(ctx.input->data[i])' not in code
         for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
             assert subprocess.check_output([exe, '1000'], cwd=work, timeout=30,
                                            env={**env, **extra}) == expected, (name, extra)
+
+
+def check_private_loops():
+    """Inspect each production selector and independent opt-outs. AI-authored by OpenAI GPT-6.3 Astra."""
+    game = ROOT / 'bench/benchmarksgame'
+    expected = (game / 'expected/mandelbrot.200.out').read_bytes()
+    cases = [(name, flags, True, True) for name, flags in production_variants('loops')]
+    for count, double in [(False, True), (True, False), (False, False)]:
+        cases.append((f'loops-{int(count)}-{int(double)}', ['--production'], count, double))
+    for name, flags, count, double in cases:
+        exe = work / name
+        options = {f'BENDER_WPO_PRIVATE_{k}': '0' for k, enabled in
+                   [('COUNTDOWN', count), ('DOUBLE', double)] if not enabled}
+        subprocess.run([CLI, 'build', game / 'mandelbrot.ben', *flags, '--no-pgo', '--no-jit',
+                        '--no-incremental', '-o', exe], env={**env, **options}, cwd=work,
+                       check=True, timeout=120, stdout=subprocess.DEVNULL)
+        code = (work / (name + '-native/native.c')).read_text()
+        assert ('--remaining_;' in code) == count and ('vd8_ + vd8_;' in code) == double, name
+        for force in ('0', '1'):
+            assert subprocess.check_output([exe, '200'], cwd=work, timeout=30,
+                                           env={**env, 'BENDER_NATIVE_FORCE_DEOPT': force}) == expected
 
 
 def run(*args, reject=False):
@@ -144,6 +169,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     check_settings(source)
     check_specializations()
     check_captured_calls()
+    check_private_loops()
     for flags in [[], ['--dev', '--production'], ['--release', '--dev'], ['--unknown'],
                   ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source],
                   ['--backend'], ['--backend', 'unavailable'], ['--backend', 'c', '--backend', 'direct'],

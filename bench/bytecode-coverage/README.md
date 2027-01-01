@@ -134,8 +134,11 @@ and 9), `retained` enables `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD` and
 
 To isolate the recurrence, run the last command again with
 `ARGS="--carry --out $HOME/bender-carry"`. This runs only FASTA,
-alternating `boxed` (`STATE_CARRY=0`) and `production` for 12 rounds
-per input. Both builds must execute the constant remainder and binary64
+alternating `boxed` (`STATE_CARRY=0`) and `carried` for 12 rounds
+per input with `STATE_COUNTERS=0` in both builds. To isolate the
+caller counters, use `ARGS="--counters --out $HOME/bender-counters"`.
+This compares `carried` against `production` with `STATE_CARRY=1`
+in both. Both builds must execute the constant remainder and binary64
 division in the linked batch helper.
 
 ### Captured numeric state
@@ -236,6 +239,12 @@ unless the bounds prove the result fits. A dynamic divisor still needs
 a zero check. The consumer sees the original binary64 quotient. A
 failed step discards the private integer and all bytes. Only the final
 successful commit boxes and writes the integer.
+
+Production also enables `BENDER_WPO_STATE_COUNTERS=1`. Each guarded
+unit counter must be an exact uint32 with room for 63 increments.
+Counters are restored separately on exits between increments.
+`BENDER_WPO_STATE_INPUT=1` is an independent experiment for short,
+read-only inputs. It checks up to 32 elements at batch entry.
 
 Run `make CC=clang NATIVE_EXECUTORS=1 test-wpo-state` on a clean native
 build. The linked test runs every one of 139,968 starting residues for

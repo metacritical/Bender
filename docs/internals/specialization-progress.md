@@ -684,7 +684,7 @@ checks AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's direction.
   poll count from one integer for a zero-based, unit-step loop. The
   counter must have no other uses. Captured limits must be integral
   and in `[0,256]`; fractional values take the original call path.
-  `BENDER_WPO_MACHINE_DOUBLE=1` also permits `x + x` for a private
+  `BENDER_WPO_PRIVATE_DOUBLE=1` also permits `x + x` for a private
   numeric product with an immediately preceding `ldi` of positive two
   and no other incoming edge. The operand is evaluated once.
 * `BENDER_WPO_FOLD_SPINE=1` iterates down the right child in a unit
@@ -705,7 +705,46 @@ To inspect the emitted code, set one switch before `build/bender build
 bench/benchmarksgame/mandelbrot.ben --production --backend c --no-jit
 --no-incremental --no-pgo -o build/trial` and inspect `build/trial-native/native.c`.
 Use `fasta.ben` for the staged caller and `binary-trees.ben` for folds.
-Compare the same input with the switch unset and with
-`BENDER_NATIVE_FORCE_DEOPT=1`. The next questions are how to reduce
-tree retention and share more
-range proofs with direct emission.
+Compare the same input with the switch explicitly set to `0` and `1`,
+then check fallback with `BENDER_NATIVE_FORCE_DEOPT=1`.
+
+### Controlled private-call measurements
+
+At `e1df6449f` on an Apple M2 Pro, Apple Clang 21, one worker, each
+program used an isolated cache. Train once with `--dev --shared-pgo`
+on the main input with `BENDER_AUTO_PGO_MIN_CALLS=1` and
+`BENDER_AUTO_PGO_MIN_MS=0`. Build each version with `--production
+--backend c --shared-pgo --no-incremental --no-jit`. All ten builds
+accepted feedback. With profiling and JIT disabled, each program, size
+and configuration had a warmup and 16 timed fresh processes. Each
+pair ran eight times in each order. Times include startup, I/O and
+exit. All 320 output checksums matched. The control has all five
+changes off. This session is separate from the multilingual tables.
+
+| Program | Main / held-out input | Change | Main median ms | Held-out median ms | Paired wins, main / held-out |
+|---|---|---|---:|---:|---|
+| FASTA | 700000 / 360001 | Control | 128.787 | 70.683 | — |
+| FASTA | 700000 / 360001 | Counters | 115.684 | 64.340 | 16 / 16 |
+| FASTA | 700000 / 360001 | Input validation | 121.474 | 67.876 | 16 / 16 |
+| FASTA | 700000 / 360001 | Both | 118.907 | 66.647 | 16 / 16 |
+| Mandelbrot | 1600 / 1200 | Control | 173.598 | 102.176 | — |
+| Mandelbrot | 1600 / 1200 | Countdown | 173.668 | 101.254 | 7 / 9 |
+| Mandelbrot | 1600 / 1200 | Doubling | 166.455 | 97.883 | 14 / 15 |
+| Mandelbrot | 1600 / 1200 | Both | 165.870 | 97.645 | 15 / 16 |
+| Binary trees | 16 / 15 | Control | 155.101 | 82.487 | — |
+| Binary trees | 16 / 15 | Right-child loop | 155.965 | 81.128 | 9 / 9 |
+
+LLDB stopped inside the compiled helpers in all ten images on small
+inputs. The FASTA counter helper eliminated both floating increments.
+The combined Mandelbrot loop has five multiplies and one floating
+comparison, down from six and two. The backedge uses `subs` and
+`b.gt`. Doubling accounts for most of the measured gain. The preview
+used `BENDER_WPO_MACHINE_DOUBLE=1`; production gives the private
+helper its own switch so the machine-block pass stays independent.
+
+Production enables `STATE_COUNTERS`, `PRIVATE_COUNTDOWN` and
+`PRIVATE_DOUBLE`. Set the corresponding `BENDER_WPO_` variable to `0`
+to disable one. The right-child loop had mixed results. Checking the
+entire short input slowed the counter version. Both stay opt-in.
+Shared-subtree traversal cost, stretch-tree retention, persistent
+integer-array profitability and broader direct lowering remain open.

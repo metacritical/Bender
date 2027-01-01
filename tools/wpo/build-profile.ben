@@ -132,7 +132,8 @@ Run bender build --help for options and examples.`)
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def production-default (if (= profile "--production") "1" "0"))
   (each pass ["TABLE_HIT" "SLICE_HIT" "I32_WRITERS" "GLOBAL_ARRAYS"
-              "STATE_U32" "STATE_LITERALS" "STATE_CALL" "STATE_CHAIN" "STATE_REPEAT" "STATE_CARRY"]
+              "STATE_U32" "STATE_LITERALS" "STATE_CALL" "STATE_CHAIN" "STATE_REPEAT" "STATE_CARRY"
+              "STATE_COUNTERS" "PRIVATE_COUNTDOWN" "PRIVATE_DOUBLE"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key production-default) "0")))
   # Source and vector flow experiments remain opt-in, including in production.

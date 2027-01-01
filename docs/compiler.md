@@ -185,7 +185,7 @@ use `BENDER_WPO_STATE_CALL=0 bender build app.ben --production`.
 `BENDER_WPO_STATE_CHAIN=0` disables fusion with an indexed consumer.
 `BENDER_WPO_STATE_REPEAT=0` disables batching while keeping single pairs.
 Both backend selectors can use these generated C paths. Ordinary release
-builds leave the six passes off.
+builds leave these passes off.
 Run `make NATIVE_EXECUTORS=1 test-wpo-state` with Clang or GCC and
 Python 3 to check these AI-authored passes (OpenAI GPT-6.3 Astra).
 
@@ -193,6 +193,19 @@ Production keeps an eligible captured integer unboxed across a batch.
 A live input outside the inferred range falls back to single calls.
 Each batch still reserves its full poll cost. To retain batching with
 boxed state, use `BENDER_WPO_STATE_CARRY=0 bender build app.ben --production`.
+Eligible unit counters stay in unsigned registers until the batch exits.
+`BENDER_WPO_STATE_COUNTERS=0` keeps these counters boxed while retaining
+the captured integer. A fractional counter or a potential overflow skips
+the integer batch before any live state changes.
+
+Production also specializes bounded private calls returning a count.
+The compiler can reconstruct the return value and the poll charge from
+one integer countdown, including after a break. It can double an operand
+by adding it to itself when the other operand is proven to be positive
+two. Use `BENDER_WPO_PRIVATE_COUNTDOWN=0` and
+`BENDER_WPO_PRIVATE_DOUBLE=0` to disable the changes independently.
+These options affect generated C helpers with either backend selector.
+The machine-block experiment `BENDER_WPO_MACHINE_DOUBLE` stays separate.
 
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,

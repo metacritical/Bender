@@ -34,12 +34,14 @@ def check_body(folder, name, mode):
     code = (folder / "c-native/native.c").read_text()
     label = None
     if name == "fasta":
+        repeated = mode in ("production", "boxed", "carried")
         for marker, enabled in (("nx_state_chain_", mode != "prefix"),
-                                ("next = nx_state_repeat_", mode in ("production", "boxed")),
-                                ("nx_chain_consume_", mode == "production")):
+                                ("next = nx_state_repeat_", repeated),
+                                ("nx_chain_consume_", mode in ("production", "carried")),
+                                ("++counter_4;", mode == "production")):
             if (marker in code) != enabled:
                 raise ValueError((mode, marker))
-        if mode in ("production", "boxed"):
+        if repeated:
             label, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", code)
     else:
         if ("next = nx_retain_" in code) != (mode != "production"):
@@ -124,7 +126,9 @@ def run(folder, name, sizes, variants):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--carry", action="store_true", help="compare boxed and carried FASTA batches")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--carry", action="store_true", help="compare boxed and carried FASTA batches")
+    group.add_argument("--counters", action="store_true", help="isolate uint32 FASTA caller counters")
     args = parser.parse_args()
     out = args.out.resolve()
     if out == app.ROOT or app.ROOT in out.parents:
@@ -136,8 +140,12 @@ def main():
         raise ValueError("clean and rebuild the current revision")
     report = dict(revision=rev, compiler=app.sha(app.BENDER), runner=app.sha(Path(__file__)),
                   scope="whole processes, generated C, production WPO, no JIT or PGO")
-    cases = ({"fasta": (CASES["fasta"][0], {"boxed": options("STATE_CARRY", "0"), "production": {}})}
-             if args.carry else CASES)
+    cases = CASES
+    if args.carry or args.counters:
+        carried = options("STATE_COUNTERS", "0")
+        variants = ({"boxed": options("STATE_CARRY STATE_COUNTERS", "0"), "carried": carried}
+                    if args.carry else {"carried": carried, "production": {}})
+        cases = {"fasta": (CASES["fasta"][0], variants)}
     for name, (sizes, variants) in cases.items():
         report[name] = run(out / name, name, sizes, variants)
         app.write_json(out / "results.json", report)
