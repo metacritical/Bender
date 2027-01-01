@@ -18,16 +18,30 @@
 #include <limits.h>
 #include <stdint.h>
 
+/* Registry side of the generated recursive-executor contract
+ * (native_rec_admit.c): 1 if `n` was published with a verified v1 shape. */
+int bender_native_rec_vm_self(const BenderNativeCode *n);
+
+/* Generated executors: up to 16 slots and any optimisation level (measured
+ * -O0: ~151 KB for 256 levels of a 16-slot, arity-4 body). */
+#define NRG_STACK_NEED (256 * 1024)
+
+/* Match the compiler gate in bender-native-rec.h. A runtime without
+ * frame-address support cannot certify headroom for a recursive chain.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+#if !defined(__GNUC__) && !defined(__clang__)
+static inline int nfr_stack_ok_need(BenderFiber *f, size_t need) {
+    (void) f;
+    (void) need;
+    return 0;
+}
+#else
 /* Helpers fold into each executor's hot code exactly as if written inline. */
 #define NFR_INLINE __attribute__((always_inline))
 #define NFR_DEPTH_MAX 256           /* virtual frames per entry */
 #define NFR_STACK_NEED (128 * 1024) /* native headroom required for the cap */
 
 enum { NFR_FRESH, NFR_AT_CALL, NFR_AFTER_RET };
-
-/* Registry side of the generated recursive-executor contract
- * (native_rec_admit.c): 1 if `n` was published with a verified v1 shape. */
-int bender_native_rec_vm_self(const BenderNativeCode *n);
 
 typedef struct {
     BenderVM *v;
@@ -95,9 +109,6 @@ static inline int nfr_stack_ok_need(BenderFiber *f, size_t need) { /* entry-only
     return sp >= lo && (size_t)(sp - lo) >= need;
 }
 static inline int nfr_stack_ok(BenderFiber *f) { return nfr_stack_ok_need(f, NFR_STACK_NEED); }
-/* Generated executors: up to 16 slots and any optimisation level (measured
- * -O0: ~151 KB for 256 levels of a 16-slot, arity-4 body). */
-#define NRG_STACK_NEED (256 * 1024)
 
 /* Levels k >= 0 with top0 + stride*k + need <= room, clamped to the cap. */
 NFR_INLINE static inline int nfr_count_s(int64_t room, int64_t need, int32_t stride) {
@@ -119,5 +130,6 @@ NFR_INLINE static inline void nfr_limits_s(NfrCtx *c, BenderFiber *f, int64_t ms
     c->kcall = c->kms < c->kcap ? c->kms : c->kcap;
     if (c->kcall > NFR_DEPTH_MAX) c->kcall = NFR_DEPTH_MAX;
 }
+#endif /* GCC or Clang */
 
 #endif

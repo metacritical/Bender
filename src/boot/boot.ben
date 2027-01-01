@@ -6686,9 +6686,9 @@
 (defn- aot-merge-profiles [paths dest]
   (def exe (dyn *executable* "bender"))
   (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-merge.ben")
-                             "--accumulate" "--out" dest
-                             #@(map (fn [path] (string "home=" path)) paths)]
-                            (if (string/find "/" exe) :e :ep)))
+                             "--accumulate" "--out" dest #@(map (fn [path] (string "home=" path)) paths)]
+                            (if (string/find "/" exe) :e :ep)
+                            (if-let [root (os/getenv "QEMU_LD_PREFIX")] {"QEMU_LD_PREFIX" root} {})))
     (error "profile accumulation failed")))
 
 (defn- aot-report-divergence [paths]

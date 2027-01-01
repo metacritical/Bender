@@ -236,6 +236,14 @@ focused suites, build profiles, shared arrays, byte paths, both table
 tests, length writes and Make installation. Keep unsupported combinations
 unscored.
 
+The preceding integration exposed three portability failures in CI.
+Keep GNU recursion helpers behind the public header's compiler guard;
+unsupported builds decline native recursion. Match the lane test callback
+to `BenderCFunction`. Forward `QEMU_LD_PREFIX` to profile accumulation
+so the ARM32 multiseed suite can start the child CPU emulator with the
+same loader as the training run. These changes require verification in
+the Windows, s390x and ARM32 CI jobs.
+
 Next: investigate FASTA call overhead, Fannkuch storage, direct helper
 entry and the unscored JIT combinations. Continue the remaining inference
 and frontend work independently of these measurements.

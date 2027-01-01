@@ -113,7 +113,7 @@ static BenderAtomicInt pending_interrupts(void) {
     return bender_atomic_load(&bender_vm.auto_suspend) & ~BENDER_AUTO_SUSPEND_ARM;
 }
 
-static Bender interrupt_during_deinit(int32_t argc, const Bender *argv) {
+static Bender interrupt_during_deinit(int32_t argc, Bender *argv) {
     (void) argv;
     bender_fixarity(argc, 0);
     check_jit_suppressed();
