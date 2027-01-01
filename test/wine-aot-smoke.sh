@@ -9,7 +9,19 @@ root=$(mktemp -d build/wine-aot.XXXXXXXX)
 trap 'rm -rf "$root"' EXIT
 export BENDER_TOOLS=./tools BENDER_NATIVE_EXECUTORS=0 BENDER_NO_PROFILE=1
 
-sh test/run-wine.sh ./build/bender.exe --aot "$src" -c -o "$root/plain"
+# Force the nested CLI to locate tools from a Windows absolute argv[0].
+# Exercise the explicit override independently for the hybrid build.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(
+    unset BENDER_TOOLS
+    export BENDER_PROBE_SOURCE="$src" BENDER_PROBE_OUT="$root/plain"
+    sh test/run-wine.sh ./build/bender.exe -e '
+        (def exe (os/realpath (dyn :executable)))
+        (assert (string/find "\\" exe))
+        (os/exit (os/execute [exe "--aot" (os/getenv "BENDER_PROBE_SOURCE")
+                              "-c" "-o" (os/getenv "BENDER_PROBE_OUT")]))'
+)
+test -s "$root/plain.c"
 sh test/run-wine.sh ./build/bender.exe --aot "$src" --native --no-auto-pgo \
     -c -o "$root/hybrid"
 

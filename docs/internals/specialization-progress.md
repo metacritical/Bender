@@ -560,6 +560,8 @@ without repeating an earlier store.
 Next: carry proven ranges across more call boundaries, reduce boxed
 rotation costs and extend bounds and constant divisor proofs to direct
 AOT and JIT.
+Keep direct entry, profile-guided branch execution and JIT entry
+as separate checks. Continue the frontend roadmap independently.
 
 ## Cross-platform checks after `c573c3895`
 
@@ -594,3 +596,12 @@ done
 This checks the stock driver and selected profile transactions. Other
 suites that replace the entire child environment or run host compilers
 directly still need separate cross-runner coverage.
+
+### Windows AOT tools
+
+After a clean MinGW x86-64 cross-build with Wine, run
+`sh test/wine-aot-smoke.sh x86_64-w64-mingw32-gcc`. The nested CLI
+uses an absolute Windows executable path with `BENDER_TOOLS` unset.
+The hybrid case uses an explicit override. The Linux host cross-links
+both images; Wine checks their output against the interpreter. This
+does not exercise Windows-hosted profile publication or MSVC linking.

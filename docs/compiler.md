@@ -56,6 +56,13 @@ cross-compiling. Both the plain and native AOT link commands include
 `-latomic` for the runtime's 64-bit counters. Install the target's
 libatomic development files. No custom `--ldflags` are needed.
 
+On Windows the CLI recognizes both separators in the path to
+`bender.exe`. It looks for `tools` beside a repository executable or
+above `build`, and for `lib/bender/tools` above `bin` in an installed
+tree. `BENDER_TOOLS` still takes precedence. Tool discovery supports
+emitting C with `--aot app.ben -c -o app`; linking an image also needs
+a compatible compiler, headers and runtime library. The repository's
+MSVC `.lib` alone does not supply the GCC-style AOT toolchain.
 <!-- Platform notes AI-authored by OpenAI GPT-6.3 Astra. -->
 
 `--wpo` enables experimental passes on a release build: bounds

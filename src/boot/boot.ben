@@ -6327,14 +6327,26 @@
 
 (compwhen (dyn 'os/stat)
 
+(defn- aot-abs-exe []
+  # A nested Windows CLI can receive a drive-qualified argv[0] with
+  # either separator. Resolve relative names with a directory, preserving
+  # PATH lookup for bare names. AI-authored by OpenAI GPT-6.3 Astra.
+  (def exe (dyn *executable* "bender"))
+  (cond
+    (has-value? [:windows :mingw] (os/which))
+    (if (or (string/find "/" exe) (string/find "\\" exe))
+      (try (os/realpath exe) ([_] exe))
+      exe)
+    (or (string/has-prefix? "/" exe) (nil? (string/find "/" exe))) exe
+    (string (os/cwd) "/" exe)))
+
 (defn- aot-exe-root
   `Best-effort repo/install root from the running executable path,
   always absolute (so -I flags and tool paths survive cwd changes).`
   []
-  (def exe0 (dyn *executable* ""))
-  (def exe (if (or (string/has-prefix? "/" exe0) (nil? (string/find "/" exe0)))
-             exe0 # absolute, or bare name (no relative info)
-             (string (os/cwd) "/" exe0)))
+  (def exe0 (aot-abs-exe))
+  (def exe (if (has-value? [:windows :mingw] (os/which))
+             (string/replace-all "\\" "/" exe0) exe0))
   (def parts (string/split "/" exe))
   (if (< (length parts) 2)
     nil # bare name from PATH: no relative info
@@ -7000,12 +7012,6 @@
         (eprint "bender --aot: cached PGO profiles for " (length records) " workloads")
         true))))
     ([e] (eprint "bender --aot: PGO cache publication failed: " e) false)))
-
-(defn- aot-abs-exe []
-  (def exe (dyn *executable* "bender"))
-  (if (or (string/has-prefix? "/" exe) (nil? (string/find "/" exe)))
-    exe # absolute, or bare name (PATH search via :p at spawn)
-    (string (os/cwd) "/" exe)))
 
 # AI-authored: every replay of a recorded workload (oracle and candidate) runs
 # with stdin from the recorded bytes or an empty device -- never the build's
