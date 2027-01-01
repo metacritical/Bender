@@ -85,7 +85,8 @@
 
 (def- support ```
 #include <bender-native-helper.h>
-#if defined(NXUC_BINARY) && defined(BENDER_NANBOX_64) && !BENDER_NATIVE_DIVIDE_AVAILABLE \
+#if defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY \
+    && defined(NXUC_BINARY) && defined(BENDER_NANBOX_64) && !BENDER_NATIVE_DIVIDE_AVAILABLE \
     && !BENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE && !defined(__FAST_MATH__) \
     && !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_NATIVE_RETIRE_HOOK) \
     && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_ALLOC_COUNT)
@@ -147,7 +148,8 @@ static void __attribute__((destructor)) nx_state_report(void) {
         (when (plans rep)
           (unless (sites id) (put sites id @{}))
           (put (sites id) pc (call rep))))))
-  (def emit-chain (when (= "1" (os/getenv "BENDER_WPO_STATE_CHAIN"))
+  (def emit-chain (when (and (not= "0" (os/getenv "BENDER_NATIVE_S1B"))
+                             (= "1" (os/getenv "BENDER_WPO_STATE_CHAIN")))
                     (chain/prepare defs callers edges sites plans)))
   (unless (empty? sites)
     (fn [emit]

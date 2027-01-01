@@ -1,0 +1,141 @@
+/* Exercise the actual generated helper, then resume the caller in the VM.
+ * No fallback can mask a premature store, an omitted poll or a bad slot.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static unsigned replacement_calls;
+static Bender replacement_append(int32_t argc, Bender *argv) {
+    assert(argc == 2);
+    ++replacement_calls;
+    return argv[0];
+}
+
+static void repeat_case(BenderTuple all, int n, int width, int space, int budget,
+                        int skips, int late, int count, int pc, int cost) {
+    BenderFunction *producer = bender_unwrap_function(all[0]);
+    BenderFunction *consumer = bender_unwrap_function(all[1]);
+    BenderFunction *caller = bender_unwrap_function(all[2]);
+    BenderBuffer *output = bender_unwrap_buffer(all[3]);
+    BenderFuncDef *d = caller->def;
+    assert(bender_native_register(producer, &STATE_CODE));
+    assert(bender_native_register(consumer, &CHAIN_CODE));
+    assert(bender_native_register(caller, &REPEAT_CODE));
+    assert(d->slotcount == 12 && d->bytecode_length == 43);
+    assert(!caller->envs[0]->offset && caller->envs[0]->length > 16);
+    Bender *cells = caller->envs[0]->as.values;
+    assert(cells[12].u64 == all[1].u64 && cells[5].u64 == all[0].u64);
+    cells[0] = bender_wrap_integer(width);
+    cells[4] = bender_wrap_integer(42);
+    cells[14] = bender_wrap_integer(0);
+    output->count = 0;
+    BenderArray *thresholds = bender_array(skips + 2);
+    for (int i = 0; i < skips; ++i) bender_array_push(thresholds, bender_wrap_integer(0));
+    if (late) bender_array_push(thresholds, bender_wrap_number(0.5));
+    bender_array_push(thresholds, bender_wrap_integer(1));
+    uint8_t chars[132];
+    memset(chars, 'a', sizeof chars);
+    Bender args[] = {bender_wrap_array(thresholds), bender_wrap_string(bender_string(chars, late ? 1 : 132)),
+                     bender_wrap_integer(n)};
+    BenderFiber *f = bender_fiber(caller, 256, 3, args);
+    bender_gcroot(bender_wrap_fiber(f));
+    BenderBuffer *buf = bender_buffer(128);
+    int capacity = buf->capacity;
+    memset(buf->data, 0xab, 128);
+    buf->capacity = space;
+    Bender *s = f->data + f->frame;
+    s[3] = bender_wrap_buffer(buf);
+    s[4] = s[5] = bender_wrap_integer(0);
+    s[6] = bender_wrap_true();
+    s[7] = all[1];
+    Bender before[12];
+    memcpy(before, s, sizeof before);
+    memcpy(f->data + f->stackstart, args, 2 * sizeof(Bender));
+    f->stacktop += 2;
+    bender_fiber_frame(f)->pc = d->bytecode + 10;
+    attach_stack(f);
+    bender_vm.quantum = 1;
+    bender_vm.quantum_dormant = 0;
+    bender_vm.quantum_remaining = budget;
+    uint64_t edges = bender_vm.native_continuations;
+    assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
+    if (count) {
+        Bender append = d->constants[1];
+        for (int i = 0; i < 2; i++) {
+            if (i) d->constants[1] = bender_wrap_cfunction(replacement_append);
+            else bender_vm.auto_suspend = 1;
+            assert(STATE_REPEAT(f, d, s, all[1]) == -1);
+            assert(!replacement_calls && !buf->count && buf->data[0] == 0xab);
+            assert(!memcmp(s, before, sizeof before));
+            assert(cells[4].u64 == bender_wrap_integer(42).u64);
+            assert(bender_fiber_frame(f)->pc == d->bytecode + 10);
+            assert(bender_vm.quantum_remaining == budget && bender_vm.native_continuations == edges);
+            assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+            bender_vm.auto_suspend = 0;
+            d->constants[1] = append;
+        }
+    }
+    int next = STATE_REPEAT(f, d, s, all[1]);
+    assert(next == pc && bender_vm.quantum_remaining == budget - cost);
+    assert(bender_fiber_frame(f)->pc == d->bytecode + (count ? 13 : 10));
+    assert(bender_vm.native_continuations == edges + 2 * count);
+    assert(f->stacktop == f->stackstart + 2);
+    assert(!memcmp(args, f->data + f->stackstart, 2 * sizeof(Bender)));
+    assert(buf->count == count);
+    for (int i = 0; i < 128; ++i) assert(buf->data[i] == (i < count ? 'a' : 0xab));
+    if (!count) assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+    unsigned seed = 42;
+    for (int i = 0; i < count; ++i) seed = (seed * 3877u + 29573u) % 139968u;
+    assert(cells[4].u64 == bender_wrap_integer(seed).u64);
+    if (count) {
+        before[4] = bender_wrap_integer(count - (pc == 14));
+        before[5] = bender_wrap_integer(count - (pc != 31));
+        before[6] = bender_wrap_boolean(pc != 31);
+        before[7] = pc == 14 ? before[3] : cells[0];
+        before[8] = pc == 14 ? bender_wrap_integer('a') : bender_wrap_boolean(pc == 18);
+        before[9] = d->constants[1];
+        f->stacktop = f->stackstart;
+        bender_fiber_frame(f)->pc = d->bytecode + pc;
+    }
+    assert(!memcmp(s, before, sizeof before));
+    buf->capacity = capacity;
+    f->native_stack = f->native_stack_base = NULL;
+    f->native_stack_size = 0;
+    bender_vm.fiber = NULL;
+    bender_vm.quantum = bender_vm.quantum_remaining = 0;
+    d->native_code = producer->def->native_code = consumer->def->native_code = NULL;
+    Bender result;
+    BenderSignal signal = bender_continue(f, bender_wrap_nil(), &result);
+    assert(signal == (late ? BENDER_SIGNAL_ERROR : BENDER_SIGNAL_OK));
+    for (int i = count; i < n; ++i) seed = (seed * 3877u + 29573u) % 139968u;
+    assert(cells[4].u64 == bender_wrap_integer(seed).u64);
+    if (late) {
+        assert(buf->count == 1 && buf->data[0] == 'a');
+        assert(bender_fiber_frame(f)->func == consumer);
+        assert(bender_fiber_frame(f)->pc == consumer->def->bytecode + 19);
+    } else {
+        assert(output->count == n + (n + width - 1) / width);
+        for (int i = 0; i < output->count; ++i)
+            assert(output->data[i] == (i == output->count - 1 || i % (width + 1) == width ? '\n' : 'a'));
+    }
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
+static void repeat_tests(BenderTable *env) {
+    Bender objects;
+    static const char fixture[] =
+#include "repeat.inc"
+    ;
+    assert(!bender_dostring(env, fixture, "repeat-fixture", &objects));
+    bender_gcroot(objects);
+    BenderTuple all = bender_unwrap_tuple(objects);
+    /* Each first-element selection and append costs six polls. The path
+     * to loop exit (PC 31) takes a backedge even after the last append. */
+    for (int i = 0; i <= 21; ++i) repeat_case(all, 3, 60, 64, i, 0, 0, 0, -1, 0);
+    repeat_case(all, 3, 60, 64, 22, 0, 0, 3, 31, 21);
+    repeat_case(all, 4, 3, 64, 21, 0, 0, 3, 18, 20);
+    repeat_case(all, 4, 3, 2, 14, 0, 0, 2, 14, 13);
+    repeat_case(all, 65, 99, 128, 448, 0, 0, 64, 14, 447);
+    repeat_case(all, 1, 60, 64, 392, 128, 0, 1, 31, 391);
+    repeat_case(all, 1, 60, 64, 999, 129, 0, 0, -1, 0);
+    repeat_case(all, 2, 60, 64, 999, 0, 1, 0, -1, 0);
+    bender_gcunroot(objects);
+    puts("PASS staged pairs: slots, poll limits, bounded exits and late-failure VM replay");
+}

@@ -41,7 +41,7 @@ BENDER_API int bender_native_state_commit(void);
 BENDER_API Bender *bender_native_state_chain(BenderFiber *f, Bender outer,
         const BenderNativeCode *parent, int32_t binding,
         const BenderNativeCode *leaf, int32_t last_slot, uintptr_t sp);
-BENDER_API int bender_native_state_chain_commit(int32_t ticks);
+BENDER_API int bender_native_state_chain_commit(int32_t ticks, unsigned pairs);
 /* AI-authored (Phase 3h step 5, src/core/native_strip_call.c): the entry
  * gate of loop strips with inlined call sites: 1 when the fiber state the
  * inlined calls' JOP_CALL would consult lets them run in place. */

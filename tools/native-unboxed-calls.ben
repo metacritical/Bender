@@ -120,7 +120,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
   # Captured calls are effectful. Keep them out of the pure helper, strip
   # and result-region maps. AI-authored by OpenAI GPT-6.3 Astra.
   (def emit-state
-    (when (and captured-ids state-sites (= "1" (os/getenv "BENDER_WPO_STATE_CALL"))
+    (when (and captured-ids state-sites (not= "0" (os/getenv "BENDER_NATIVE_S1A"))
+               (= "1" (os/getenv "BENDER_WPO_STATE_CALL"))
                (= "1" (os/getenv "BENDER_WPO_STATE")) (= "1" (os/getenv "BENDER_WPO_STATE_U32")))
       ((module/value (require state-file) 'prepare) defs callers call-map captured-ids state-sites)))
   (when (or emit-state (not (empty? used)))
@@ -166,7 +167,8 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
       (if (body :length-plan)
         ((body :emit) line (cname rep) (body :length-plan))
         (leaf/emit line (cname rep) (body :d) (body :rows))))
-    (when (and length-prelude (= "1" (os/getenv "BENDER_WPO_I32_RETAIN"))
+    (when (and length-prelude (not= "0" (os/getenv "BENDER_NATIVE_S1A"))
+               (= "1" (os/getenv "BENDER_WPO_I32_RETAIN"))
                (= "1" (os/getenv "BENDER_WPO_I32_FORWARD"))
                (= "1" (os/getenv "BENDER_WPO_I32_ENTRY"))
                (= "1" (os/getenv "BENDER_WPO_I32_EXACT")))

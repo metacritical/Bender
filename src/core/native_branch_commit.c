@@ -79,7 +79,9 @@ BENDER_API int bender_native_retained_room(BenderFiber *f, int32_t slots) {
 #if defined(BENDER_BRANCH_COMMIT_SUPPORTED) && !defined(BENDER_NATIVE_RETIRE_CENSUS) && \
         !defined(BENDER_ALLOC_COUNT) && !BENDER_NATIVE_DIVIDE_AVAILABLE
     bender_native_calls_refresh();
-    return (bender_native_s1a & 1) && slots <= 64 && bender_native_leaf_frame_room(f, slots);
+    /* Record-sensitive callers expose every intervening CALL or PUT PC. */
+    return (bender_native_s1a & 1) && slots <= 64 && bender_native_leaf_frame_room(f, slots) &&
+           !bender_native_defers_pc(f);
 #else
     (void)f; (void)slots;
     return 0;

@@ -133,7 +133,8 @@
 #include <bender-native-helper.h>
 #if defined(NX_LS_WRITE) && defined(NXUC_BINARY) && defined(BENDER_NANBOX_64) && \
     !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_ALLOC_COUNT) && \
-    !BENDER_NATIVE_DIVIDE_AVAILABLE && !defined(__FAST_MATH__) && !BENDER_NATIVE_TELEMETRY
+    !BENDER_NATIVE_DIVIDE_AVAILABLE && !defined(__FAST_MATH__) && \
+    defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY
 #define NX_RETAIN_I32
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
@@ -208,7 +209,7 @@ static inline double nx_retained_operand(Bender value) {
     (when (= :guard (narrow i))
       (out "  if (!nx_i32_decode(" (slot i) ".u64, &" (iv i) ")) return " start ";")))
   (out "  for (int32_t i = 0; i < " src "->count; ++i)")
-  (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return -1;")
+  (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return " start ";")
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_regions;\n#endif")
   (out "r" start ":;")
   (out "  resume = " start ";")

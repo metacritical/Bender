@@ -1,0 +1,178 @@
+# Reuse a captured call proof along a single nonallocating route back
+# to that call. Copy the live frame, stage all bytes and the captured
+# store, and publish only after one exact poll reservation. Every other
+# route resumes at its first untouched PC with an empty argument stack.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./cfg)
+(import ../bytecode-compat :as bc)
+
+(def- comparisons '{lt "<" gt ">" eq "==" neq "!="})
+(def- branches '[jmpno jmpif])
+
+(defn- verify [d id pc target spec producer]
+  (assert (and (<= 1 (d :slotcount) 32) (<= 6 (length (d :bytecode)) 128)
+               (= [-1] (tuple #@(d :environments))) (< (spec :last-slot) 32)))
+  (def rows ((cfg/build d) :rows))
+  (defn op [k] (bc/canonical-op ((rows k) :op)))
+  (defn operands [k] ((rows k) :args))
+  (def start (- pc 2))
+  (def [left right] (operands start))
+  (def [dst callee] (operands pc))
+  (def [fnslot env binding] (operands (dec pc)))
+  (def [receiver byte] (operands (inc pc)))
+  (def [prim constant] (operands (+ pc 2)))
+  (def [ret fnref] (operands (+ pc 3)))
+  (def cell (first (spec :store)))
+  (assert (and (= 'push2 (op start)) (= 'ldu (op (dec pc))) (= env 0)
+               (= fnslot callee) (= 'call (op pc)) (not= binding cell)
+               (not= producer cell)
+               (= 'push2 (op (inc pc))) (= byte dst) (= 'ldc (op (+ pc 2)))
+               (= buffer/push-byte ((d :constants) constant))
+               (= 'call (op (+ pc 3))) (= fnref prim)))
+  # Propagate reachability only through a small scalar subset. A second
+  # returning route, a subloop or any intervening push ends eligibility.
+  (def reaches (table start true))
+  (var changed true)
+  (while changed
+    (set changed false)
+    (eachp [at row] rows
+      (when (and (not (reaches at)) (empty? (row :may-defs))
+                 (or (comparisons (op at)) (has-value? branches (op at))
+                     (has-value? '[addim subim ldi ldu jmp] (op at))))
+        (each edge (row :successors)
+          (when (reaches edge) (put reaches at true) (set changed true))))))
+  (def path @[])
+  (def invariant [left right receiver])
+  (each slot [callee dst prim ret] (assert (not (has-value? invariant slot))))
+  (var highest (max producer binding (spec :last-slot)))
+  (var at (+ pc 4))
+  (var backedges 0)
+  (while (not= at start)
+    (assert (and (reaches at) (< (length path) 24)))
+    (def row (rows at))
+    (def code (op at))
+    (def edges (row :successors))
+    (each slot (row :defs) (assert (not (has-value? invariant slot))))
+    (when (= code 'ldu)
+      (def [_ e index] (operands at))
+      (assert (and (= 0 e) (not= cell index)))
+      (set highest (max highest index)))
+    (def jump? (has-value? branches code))
+    (if jump?
+      (assert (and (= 2 (length edges)) (> (last edges) at)
+                   (not= (reaches (first edges)) (reaches (last edges)))))
+      (assert (= 1 (length edges))))
+    (def route (if (reaches (first edges)) 0 1))
+    (def next-pc (edges route))
+    (when (<= next-pc at) (++ backedges))
+    (array/push path [code (operands at) (if jump? (edges (- 1 route))) route (<= next-pc at)])
+    (set at next-pc))
+  (assert (and (pos? backedges) (< highest 32)))
+  {:name (string "nx_state_repeat_" id "_" pc) :target target :cell cell
+   :max-slot highest :slots (d :slotcount) :start start :pc pc :path path
+   :left left :right right :callee callee :binding binding :dst dst
+   :receiver receiver :prim prim :constant constant :ret ret :backedges backedges})
+
+(defn plan [d id pc target spec producer]
+  (try (verify d id pc target spec producer) ([_] nil)))
+
+(def- guard "#if defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY")
+(defn site [out p]
+  (out guard)
+  (out "  if (nxargc_ == 2) {")
+  (out "    int32_t next = " (p :name) "(f, d, s, nxcallee_);")
+  (out "    if (next >= 0) { f->stacktop = f->stackstart; NX_BOUNDARY(next); }")
+  (out "  }")
+  (out "#endif"))
+
+(def- support ```
+#include <bender-native-inline.h>
+/* Restrict the output to owned storage. Check the written range against
+ * all borrowed inputs; capacity exhaustion must never trigger growth. */
+static inline int nx_repeat_room(const NxChain *ctx, BenderBuffer *buf,
+        const BenderFiber *f, size_t env_bytes, const BenderFuncDef *d) {
+  if (!buf->data || (buf->gc.flags & BENDER_BUFFER_FLAG_NO_REALLOC) ||
+      buf->count < 0 || buf->count >= buf->capacity) return 0;
+  uintptr_t p = (uintptr_t)buf->data;
+  size_t n = (size_t)buf->capacity;
+  return nx_chain_separate(p, n, (uintptr_t)ctx->bytes, ctx->length) &&
+         nx_chain_separate(p, n, (uintptr_t)ctx->input->data, ctx->input->count * sizeof(Bender)) &&
+         nx_chain_separate(p, n, (uintptr_t)ctx->cells, env_bytes) &&
+         nx_chain_separate(p, n, (uintptr_t)f->data, f->capacity * sizeof(Bender)) &&
+         nx_chain_separate(p, n, (uintptr_t)d->constants, d->constants_length * sizeof(Bender));
+}
+static inline int nx_repeat_number(Bender x) {
+  uint64_t mag = x.u64 << 1;
+  return !mag || (mag >= UINT64_C(0x0020000000000000) && mag < UINT64_C(0xffe0000000000000));
+}
+```)
+
+(defn- continuation [out path]
+  (each [op args exit route back] path
+    (def [a b c] args)
+    (cond
+      (= op 'jmp) (when back (out "    ++ticks;"))
+      (= op 'ldi) (out "    t[" a "] = bender_wrap_integer(" b ");")
+      (= op 'ldu) (out "    t[" a "] = v[" c "];")
+      (has-value? '[addim subim] op)
+      (do (out "    if (!nx_repeat_number(t[" b "])) goto abort_batch;")
+          (out "    t[" a "] = bender_wrap_number(" (if (= 'addim op) "NXUC_ADD" "NXUC_SUB")
+               "(bender_unwrap_number(t[" b "]), (double)" c "));"))
+      (comparisons op)
+      (do (out "    if (!nx_repeat_number(t[" b "]) || !nx_repeat_number(t[" c "])) goto abort_batch;")
+          (out "    t[" a "] = bender_wrap_boolean(bender_unwrap_number(t[" b "]) "
+               (comparisons op) " bender_unwrap_number(t[" c "]));"))
+      (has-value? branches op)
+      (out "    if (" (if (= (= route 1) (= op 'jmpif)) "!" "") "bender_truthy(t[" a "])) { resume = " exit "; break; }")
+      (error :repeat-op))))
+
+(defn- body [out p]
+  (def {:target target :name name :cell cell :max-slot highest :slots slots :pc pc
+        :left left :right right :callee callee :dst dst :receiver receiver
+        :prim prim :constant constant :ret ret :binding binding} p)
+  (out "static int32_t __attribute__((noinline)) " name "(BenderFiber *f, BenderFuncDef *d, Bender *s, Bender outer) {")
+  (out "  NxChain ctx; Bender v[" (inc highest) "], t[" slots "]; uint8_t bytes[64];")
+  (out "  if (!nx_chain_open_" target "(&ctx, f, outer)) return -1;")
+  # With one shared environment, the two proven binding indices cannot
+  # be rebound by the staged store, even by a self-replacing producer.
+  (out "  if (d->slotcount != " slots " || bender_native_captured_values(f, d, " highest ") != ctx.cells ||")
+  (out "      ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func->envs[0] != bender_unwrap_function(outer)->envs[0] ||")
+  (out "      ctx.cells[" binding "].u64 != outer.u64 ||")
+  (out "      s[" left "].u64 != f->data[f->stackstart].u64 ||")
+  (out "      s[" right "].u64 != f->data[f->stackstart + 1].u64 ||")
+  (out "      !bender_checktype(s[" receiver "], BENDER_BUFFER)) return -1;")
+  (out "  Bender append = d->constants[" constant "];")
+  (out "  if (!bender_checktype(append, BENDER_CFUNCTION) ||")
+  (out "      !bender_native_is_push_byte_cfun(bender_unwrap_cfunction(append))) return -1;")
+  (out "  BenderBuffer *buf = bender_unwrap_buffer(s[" receiver "]);")
+  (out "  if (!nx_repeat_room(&ctx, buf, f, sizeof v, d)) return -1;")
+  (out "  memcpy(t, s, sizeof t); memcpy(v, ctx.cells, sizeof v);")
+  (out "  int32_t ticks = 0, count = 0, resume = " (+ pc 4) ";")
+  (out "  NX_CHAIN_SAVE();")
+  (out "  for (;;) {")
+  (out "    int cost = nx_chain_step_" target "(&ctx, v, bytes + count);")
+  (out "    if (!cost) goto abort_batch;")
+  (out "    ticks += cost + 1;")
+  (out "    t[" dst "] = bender_wrap_integer(bytes[count++]);")
+  (out "    t[" prim "] = append; t[" ret "] = t[" receiver "];")
+  (out "    if (count == 64 || count == buf->capacity - buf->count || ticks >= 4096) break;")
+  (continuation out (p :path))
+  (out "    t[" callee "] = outer;")
+  (out "  }")
+  (out "  if (!bender_native_state_chain_commit(ticks, (unsigned)count)) goto abort_batch;")
+  (out "  ctx.cells[" cell "] = v[" cell "];")
+  (out "  memcpy(buf->data + buf->count, bytes, (size_t)count); buf->count += count;")
+  (out "  memcpy(s, t, sizeof t);")
+  # In a deferred-PC frame a later allocation can observe the last CALL.
+  (out "  bender_native_set_pc_inline(f, d->bytecode + " (+ pc 3) ");")
+  (out "#ifdef BENDER_WPO_STATE_CALL_PROBE")
+  (out "  nx_state_commits += count; nx_chain_commits += count; nx_chain_batched += count; ++nx_chain_batches;")
+  (out "#endif")
+  (out "  return resume;")
+  (out "abort_batch: NX_CHAIN_RESTORE(); return -1;\n}"))
+
+(defn emit [out loops]
+  (out guard)
+  (out support)
+  (each p loops (body out p))
+  (out "#endif"))

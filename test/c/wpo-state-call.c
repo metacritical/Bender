@@ -96,7 +96,9 @@ static void chains(BenderFiber *f, Bender consumer, Bender receiver, Bender char
     cells[4] = bender_wrap_integer(42);
     Bender sentry = bender_wrap_false(), saved = cells[5];
     bender_vm.quantum_remaining = 100;
-    for (int i = 0; i < 6; ++i) {
+    BenderFunction *outer = bender_unwrap_function(consumer);
+    Bender original = outer->def->constants[0];
+    for (int i = 0; i < 9; ++i) {
         int32_t limit = f->maxstack;
         Bender *data = a->data;
         if (i == 0) a->data[3].u64 = UINT64_C(0x7ff0000000000001);
@@ -105,6 +107,9 @@ static void chains(BenderFiber *f, Bender consumer, Bender receiver, Bender char
         if (i == 3) f->maxstack = f->stacktop + 3;
         if (i == 4) bender_vm.auto_suspend = 1;
         if (i == 5) args[1] = bender_wrap_nil();
+        if (i == 6) outer->gc.flags |= BENDER_FUNCFLAG_TRACE;
+        if (i == 7) outer->def->constants[0] = bender_wrap_nil();
+        if (i == 8) outer->def->native_code = NULL;
         assert(!feclearexcept(FE_ALL_EXCEPT));
         assert(!STATE_CHAIN(f, consumer, &sentry));
         assert(!fetestexcept(FE_ALL_EXCEPT));
@@ -116,16 +121,33 @@ static void chains(BenderFiber *f, Bender consumer, Bender receiver, Bender char
         f->maxstack = limit;
         bender_vm.auto_suspend = 0;
         args[1] = chars;
+        outer->gc.flags &= ~BENDER_FUNCFLAG_TRACE;
+        outer->def->constants[0] = original;
+        outer->def->native_code = &CHAIN_CODE;
     }
+    int32_t limit = f->maxstack;
+    f->maxstack = f->stackstart + CHAIN_CODE.slotcount + STATE_CODE.slotcount + 2 * BENDER_FRAME_SIZE;
+    --f->maxstack;
+    assert(!STATE_CHAIN(f, consumer, &sentry));
+    ++f->maxstack;
+    assert(STATE_CHAIN(f, consumer, &sentry));
+    f->maxstack = limit;
     f->stacktop -= 2;
     puts("PASS state chain: ties, exhaustion, late refusals, FP status and exact poll budgets");
 }
+#endif
+
+#ifdef STATE_REPEAT
+#include "wpo-state-repeat.h"
 #endif
 
 int main(void) {
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
+#ifdef STATE_REPEAT
+    repeat_tests(env);
+#endif
     Bender objects;
     assert(!bender_dostring(env,
         "(do (def factory (fn [unused modulus factor bias]"

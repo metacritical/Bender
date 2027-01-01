@@ -2,6 +2,8 @@
 # join. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./helper :prefix "" :exit true)
 (import ../tools/wpo/state-chain :as chain)
+(import ../tools/wpo/state-repeat :as batch)
+(import ../tools/wpo/state-call :as leaf)
 (start-suite)
 (defn factory [draw]
   (fn [a bytes]
@@ -16,6 +18,8 @@
 (assert (= 0 (proof :binding)))
 (assert (= 1 (length (proof :constants))))
 (assert (nil? (chain/verify (assoc d :arity 1))))
+(assert (nil? (chain/verify (assoc d :min-arity 1))))
+(assert (nil? (chain/verify (assoc d :max-arity 3))))
 (assert (nil? (chain/verify (assoc d :slotcount 33))))
 (assert (nil? (chain/verify (assoc d :constants [inc]))))
 (assert (nil? (chain/verify (assoc d :environments [0]))))
@@ -27,6 +31,36 @@
 (defn refuse [draw]
   [(fn [a bytes] (def x (draw)) (put a 0 x) (bytes 1))
    (fn [a bytes] (def x (draw)) (if (< x (a 0)) (bytes 0) (draw)))
-   (fn [a bytes] (def x (draw)) (bytes x))])
+   (fn [_ bytes] (def x (draw)) (bytes x))])
 (each f (refuse (fn [] 1)) (assert (nil? (chain/verify (disasm f)))))
+(defn writer [produce]
+  (fn [n b a s]
+    (for _ 0 n (buffer/push-byte b (produce a s)))
+    b))
+(def driver (disasm (writer identity)))
+(def pc (find-index |(= 'call (first $)) (driver :bytecode)))
+(defn analyze [f slot] (batch/plan f 1 pc 2 {:store [slot "x"] :last-slot slot} 2))
+(def run (analyze driver 1))
+(assert run)
+(assert (= 1 (run :backedges)))
+(assert (nil? (analyze driver 0)) "store aliases the producer binding")
+(assert (nil? (analyze driver 2)) "producer can replace itself after the first call")
+# The producer does not need to read its own binding to replace it.
+# The first call may commit; the second must load the replacement.
+(def rebind
+  (disasm (fn [bias]
+    (var draw nil)
+    (set draw (fn [] (set draw (+ bias 1)) 0))
+    draw)))
+(def single (leaf/verify (first (rebind :defs))))
+(assert single)
+(assert (= 1 (first (single :store))))
+(assert (nil? (batch/plan driver 1 pc 2 single 1)))
+(assert (nil? (analyze (assoc driver :slotcount 33) 1)))
+(assert (nil? (analyze (assoc driver :constants [array/push]) 1)))
+(assert (nil? (analyze driver 32)))
+(eachp [i word] (driver :bytecode-words)
+  (def altered (array/slice (driver :bytecode-words)))
+  (put altered i (+ word 128))
+  (assert (nil? (analyze (assoc driver :bytecode-words altered) 1))))
 (end-suite)

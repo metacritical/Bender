@@ -3,6 +3,7 @@
 # reached an indexed return. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./cfg)
 (import ../bytecode-compat :as bc)
+(import ./state-repeat :as batch)
 
 (def- relations '{lt "<" gt ">" eq "==" neq "!="})
 
@@ -10,7 +11,7 @@
 # Slot reuse is legal: an integer, predicate and binary64 temporary in
 # the same VM slot have separate locals and cannot meet at a read.
 (defn- analyze [d]
-  (assert (and (= 2 (d :arity)) (<= 3 (d :slotcount) 32)
+  (assert (and (= 2 (d :arity) (d :min-arity) (d :max-arity)) (<= 3 (d :slotcount) 32)
                (<= 5 (length (d :bytecode)) 64)
                (= [-1] (tuple #@(d :environments)))))
   (def {:rows rows :preds preds :reachable reachable} (cfg/build d))
@@ -99,11 +100,18 @@
 #define NX_CHAIN_RESTORE() __asm__ volatile("ldmxcsr %0" :: "m"(status) : "memory")
 #endif
 #ifdef BENDER_WPO_STATE_CALL_PROBE
-static BENDER_THREAD_LOCAL unsigned long long nx_chain_commits;
+static BENDER_THREAD_LOCAL unsigned long long nx_chain_commits, nx_chain_batches, nx_chain_batched;
 static void __attribute__((destructor)) nx_chain_report(void) {
   fprintf(stderr, "state-chain commits=%llu\n", nx_chain_commits);
+  fprintf(stderr, "state-repeat batches=%llu pairs=%llu\n", nx_chain_batches, nx_chain_batched);
 }
 #endif
+typedef struct {
+  const BenderArray *input;
+  const uint8_t *bytes;
+  int32_t length;
+  Bender *cells;
+} NxChain;
 static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, size_t size) {
   return p && q && length <= UINTPTR_MAX - p && size <= UINTPTR_MAX - q &&
          (p + length <= q || q + size <= p);
@@ -122,7 +130,6 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
         (out "  " (types (kinds pc)) " " name ";")
         (put declared name true))))
   (out "  int32_t ticks = 2, key; unsigned loops = 0; Bender element;")
-  (out "  NX_CHAIN_SAVE();")
   (out "  x" (proof :result) " = " (proof :quotient) ";")
   (for pc 2 (length rows)
     (def op (ops pc))
@@ -160,12 +167,14 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
       (= op 'tcall) (out "  goto finish;")
       (error :chain-op)))
   (out "finish:")
-  (out "  if ((uint32_t)key >= (uint32_t)length || !bender_native_state_chain_commit(ticks + 1)) goto abort_chain;"))
+  (out "  if ((uint32_t)key >= (uint32_t)ctx->length) goto abort_chain;"))
 
 (defn- body [out id proof leaf spec]
   (def [cell value] (spec :store))
   (out "static const BenderNativeCode nx_" id "_code;")
-  (out "static int __attribute__((noinline)) nx_state_chain_" id "(BenderFiber *f, Bender outer, Bender *dst) {")
+  (out "static inline int nx_chain_open_" id "(NxChain *ctx, BenderFiber *f, Bender outer) {")
+  (out "  if (!f || !f->data || f->stackstart < 0 || f->stackstart > f->capacity - 2 ||")
+  (out "      f->stacktop != f->stackstart + 2) return 0;")
   (out "  Bender *args = f->data + f->stackstart;")
   (out "  if (!bender_checktype(args[0], BENDER_ARRAY) || !bender_checktype(args[1], BENDER_STRING)) return 0;")
   (out "  uintptr_t sp;")
@@ -190,11 +199,29 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
   (out "      !nx_chain_separate((uintptr_t)input->data, input->count * sizeof(Bender), store, sizeof(Bender)) ||")
   (out "      !nx_chain_separate((uintptr_t)input->data, input->count * sizeof(Bender),")
   (out "                         (uintptr_t)f->data, f->capacity * sizeof(Bender)) ||")
-  (out "      !nx_chain_separate((uintptr_t)bytes, (size_t)length, store, sizeof(Bender))) return 0;")
+  (out "      !nx_chain_separate((uintptr_t)bytes, (size_t)length, store, sizeof(Bender)) ||")
+  (out "      !nx_chain_separate((uintptr_t)bytes, (size_t)length, (uintptr_t)f->data, f->capacity * sizeof(Bender))) return 0;")
+  (out "  ctx->input = input; ctx->bytes = bytes; ctx->length = length; ctx->cells = v;")
+  (out "  return 1;\n}")
+  # Every operation changes only private temporaries. The caller owns
+  # FP rollback, poll reservation and publication of the final live cell.
+  (out "static inline __attribute__((always_inline)) int nx_chain_step_" id "(const NxChain *ctx, Bender *v, uint8_t *byte) {")
+  (out "  const BenderArray *input = ctx->input;")
   (each line (spec :lines) (out line))
   (suffix out (assoc proof :quotient (spec :result)))
   (out "  v[" cell "] = bender_wrap_number((double)" value ");")
-  (out "  *dst = bender_wrap_integer(bytes[key]);")
+  (out "  *byte = ctx->bytes[key];")
+  (out "  return ticks + 1;")
+  (out "abort_chain: return 0;\n}")
+  (out "static int __attribute__((noinline)) nx_state_chain_" id "(BenderFiber *f, Bender outer, Bender *dst) {")
+  (out "  NxChain ctx; uint8_t byte; Bender staged[" (inc (spec :last-slot)) "];")
+  (out "  if (!nx_chain_open_" id "(&ctx, f, outer)) return 0;")
+  (out "  memcpy(staged, ctx.cells, sizeof staged);")
+  (out "  NX_CHAIN_SAVE();")
+  (out "  int ticks = nx_chain_step_" id "(&ctx, staged, &byte);")
+  (out "  if (!ticks || !bender_native_state_chain_commit(ticks, 1)) goto abort_chain;")
+  (out "  ctx.cells[" cell "] = staged[" cell "];")
+  (out "  *dst = bender_wrap_integer(byte);")
   (out "  NX_STATE_COMMITTED();")
   (out "#ifdef BENDER_WPO_STATE_CALL_PROBE")
   (out "  ++nx_chain_commits;")
@@ -204,9 +231,10 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
   (out "  NX_CHAIN_RESTORE();")
   (out "  return 0;\n}"))
 
-(defn- site [id]
+(defn- site [id loop-site]
   (fn [out pc dst]
     (out "#ifdef NX_STATE_CALL_ENABLED")
+    (when loop-site (batch/site out loop-site))
     (out "  if (nxargc_ == 2 && nx_state_chain_" (string id) "(f, nxcallee_, &s[" (string dst) "])) {")
     (out "    f->stacktop = f->stackstart;")
     (out "    NX_CONT(); NX_RETIRE(" (string pc) ");")
@@ -222,17 +250,25 @@ static inline int nx_chain_separate(uintptr_t p, size_t length, uintptr_t q, siz
       (when-let [proof (verify ((defs id) :d))]
         (put eligible id [proof leaf]))))
   (def used @{})
+  (def loops @[])
+  (def repeated (= "1" (os/getenv "BENDER_WPO_STATE_REPEAT")))
   (each id callers
     (def code (get-in defs [id :d :bytecode]))
-    (eachp [pc target] (get edges id {})
+    (each pc (sort (keys (get edges id {})))
+      (def target (get-in edges [id pc]))
       (when (and (number? target) (eligible target) (< pc (dec (length code)))
                  (= 'call ((code pc) 0)))
         (unless (sites id) (put sites id @{}))
-        (put (sites id) pc (site target))
+        (def loop-site (when repeated
+                         (def [consumer leaf] (eligible target))
+                         (batch/plan ((defs id) :d) id pc target (plans leaf) (consumer :binding))))
+        (when loop-site (array/push loops loop-site))
+        (put (sites id) pc (site target loop-site))
         (put used target true))))
   (unless (empty? used)
     (fn [out]
       (out support)
       (each id (sort (keys used))
         (def [proof leaf] (eligible id))
-        (body out id proof leaf (plans leaf))))))
+        (body out id proof leaf (plans leaf)))
+      (unless (empty? loops) (batch/emit out loops)))))

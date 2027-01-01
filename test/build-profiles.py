@@ -34,7 +34,7 @@ def check_settings(source):
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
                    BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_STATE_U32='1',
                    BENDER_WPO_STATE_LITERALS='1', BENDER_WPO_STATE_CALL='1', BENDER_WPO_I32_RETAIN='1',
-                   BENDER_WPO_STATE_CHAIN='1',
+                   BENDER_WPO_STATE_CHAIN='1', BENDER_WPO_STATE_REPEAT='1',
                    BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
@@ -51,7 +51,7 @@ def check_settings(source):
     assert disabled['BENDER_WPO_NONNEGATIVE_RANGES'] == disabled['BENDER_WPO_UNSIGNED_REM'] == '0'
     assert disabled['BENDER_WPO_STATE_U32'] == disabled['BENDER_WPO_STATE_LITERALS'] == '0'
     assert disabled['BENDER_WPO_STATE_CALL'] == disabled['BENDER_WPO_I32_RETAIN'] == '0'
-    assert disabled['BENDER_WPO_STATE_CHAIN'] == '0'
+    assert disabled['BENDER_WPO_STATE_CHAIN'] == disabled['BENDER_WPO_STATE_REPEAT'] == '0'
     promoted = dict(BENDER_WPO_GLOBAL_ARRAYS='1', BENDER_WPO_SLICE_HIT='1')
     for args in [('--dev',), ('--release',), ('--production', '--no-native'),
                  ('--production', '--no-wpo')]:

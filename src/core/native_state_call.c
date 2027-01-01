@@ -69,8 +69,12 @@ BENDER_API Bender *bender_native_state_chain(BenderFiber *f, Bender outer,
             !bender_native_region_allowed(parent, 0) || !bender_native_region_allowed(leaf, 0))
         return NULL;
     bender_native_calls_refresh();
-    if (!bender_native_call_frame_room(f,
-            parent->slotcount + leaf->slotcount + 2 * BENDER_FRAME_SIZE + 2, 2)) return NULL;
+    /* The two existing arguments become the first two parent slots.
+     * call_frame_room already charges one header above stacktop. The
+     * leaf frame also covers a one-argument primitive's temporary frame. */
+    if (parent->slotcount < 3 || leaf->slotcount < 1 ||
+            !bender_native_call_frame_room(f,
+                parent->slotcount - 2 + leaf->slotcount + BENDER_FRAME_SIZE, 2)) return NULL;
     Bender current = outer;
     for (int i = 0; i < 2; ++i) {
         const BenderNativeCode *code = i ? leaf : parent;
@@ -94,14 +98,15 @@ BENDER_API Bender *bender_native_state_chain(BenderFiber *f, Bender outer,
     return NULL;
 }
 
-BENDER_API int bender_native_state_chain_commit(int32_t ticks) {
+BENDER_API int bender_native_state_chain_commit(int32_t ticks, unsigned pairs) {
 #ifdef BENDER_NATIVE_EXECUTORS
-    if (ticks < 3 || ticks > 8192 || !bender_native_poll_room(ticks)) return 0;
+    if (!pairs || pairs > 64 || ticks < 3 * (int32_t)pairs || ticks > 8192 ||
+            !bender_native_poll_room(ticks)) return 0;
     bender_native_poll_consume(ticks);
-    bender_vm.native_continuations += 2;
+    bender_vm.native_continuations += 2 * pairs;
     return 1;
 #else
-    (void)ticks;
+    (void)ticks; (void)pairs;
     return 0;
 #endif
 }

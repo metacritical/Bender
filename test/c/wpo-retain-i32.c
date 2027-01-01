@@ -73,6 +73,12 @@ static void check(BenderTuple pair, int budget, double next, int calls, int resu
     Bender *saved = env->as.values;
     BenderStackFrame *frame = bender_fiber_frame(f);
     int start = f->stackstart;
+    Bender *original_source = src->data;
+    if (overlap == 4) bender_array_push(src, bender_wrap_number(0.5));
+    if (overlap == 5) {
+        src->data = f->data + start + 2;
+        memcpy(src->data, original_source, 3 * sizeof(Bender));
+    }
     Bender sentinels[] = {bender_wrap_integer(722), bender_wrap_integer(723)};
     if (overlap == 3) {
         env->as.values = f->data + start;
@@ -119,6 +125,21 @@ static void check(BenderTuple pair, int budget, double next, int calls, int resu
         assert(src->data[i].u64 == bender_wrap_number(from).u64);
         if (overlap != 2) assert(dst->data[i].u64 == bender_wrap_number(to).u64);
     }
+    if (overlap == 4 || overlap == 5) {
+        /* Re-enter after a real push and load. A cold refusal must not
+         * admit a second writer with weaker frame or decode checks. */
+        memcpy(f->data + start, args, 2 * sizeof(Bender));
+        f->stacktop += 2;
+        s[callee] = pair[1];
+        pc = frame->pc = d->bytecode + 6;
+        assert(CALLER.execute(f, d, &pc) == BENDER_NATIVE_VM);
+        assert(pc == d->bytecode + 6 && f->stacktop == start + 2);
+        assert(nx_retained_calls == committed && bender_vm.native_continuations == edges);
+        assert(bender_vm.quantum_remaining == budget);
+        assert(dst->data[0].u64 == bender_wrap_integer(-9).u64);
+        assert(!memcmp(f->data + start, args, 2 * sizeof(Bender)));
+    }
+    src->data = original_source;
     dst->data = owned;
     env->as.values = saved;
     f->native_stack_base = f->native_stack = NULL;
@@ -278,6 +299,8 @@ int main(int argc, char **argv) {
     check(pair, 100, 0.25, 1, 8, 0);
     check(pair, 100, -0.0, 1, 8, 0);
     check(pair, 100, 17, 0, 4, 1);
+    check(pair, 100, 17, 0, 4, 4);
+    check(pair, 100, 17, 0, 4, 5);
     puts("PASS retained banks: budgets, PCs, slots, overlap, late refusals and VM replay");
 #endif
     bender_deinit();

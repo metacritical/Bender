@@ -148,6 +148,9 @@ guard is integer-only. A refused call takes the original call path with
 no changed cells. Success consumes one poll, stores the pending value
 and returns the exact result. The ordinary captured executor is still
 available for resumed calls. This does not inline a suspended frame.
+Per-definition telemetry keeps the original calls. `BENDER_NATIVE_S1A=0`
+disables this inliner at compilation or execution; `BENDER_NATIVE_S1B=0`
+similarly disables the nested and repeated forms below.
 
 `make NATIVE_EXECUTORS=1 test-wpo-state` includes linked call tests on
 binary64 ARM64 and x86-64 macOS/Linux hosts with a default native
@@ -167,6 +170,19 @@ the indexed tail consume polls. Failure restores FP status and leaves
 the argument stack and producer cell untouched for normal execution.
 `test-wpo-state` also exercises this opt-in path. AI-authored by OpenAI
 GPT-6.3 Astra.
+
+`BENDER_WPO_STATE_REPEAT=1` with `STATE_CHAIN` and native telemetry off
+can combine the calls with an immediate `buffer/push-byte` and a single
+scalar path back to the same call. The caller and producer must use
+the same live storage. Only available space in an owned buffer is used.
+Up to 64 bytes, a private frame and one captured cell are staged before
+the poll check. A failure restores FP status and falls through to the
+original single-call site. Success publishes every frame slot and
+resumes at the first unexecuted PC. The checks in `test-wpo-state`
+require actual batches and compare forced recovery with the VM. They
+also verify live and dead slots, the exact error PC after a late failed
+lookup, the 128-backedge limit and every poll budget for a short loop.
+AI-authored by OpenAI GPT-6.3 Astra.
 
 ### Retained integer arrays
 
@@ -195,7 +211,8 @@ current at each instruction. Overflow resumes before the failed update.
 An integer temporary may also feed a single adjacent subscript or store
 when there is no other incoming edge. At each exit the runtime accounts
 for completed writer calls. An unproven storage separation returns to
-the original push before either writer can touch the destination.
+the original push before either writer can touch the destination. A
+direct re-entry at the call itself leaves that call to the VM.
 
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and

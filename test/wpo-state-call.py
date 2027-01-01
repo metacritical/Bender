@@ -2,6 +2,7 @@
 Run via make NATIVE_EXECUTORS=1 test-wpo-state on a binary64 native host.
 AI-authored by OpenAI GPT-6.3 Astra.
 """
+import json
 import os
 from pathlib import Path
 import platform
@@ -90,6 +91,43 @@ def check(work):
         f"-DSTATE_CHAIN=nx_state_chain_{parent}", f"-DCHAIN_CODE=nx_{parent}_code",
         ROOT / "test/c/wpo-state-call.c", lib, *LIBS, "-o", work / "chain-linked")
     print(run(work / "chain-linked").stdout.decode(), end="")
+    for key in ("BENDER_NATIVE_S1A", "BENDER_NATIVE_S1B"):
+        target = work / key
+        run(CLI, "--aot", GAME / "fasta.ben", "--native", "--no-auto-pgo", "--no-jit",
+            "-c", "-o", target, BENDER_WPO_STATE_CHAIN="1", BENDER_WPO_STATE_REPEAT="1", **{key: "0"})
+        code = (work / (key + "-native/native.c")).read_text()
+        assert "nx_state_chain_" not in code and "nx_state_repeat_" not in code
+        assert ("nx_state_call_" in code) == key.endswith("1B")
+    repeated, gen, _ = compile_case("repeated", GAME / "fasta.ben", "gen-random",
+                                    BENDER_WPO_STATE_CHAIN="1", BENDER_WPO_STATE_REPEAT="1")
+    assert "nx_state_repeat_" in (gen / "native.c").read_text()
+    for options in ({}, {"BENDER_GC_VERIFY": "1", "BENDER_HEAP_VERIFY": "1"},
+                    {"BENDER_TIMESLICE": "1"}, {"BENDER_NATIVE_NO_CONTINUATION": "1"},
+                    {"BENDER_NATIVE_S1B": "0"}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}):
+        result = run(repeated, "1000", **options)
+        assert result.stdout == expected, (options, result.stdout[:100])
+        counts, = re.findall(rb"^state-repeat batches=(\d+) pairs=(\d+)$", result.stderr, re.M)
+        batches, pairs = map(int, counts)
+        disabled = any(k.startswith("BENDER_NATIVE_") for k in options)
+        assert ((not pairs and not batches) if disabled else (0 < batches < pairs <= 8000)), (counts, options)
+        print("batch", options, batches, pairs)
+    # Build the same closures in the interpreter and start at the real
+    # caller's CALL. This also checks the dead slots after publication.
+    source = (GAME / "fasta.ben").read_text().split("(defn main", 1)[0]
+    fixture = "(do " + source + "\n[gen-random select-char emit-random out])"
+    (work / "repeat.inc").write_text(json.dumps(fixture))
+    labels = {r.split()[1]: r.split()[0] for r in (gen / "native-executors.txt").read_text().splitlines()}
+    repeat, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", (gen / "native.c").read_text())
+    run(*CC, *flags, "-UNDEBUG", "-I", gen, "-I", work, "-iquote", ROOT / "src/core",
+        f"-DSTATE_CALL=nx_state_call_{labels['gen-random']}", f"-DSTATE_CODE=nx_{labels['gen-random']}_code",
+        f"-DSTATE_CHAIN=nx_state_chain_{labels['select-char']}", f"-DCHAIN_CODE=nx_{labels['select-char']}_code",
+        f"-DREPEAT_CODE=nx_{labels['emit-random']}_code", f"-DSTATE_REPEAT={repeat}",
+        ROOT / "test/c/wpo-state-call.c", lib, *LIBS, "-o", work / "repeat-linked")
+    print(run(work / "repeat-linked").stdout.decode(), end="")
+    # Per-definition telemetry needs the original calls and commits.
+    run(*CC, *flags, "-UBENDER_NATIVE_TELEMETRY", "-DBENDER_NATIVE_TELEMETRY=1", "-E", gen / "native.c",
+        "-o", work / "telemetry.i")
+    assert "nx_state_call_" not in (work / "telemetry.i").read_text()
 
     # A bad denominator is encountered *after* the speculative SETU. Every
     # iteration must increment once, even when replay takes the real call.
