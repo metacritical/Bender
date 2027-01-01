@@ -249,6 +249,8 @@ Production requests two more by default:
 
 * `BENDER_WPO_TABLE_HIT` recognizes a numeric update to the same
   string key in a plain table. `BENDER_WPO_TABLE_REUSE` stays separate.
+  The experimental [borrowed slice path](slice-hit.md) additionally
+  requires `BENDER_WPO_SLICE_HIT=1`. It only applies to an existing key.
 * `BENDER_WPO_I32_WRITERS` uses `UNBOXED` to lower helpers whose
   initial loop fills the entire destination. The complete fill,
   checked arithmetic, exact FP status and nonallocating entry checks

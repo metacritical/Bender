@@ -114,7 +114,8 @@ matrix companion trains on a 32×32 CPU example while measuring the original
 1000×1000 inputs). This measures in-sample performance for most workloads.
 The production command disables JIT and incremental reuse. It requests
 guarded type and representation propagation, scalar replacement, numerical
-ranges, induction, exact doubling, branch simplification and recovery-aware
+ranges, induction, exact doubling, branch simplification, guarded
+[temporary string keys](../docs/internals/slice-hit.md) and recovery-aware
 ARM64 copies. Eligibility depends on each function. The compiler retains
 checks it cannot prove redundant. Inspect the adjacent `.optimization`
 directories for commands, settings, profile acceptance and build logs.

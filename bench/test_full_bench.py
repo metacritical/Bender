@@ -58,7 +58,8 @@ class FullBench(unittest.TestCase):
                 self.assertEqual((opts.jobs, opts.blocks, len(entries)), (1, 5, 80))
                 self.assertEqual(opts.arms, ['bender-aot-native'])
                 flags = bench_all.optimized_build.settings(backend)
-                for name in ('INDUCTION', 'MACHINE_RANGES', 'MACHINE_RECOVERY_COPIES', 'SCALAR'):
+                for name in ('INDUCTION', 'MACHINE_RANGES', 'MACHINE_RECOVERY_COPIES',
+                             'SCALAR', 'TABLE_HIT', 'SLICE_HIT'):
                     self.assertEqual(flags['BENDER_WPO_' + name], '1')
         for bad in (['--arms', 'rust'], ['--wpo'], ['--deep']):
             with patch('sys.argv', ['bench', '--optimized', 'c', *bad]), contextlib.redirect_stderr(io.StringIO()):
