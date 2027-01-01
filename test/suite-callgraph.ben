@@ -1232,7 +1232,7 @@
   (assert (and (= 0 (os/execute [cg/cc "-O2" "-w" "-fno-inline" (string fused ".c") "-lm" "-o" fused] :p))
                (with [out (file/open (string tmp-iso "/cg-fpc/fused.txt") :wb)]
                  (= 0 (os/execute [#@cg/runner fused] :p {:out out})))
-               (not= (slurp (string tmp-iso "/cg-fpc/expected.txt")) (slurp (string tmp-iso "/cg-fpc/fused.txt"))))
+               (not (cg/matches? (string tmp-iso "/cg-fpc") "fused.txt")))
     "fp-contract fixture separates fused from unfused on aarch64"))
 (assert (= 0 (os/execute ["/bin/sh" "-c"
   (string "rm -rf " tmp-iso "/cg-fpc-lib && ./build/bender tools/callgraph.ben " tmp-iso "/cg-fpc.ben --emit-native-lib " tmp-iso "/cg-fpc-lib >" tmp-iso "/cg-fpc-lib.log 2>&1")] :p))

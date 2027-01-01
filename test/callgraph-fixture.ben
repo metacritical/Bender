@@ -18,8 +18,12 @@
   (h/os/execute [cc "-O2" #@(or flags []) #@includes (string dir "/native.c")
                  #@link "-o" (string dir "/native")] :p))
 
+(defn matches? [dir output]
+  # slurp returns mutable buffers; compare their complete byte strings.
+  (= (string (slurp (string dir "/expected.txt"))) (string (slurp (string dir "/" output)))))
+
 (defn parity [dir &opt runtime flags]
   (and (= 0 (build dir runtime flags))
        (with [out (file/open (string dir "/actual.txt") :wb)]
          (= 0 (h/os/execute [#@runner (string dir "/native")] :p {:out out})))
-       (= (slurp (string dir "/expected.txt")) (slurp (string dir "/actual.txt")))))
+       (matches? dir "actual.txt")))
