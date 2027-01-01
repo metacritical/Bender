@@ -153,14 +153,14 @@ use `BENDER_WPO_STATE_CALL=0 bender build app.ben --production`.
 `BENDER_WPO_STATE_CHAIN=0` disables fusion with an indexed consumer.
 `BENDER_WPO_STATE_REPEAT=0` disables batching while keeping single pairs.
 Both backend selectors can use these generated C paths. Ordinary release
-builds leave the five passes off. See the [limits and linked checks](../bench/bytecode-coverage/README.md#captured-numeric-state).
+builds leave the six passes off. See the [limits and linked checks](../bench/bytecode-coverage/README.md#captured-numeric-state).
 Run `make NATIVE_EXECUTORS=1 test-wpo-state` with Clang or GCC and
 Python 3 to check these AI-authored passes (OpenAI GPT-6.3 Astra).
 
-`BENDER_WPO_STATE_CARRY=1 bender build app.ben --production` also
-tries to keep a captured integer unboxed across a batch. This experiment
-requires `STATE_REPEAT`. A live input outside the inferred range falls
-back to single calls. Each batch still reserves its full poll cost.
+Production keeps an eligible captured integer unboxed across a batch.
+A live input outside the inferred range falls back to single calls.
+Each batch still reserves its full poll cost. To retain batching with
+boxed state, use `BENDER_WPO_STATE_CARRY=0 bender build app.ben --production`.
 
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,

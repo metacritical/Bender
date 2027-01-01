@@ -35,10 +35,11 @@ def check_body(folder, name, mode):
     label = None
     if name == "fasta":
         for marker, enabled in (("nx_state_chain_", mode != "prefix"),
-                                ("next = nx_state_repeat_", mode == "production")):
+                                ("next = nx_state_repeat_", mode in ("production", "boxed")),
+                                ("nx_chain_consume_", mode == "production")):
             if (marker in code) != enabled:
                 raise ValueError((mode, marker))
-        if mode == "production":
+        if mode in ("production", "boxed"):
             label, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", code)
     else:
         if ("next = nx_retain_" in code) != (mode != "production"):
@@ -112,7 +113,8 @@ def run(folder, name, sizes, variants):
         def block(order):
             return {mode: launch(folder / mode / "c", n, expected[n]) for mode in order}
         warm = block(variants)
-        rows = [block(order) for order in permutations(variants)]
+        cycles = 6 if len(variants) == 2 else 1
+        rows = [block(order) for _ in range(cycles) for order in permutations(variants)]
         ms = {mode: median(row[mode]["ns"] for row in rows) / 1e6 for mode in variants}
         evidence["timings"][n] = dict(warmup=warm, rounds=rows, median_ms=ms)
         print(name, n, ms, flush=True)
@@ -122,7 +124,9 @@ def run(folder, name, sizes, variants):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    out = parser.parse_args().out.resolve()
+    parser.add_argument("--carry", action="store_true", help="compare boxed and carried FASTA batches")
+    args = parser.parse_args()
+    out = args.out.resolve()
     if out == app.ROOT or app.ROOT in out.parents:
         parser.error("choose a new directory outside the checkout")
     out.mkdir(parents=True)
@@ -132,7 +136,9 @@ def main():
         raise ValueError("clean and rebuild the current revision")
     report = dict(revision=rev, compiler=app.sha(app.BENDER), runner=app.sha(Path(__file__)),
                   scope="whole processes, generated C, production WPO, no JIT or PGO")
-    for name, (sizes, variants) in CASES.items():
+    cases = ({"fasta": (CASES["fasta"][0], {"boxed": options("STATE_CARRY", "0"), "production": {}})}
+             if args.carry else CASES)
+    for name, (sizes, variants) in cases.items():
         report[name] = run(out / name, name, sizes, variants)
         app.write_json(out / "results.json", report)
 

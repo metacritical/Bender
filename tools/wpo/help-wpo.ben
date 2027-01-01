@@ -91,7 +91,7 @@
    ["BENDER_WPO_SPEC_NAMES" "1" "Resolve earlier literal named contracts during specialization."]
    ["BENDER_WPO_STATE" "0" "Disable WPO specialization of captured numeric state."]
    ["BENDER_WPO_STATE_CALL" "0" "Disable production inlining of guarded zero-argument captured calls, including nested and repeated forms. Requires STATE, STATE_U32 and UNBOXED in unpartitioned generated C."]
-   ["BENDER_WPO_STATE_CARRY" "1" "Keep an exact uint32 capture across staged calls. Requires STATE_REPEAT. Generated C only."]
+   ["BENDER_WPO_STATE_CARRY" "0" "Disable carrying an exact uint32 capture across staged calls in production. Leave ordinary batching enabled."]
    ["BENDER_WPO_STATE_CHAIN" "0" "Disable production fusion of a captured producer and read-only indexed consumer, including repeated calls."]
    ["BENDER_WPO_STATE_LITERALS" "0" "Disable live-guarded substitution of positive integer captures from lexical initializers in production."]
    ["BENDER_WPO_STATE_REPEAT" "0" "Disable staging up to 64 iterations of an eligible production byte append loop. Leave single pairs enabled."]

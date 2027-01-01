@@ -132,6 +132,12 @@ and 9), `retained` enables `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD` and
 `I32_RETAIN`; `bounds` also enables `I32_BOUNDS`. All names take the
 `BENDER_WPO_` prefix. `production` uses the unmodified profile.
 
+To isolate the recurrence, run the last command again with
+`ARGS="--carry --out $HOME/bender-carry"`. This runs only FASTA,
+alternating `boxed` (`STATE_CARRY=0`) and `production` for 12 rounds
+per input. Both builds must execute the constant remainder and binary64
+division in the linked batch helper.
+
 ### Captured numeric state
 
 On Apple Silicon with Apple Clang, LLDB, SBCL and a native-executor build, run
@@ -220,8 +226,8 @@ also verify live and dead slots, the exact error PC after a late failed
 lookup, the 128-backedge limit and every poll budget for a short loop.
 AI-authored by OpenAI GPT-6.3 Astra.
 
-`BENDER_WPO_STATE_CARRY=1` is an opt-in generated C experiment for
-`STATE_REPEAT`. A producer that reads its own single stored cell can
+`BENDER_WPO_STATE_CARRY=1` is enabled in production generated C and
+requires `STATE_REPEAT`. A producer that reads its own single stored cell can
 decode that cell and guard other captures once per batch. The compiler
 bounds every successful store starting from an arbitrary uint32, guards
 the initial input against that bound and verifies that one more step
