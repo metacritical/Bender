@@ -353,6 +353,7 @@ BENDER_LOCAL_HEADERS=src/core/linalg_mps_training.h src/core/linalg_mps_training
                    src/core/bender-features.h \
                    src/core/platform_atomic.h \
 					src/core/buffer_bulk.h \
+					src/core/peg_scan.h \
 					src/core/gc_fast.h \
 					src/core/gc_gen_barrier.h \
 					src/core/util.h \

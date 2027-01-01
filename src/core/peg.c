@@ -2027,6 +2027,8 @@ static void peg_call_reset(PegCall *c) {
     c->s.tags->count = 0;
 }
 
+#include "peg_scan.h"
+
 BENDER_CORE_FN(cfun_peg_match,
               "(peg/match peg text &opt start & args)",
               "Match a Parsing Expression Grammar to a byte string and return an array of captured values. "
@@ -2059,11 +2061,9 @@ BENDER_CORE_FN(cfun_peg_find_all,
     PegCall c = peg_cfun_init(argc, argv, 0);
     BenderArray *ret = bender_array(0);
     bender_gcroot(bender_wrap_array(ret));
-    for (int32_t i = c.start; i < c.bytes.len; i++) {
-        peg_call_reset(&c);
-        if (peg_rule(&c.s, c.s.bytecode, c.bytes.bytes + i))
-            bender_array_push(ret, bender_wrap_integer(i));
-    }
+    PegScan scan = peg_scan_init(&c, PEG_SCAN_FIND_ALL);
+    while (peg_scan_next(&scan, &c))
+        bender_array_push(ret, bender_wrap_integer(scan.start));
     Bender out = bender_wrap_array(ret);
     bender_gcunroot(out);
     peg_cfun_deinit(&c);
@@ -2077,24 +2077,15 @@ static Bender cfun_peg_replace_generic(int32_t argc, Bender *argv, int only_one)
      * the rest of the working set is already pinned by peg_cfun_init. */
     bender_gcroot(bender_wrap_buffer(ret));
     int32_t trail = 0;
-    for (int32_t i = c.start; i < c.bytes.len;) {
-        peg_call_reset(&c);
-        const uint8_t *result = peg_rule(&c.s, c.s.bytecode, c.bytes.bytes + i);
-        if (NULL != result) {
-            if (trail < i) {
-                bender_buffer_push_bytes(ret, c.bytes.bytes + trail, (i - trail));
-                trail = i;
-            }
-            int32_t nexti = (int32_t)(result - c.bytes.bytes);
-            BenderByteView subst = bender_text_substitution(&c.subst, c.bytes.bytes + i, nexti - i, c.s.captures);
-            bender_buffer_push_bytes(ret, subst.bytes, subst.len);
-            trail = nexti;
-            if (nexti == i) nexti++;
-            i = nexti;
-            if (only_one) break;
-        } else {
-            i++;
-        }
+    PegScan scan = peg_scan_init(&c, only_one ? PEG_SCAN_ONE : PEG_SCAN_REPLACE_ALL);
+    while (peg_scan_next(&scan, &c)) {
+        if (trail < scan.start)
+            bender_buffer_push_bytes(ret, c.bytes.bytes + trail, scan.start - trail);
+        BenderByteView subst = bender_text_substitution(&c.subst, c.bytes.bytes + scan.start,
+                                                       scan.end - scan.start, c.s.captures);
+        bender_buffer_push_bytes(ret, subst.bytes, subst.len);
+        trail = scan.end;
+        if (only_one) break;
     }
     if (trail < c.bytes.len) {
         bender_buffer_push_bytes(ret, c.bytes.bytes + trail, (c.bytes.len - trail));

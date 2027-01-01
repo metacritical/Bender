@@ -1,0 +1,128 @@
+# Fixed PEG scan equivalence and observable effects. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# For capture-free rules, drop preserves the match and forces interpretation.
+# Exercise the same compiled code layout after a marshal round trip.
+(defn check-scan [pattern input offset]
+  (def compiled (-> pattern peg/compile marshal unmarshal))
+  (def reference (peg/compile ~(drop ,pattern)))
+  (def label (string (describe pattern) " at " offset))
+  (assert (deep= (peg/find-all compiled input offset)
+                 (peg/find-all reference input offset)) label)
+  (each subst ["" "XYZ"]
+    (def out (peg/replace-all compiled subst input offset))
+    (assert (buffer? out) label)
+    (assert (deep= out (peg/replace-all reference subst input offset)) label)))
+
+(def pad (string/repeat "." 160))
+(def text (string "ab" (string/repeat "aaaababbaabcaacb" 23) "aba"))
+(each pattern '["a" "aba" (set "ab") (set "") (range "ac")
+                (* "a" (set "ab") "a")
+                (choice "aaa" "aba" (* (set "ab") "aa") "aaa")
+                (choice (* (set "ac") "ba") (* "ab" (set "bc")))
+                (choice "aba" "bab" (* "a" (range "ac") "c") "cba")
+                {:main (* :pair :pair) :pair (* "a" (set "bc"))}
+                (choice "a" "ab") (choice "ab" "a") (* (choice "a" "ab") "c")
+                "" (*) (choice) (choice "" "ab") (choice "ab" "")
+                (* "" "ab") (any "") (any "aba") (any (choice "aa" "ba"))
+                (any (* "a" (set "bc"))) (any (* "a" (opt "b")))]
+  (each offset [0 3 -4 -1]
+    (check-scan pattern text offset)))
+
+# First and last bits of each 32-bit bitmap word, including NUL and 255.
+(def all-bytes (buffer/new 256))
+(for i 0 256 (buffer/push-byte all-bytes i))
+(def edges "\x00\x1f\x20\x3f\x40\x5f\x60\x7f\x80\x9f\xa0\xbf\xc0\xdf\xe0\xff")
+(assert (deep= (peg/find-all ~(set ,edges) all-bytes)
+               @[0 31 32 63 64 95 96 127 128 159 160 191 192 223 224 255]))
+(check-scan ~(set ,edges) all-bytes 1)
+(check-scan '(range "\x80\xff") all-bytes 0)
+(check-scan '(choice (* "\x7f" (set "\x00\x80")) "\xfe\xff") all-bytes 0)
+(check-scan @"\0\xff" (buffer "\0\xff" pad "\0\xff\0") 1)
+
+# Exercise both sides of the mask width and input length cutoffs.
+(each n [63 64 65]
+  (def run (string/repeat "a" n))
+  (check-scan run (string/repeat "a" 320) 1)
+  (check-scan ~(* ,run "b") (string pad run "b" run) 0))
+(each n [31 32 33]
+  (def a (string/repeat "a" n))
+  (def b (string/repeat "b" n))
+  (check-scan ~(choice ,a ,b) (string a pad b) 0))
+(each n [127 128 129]
+  (check-scan '(* "a" "b") (string "!" (string/repeat "." (- n 2)) "ab") 1))
+
+# Delimited payloads, repeated delimiters, almost-matches and missing ends.
+(each rule '[(* "<" (any (if-not ">" 1)) ">")
+             (* "<" (some (if-not ">" 1)) ">")
+             (* "|" (if-not "|" 1) (any (if-not "|" 1)) "|")
+             (* "|" (if-not "!" 1) (any (if-not "|" 1)) "|")
+             (* "|" (any (if-not "|" 2)) "|")
+             (* "<" (any (if-not "!" 1)) ">")
+             (* "<" (any (if-not ">" 1)) ">>")
+             (* "\x00" (any (if-not "\xff" 1)) "\xff")]
+  (each offset [0 1 3 -2]
+    (check-scan rule (string "<><<x>!<abc>>|||z||!|zz|<\x00b\xff<" pad "<<|") offset)))
+
+# An overlapping hit is reported once, even when multiple branches match.
+(def overlap '(choice "aaa" (* (set "ab") "aa")))
+(assert (deep= @[0 1 2] (peg/find-all overlap (string "aaaaa" pad))))
+(assert (= (string "Zaa" pad) (string (peg/replace-all overlap "Z" (string "aaaaa" pad)))))
+(assert (= (string "aaaZ" pad) (string (peg/replace-all overlap "Z" (string "aaaaaa" pad) 3))))
+(assert (deep= @[] (peg/find-all "" (buffer))))
+(assert (deep= @[] (peg/find-all "a" text (length text))))
+(assert (deep= (buffer text) (peg/replace-all "" "!" text -1)))
+(assert-error "past end" (peg/find-all "a" "abc" 4))
+(assert-error "before start" (peg/replace-all "a" "!" "abc" -5))
+
+# A replacement may collect and change a future byte of the input buffer.
+(def mutable (buffer "abax" pad))
+(def seen @[])
+(defn change-input [matched]
+  (array/push seen matched)
+  (put mutable 3 98)
+  (gccollect)
+  "Z")
+(assert (deep= (buffer "ZZ" pad) (peg/replace-all '(* "a" (set "b")) change-input mutable)))
+(assert (deep= seen @["ab" "ab"]))
+(assert (deep= (buffer "Zab" pad) (peg/replace '(* "a" (set "b")) "Z" mutable)))
+(assert-error-value "propagate callback error" :stop
+  (peg/replace-all "ab" (fn [_] (error :stop)) mutable))
+
+# The interpreter must see effects before a failing literal and after a
+# matched prefix, including on failure at the very end of the subject.
+(def visits @[])
+(defn visit [pos] (array/push visits pos) true)
+(def input (string "abx" pad "ab"))
+(assert (deep= @[] (peg/find-all ~(* (cmt ($) ,visit) "z") input)))
+(assert (= (length visits) (length input)))
+(array/clear visits)
+(assert (deep= (buffer input) (peg/replace-all ~(* "ab" (cmt ($) ,visit) "!") "" input)))
+(assert (deep= visits @[2 165]))
+(assert-error-value "error at last possible prefix" :boom
+  (peg/find-all '(* "ab" (error (constant :boom))) input 3))
+(assert (deep= (buffer "abx" pad "ab:b!")
+               (peg/replace-all '(* "a" (capture "b") (argument 0))
+                                (fn [whole part extra] (string whole ":" part extra))
+                                input 3 "!")))
+
+# Empty replacements can delete runs only when the entire child is pure.
+# With a callback, even zero-width matches after the run are observable.
+(array/clear visits)
+(assert (deep= (buffer input) (peg/replace-all ~(any (* "ab" (cmt ($) ,visit) "!")) "" input)))
+(assert (deep= visits @[2 165]))
+(array/clear seen)
+(assert (deep= @"bc" (peg/replace-all '(any "a") (fn [s] (array/push seen s) "") "aabc")))
+(assert (deep= seen @["aa" "" ""]))
+(assert (deep= @"##b#c" (peg/replace-all '(any "a") "#" "aabc")))
+(assert (deep= @"abc" (peg/replace '(any "a") "" "abc" 1)))
+(assert (deep= @"bc" (peg/replace-all '(any "a") "" "aabc")))
+
+# Planning must stop at cycles and leave depth errors to the interpreter.
+(def recursive (peg/compile '{:main (* "a" :main "b")}))
+(assert (deep= @[] (peg/find-all recursive pad)))
+(assert-error-value "non-tail recursion still exhausts the PEG budget"
+  "peg/match recursed too deeply" (peg/find-all recursive (string/repeat "a" 1100)))
+
+(end-suite)
