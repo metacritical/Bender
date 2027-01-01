@@ -81,7 +81,7 @@
 #undef WPOS_RETIRE
 ``)
 
-(defn emit [id d]
+(defn emit [id d &opt owner]
   (def spec (plan d))
   (assert spec "invalid captured numeric specialization")
   (def rows (d :bytecode))
@@ -98,18 +98,40 @@
   (def remainder? (some |(= 'rem (bc/canonical-op ($ 0))) (slice rows 0 end)))
   (def u32 (when (and remainder? (= "1" (os/getenv "BENDER_WPO_STATE_U32")))
              (state-u32/emitter rows end out)))
+  (def hints (when (and u32 owner (= "1" (os/getenv "BENDER_WPO_STATE_LITERALS")))
+               (state-u32/capture-literals owner d end)))
   (defn literal [n]
     (def value (string "(double)(" n ")"))
     (when u32 ((u32 :literal) value n))
     value)
   (defn read-number [name boxed pc]
     (out "    Bender " name "_box = " boxed ";")
+    # All nanbox64 tags and non-finite numbers have an all-ones exponent.
+    # Never classify a signaling NaN via isnan on a speculative read.
+    (out "#ifdef BENDER_NANBOX_64")
+    (out "    uint64_t " name "_bits = " name "_box.u64;")
+    (out "#else")
     (out "    if (!bender_checktype(" name "_box, BENDER_NUMBER)) WPOS_GUARD(" pc ", 3);")
-    (out "    double " name " = bender_unwrap_number(" name "_box);")
-    # Inspect the bits without a floating-point comparison on a possible sNaN.
-    (out "    uint64_t " name "_bits; memcpy(&" name "_bits, &" name ", sizeof " name "_bits);")
+    (out "    double " name "_number = bender_unwrap_number(" name "_box);")
+    (out "    uint64_t " name "_bits; memcpy(&" name "_bits, &" name "_number, sizeof " name "_bits);")
+    (out "#endif")
     (out "    if ((" name "_bits & UINT64_C(0x7ff0000000000000)) == UINT64_C(0x7ff0000000000000)) WPOS_GUARD(" pc ", 3);")
+    (out "    double " name "; memcpy(&" name ", &" name "_bits, sizeof " name ");")
     (when u32 ((u32 :live) name))
+    name)
+  # Compare the actual binary64 bits at the original LDU, before retiring
+  # the instruction. A miss publishes earlier writes via the normal exit.
+  # No FP operations on speculative values. AI-authored by OpenAI GPT-6.3 Astra.
+  (defn load-cell [slot pc]
+    (def name (read-number (string "wpos_load_" pc) (string "v[" slot "]") pc))
+    (when-let [n (get hints slot)]
+      (out "    const double " name "_expected = (double)(" n ");")
+      (out "    uint64_t " name "_want; memcpy(&" name "_want, &" name "_expected, sizeof " name "_want);")
+      (out "    if (" name "_bits != " name "_want) WPOS_GUARD(" pc ", 2);")
+      # Restrict the substitution to exact integer consumers. Keep FP
+      # operands opaque to constant folding after the bit comparison.
+      (out "    volatile double " name "_live = " name "; " name " = " name "_live;")
+      ((u32 :literal) name n))
     name)
   (defn read-slot [slot pc]
     (or (slots slot)
@@ -184,9 +206,7 @@
     (def op (bc/canonical-op raw))
     (cond
       (= op 'ldu)
-      (do (def value
-            (or (captures c)
-                (read-number (string "wpos_load_" pc) (string "v[" c "]") pc)))
+      (do (def value (or (captures c) (load-cell c pc)))
           (put captures c value)
           (write-slot a value))
       (= op 'setu)

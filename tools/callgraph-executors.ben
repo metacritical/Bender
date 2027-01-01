@@ -815,7 +815,9 @@
     (buffer/push-string cout
       (if (if (get light-set id) true (get-in mutual-plan [:reps id])) ""
       (if (get captured-plans id)
-        (((captured-env 'emit) :value) id (info :d))
+        (if (info :state-parent)
+          (((captured-env 'emit) :value) id (info :d) (info :state-parent))
+          (((captured-env 'emit) :value) id (info :d)))
       (if (get raw-selected id)
         (((raw-module 'recursive-emit) :value) id (info :d) (get raw-selected id))
       (if (get private-plans id)

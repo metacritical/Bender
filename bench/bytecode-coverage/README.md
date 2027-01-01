@@ -116,6 +116,27 @@ startup and file output. PGO and JIT are off. Inspect `results.json` alongside
 which instruction ran in the C executor outside the timing runs. Selection
 of `--backend direct` alone cannot demonstrate direct object execution.
 
+`BENDER_WPO_STATE_LITERALS=1` adds a generated-C experiment to
+`BENDER_WPO_STATE_U32=1` with `BENDER_WPO_STATE=1`. For a numeric prefix
+feeding remainder, read at most 256 instructions of its lexical parent
+up to the closure constructor. Literal loads and copies can suggest
+positive signed 32-bit constants. Exclude cells written in the prefix.
+Only an exact match of the live binary64 bits at the first load permits
+substitution. On a miss the VM resumes at that load with earlier effects
+published. This exposes integer constant divisors to the C compiler;
+floating-point division retains a live divisor. The switches are opt-in
+and `--no-wpo` disables them. AI-authored by OpenAI GPT-6.3 Astra.
+
+From a clean native-executor build with Clang or GCC and Python 3,
+`make NATIVE_EXECUTORS=1 test-wpo-state` checks the linked paths,
+including changed captures, every seed, all resume PCs and forced VM
+recovery. `make NATIVE_EXECUTORS=1 test-build-profiles` checks profile
+overrides.
+On Apple Silicon, add `--literals` to the `ARGS` above to compare dynamic
+uint32 against guarded literal uint32 on both backend selectors. The
+experiment checks the constant remainder in generated C, rejects linked
+integer division in the generator and requires an LLDB hit on `msub`.
+
 ### FASTA source comparison
 
 On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL, start from a

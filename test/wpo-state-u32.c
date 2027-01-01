@@ -4,6 +4,7 @@
 #include "fiber.h"
 #include "gc.h"
 #include <assert.h>
+#include <fenv.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -101,13 +102,54 @@ static void full_period(BenderFunction *fn) {
     bender_gcunroot(bender_wrap_fiber(f));
 }
 
+#ifdef BENDER_NANBOX_64
+/* A refused LDU must not quiet a signaling NaN or alter pending exceptions.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void signaling_nan(BenderFunction *fn) {
+    Bender *v = fn->envs[0]->as.values;
+    BenderFiber *f = bender_fiber(fn, 64, 0, NULL);
+    bender_gcroot(bender_wrap_fiber(f));
+    uint32_t *pc = fn->def->bytecode;
+    Bender old = v[2];
+    v[4] = bender_wrap_integer(42);
+    v[2].u64 = UINT64_C(0x7ff0000000000001);
+    wpo_state_test_pc = -1;
+    assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+    int flags = fetestexcept(FE_ALL_EXCEPT);
+    BenderNativeStep step = WPO_STATE_EXECUTOR(f, fn->def, &pc);
+    int observed = fetestexcept(FE_ALL_EXCEPT);
+    assert(flags == observed && step == BENDER_NATIVE_VM && pc == fn->def->bytecode + 1);
+    assert(v[2].u64 == UINT64_C(0x7ff0000000000001));
+    v[2] = old;
+    assert(!feclearexcept(FE_ALL_EXCEPT));
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+#endif
+
 int main(void) {
     assert(!bender_init());
     BenderTable *env = bender_core_env(NULL);
     bender_gcroot(bender_wrap_table(env));
     BenderFunction *first = generator(env), *other = generator(env);
     full_period(first);
+#ifdef BENDER_NANBOX_64
+    signaling_nan(first);
+#endif
     for (int k = 0; k <= 13; ++k) check(first, 42, 3877, 29573, 139968, k, k);
+#ifdef WPO_TEST_LITERALS
+    /* Stop before the mismatched load, publish earlier definitions, then
+     * let the VM apply the live value once. AI-authored by OpenAI GPT-6.3 Astra. */
+    check(other, 42, 0, 29573, 139968, -1, 1);
+    check(other, 42, 3877, -0.0, 139968, -1, 3);
+    check(other, 42, 3877, 29573, 17, -1, 5);
+    check(other, 42, 3877, 29573, INFINITY, -1, 5);
+    check(other, 42, 3877, 29573, 0, -1, 5);
+    check(other, 42, 3877, 29573, 139968.5, -1, 5);
+    check(first, 139967, 3877, 29573, 139968, -1, 13);
+    check(first, UINT32_MAX, 3877, 29573, 139968, -1, 2);
+    check(first, -0.0, 3877, 29573, 139968, -1, 2);
+    check(other, 42, 3877, 29573, 139968, -1, 13);
+#else
     check(other, 0, 0, UINT32_MAX, UINT32_MAX, -1, 13);
     check(first, UINT32_MAX, 1, 0, 17, -1, 13);
     same(other->envs[0]->as.values[4], 0);
@@ -122,6 +164,7 @@ int main(void) {
     check(first, 1, 1, 0, -3, -1, 6);
     check(first, 1, 1, 0, 0, -1, 6);
     check(first, 1, 1, 0, INFINITY, -1, 5);
+#endif
     bender_deinit();
     puts("PASS captured uint32: 139968 seeds, 14 resume PCs, distinct state, live bounds and signed zero");
     return 0;

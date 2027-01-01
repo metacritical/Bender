@@ -3,6 +3,43 @@
 # AI-authored by OpenAI GPT-6.3 Astra.
 (import ../bytecode-compat :as bc)
 
+# Use straight-line lexical initialization only to nominate positive
+# integer bits. A later assignment, another closure instance or a debugger
+# can change the cell: the emitter must guard the first live load before
+# substituting a literal. Children can share or reuse a slot, so stop at
+# the exact constructor. Never speculate on the prefix's state variables.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn capture-literals [owner d end]
+  (when owner
+    (def [parent index] owner)
+    (def init (parent :bytecode))
+    (when (and (indexed? init) (= d (get (parent :defs) index))
+               (= [-1] (tuple/slice (d :environments) 0)))
+      (def initial @{})
+      (var found false)
+      (for pc 0 (min 256 (length init))
+        (def [raw a b] (init pc))
+        (case (bc/canonical-op raw)
+          'ldi (put initial a b)
+          'ldc (put initial a (get (parent :constants) b))
+          'movn (put initial a (initial b))
+          'movf (put initial b (initial a))
+          'clo (do (put initial a nil)
+                   (when (= index b) (set found true) (break)))
+          (break)))
+      (when found
+        (def selected @{})
+        (for pc 0 end
+          (def [raw _ env slot] ((d :bytecode) pc))
+          (when (and (= 'ldu (bc/canonical-op raw)) (= env 0))
+            (def v (initial slot))
+            (when (and (int? v) (pos? v))
+              (put selected slot v))))
+        (for pc 0 end
+          (def [raw _ _ slot] ((d :bytecode) pc))
+          (when (= 'setu (bc/canonical-op raw)) (put selected slot nil)))
+        selected))))
+
 # Follow only chains feeding a remainder. Writes kill the old destination
 # before reading the operands, including when the destination is an input.
 (defn- producers [rows end]

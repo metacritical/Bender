@@ -16,10 +16,11 @@ from application_shapes import disassemble, text_symbols
 
 SOURCE = app.GAME / "fasta.ben"
 SWITCH = "BENDER_WPO_STATE_U32"
+LITERALS = "BENDER_WPO_STATE_LITERALS"
 SIZE = 700000
 
 
-def inspect(folder, mode, enabled):
+def inspect(folder, mode, enabled, literals=False):
     """Stop inside the actual arithmetic, outside any timing sample."""
     names = (folder / f"{mode}-native/native-executors.txt").read_text().splitlines()
     ident, = [s.split()[0] for s in names if s.split()[1] == "gen-random"]
@@ -29,8 +30,15 @@ def inspect(folder, mode, enabled):
     if not match:
         raise ValueError(f"no linked generator in {folder}")
     base, body = match.groups()
-    op = "udiv" if enabled else "fmul"
-    hit = re.search(rf"^([a-f0-9]+):\s+{op}\s+{'w' if enabled else 'd'}", body, re.M)
+    # A linked multiply/subtract is the actual constant-remainder path.
+    # Check the instruction independently of the C source and disallow a
+    # remaining variable integer divisor. AI-authored by OpenAI GPT-6.3 Astra.
+    if literals:
+        generated = (folder / f"{mode}-native/native.c").read_text()
+        if "wpos_u32_4 % 139968u" not in generated or re.search(r"\b[su]div\b", body):
+            raise ValueError(f"constant divisor not lowered: {folder}")
+    op = "msub" if literals else "udiv" if enabled else "fmul"
+    hit = re.search(rf"^([a-f0-9]+):\s+{op}\s+{'[wx]' if enabled else 'd'}", body, re.M)
     if not hit or not re.search(r"\bfdiv\b", body):
         raise ValueError(f"unexpected generator arithmetic: {folder}")
     offset = int(hit[1], 16) - int(base, 16)
@@ -50,7 +58,9 @@ def inspect(folder, mode, enabled):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
-    out = parser.parse_args().out.resolve()
+    parser.add_argument("--literals", action="store_true", help="compare guarded captured literals against dynamic uint32")
+    args = parser.parse_args()
+    out = args.out.resolve()
     if app.ROOT == out or app.ROOT in out.parents:
         parser.error("use a new evidence directory outside the checkout")
     out.mkdir(parents=True)
@@ -77,13 +87,15 @@ def main():
                 "vm": [app.BENDER, "--no-jit", SOURCE, str(SIZE)]}
     for mode in ("c", "direct"):
         for enabled in (False, True):
-            label = mode + ("-u32" if enabled else "")
+            integer = args.literals or enabled
+            literals = args.literals and enabled
+            label = mode + ("-literal" if literals else "-u32" if integer else "")
             folder = out / label
             folder.mkdir()
-            options = {SWITCH: str(int(enabled))}
+            options = {SWITCH: str(int(integer)), LITERALS: str(int(literals))}
             with patch.dict(app.ENV, options):
                 build = app.aot(folder, SOURCE, mode)
-            build.update(options=options, generator=inspect(folder, mode, enabled))
+            build.update(options=options, generator=inspect(folder, mode, integer, literals))
             report["builds"][label] = build
             commands[label] = [folder / mode, str(SIZE)]
     report["commands"] = {key: list(map(str, val)) for key, val in commands.items()}

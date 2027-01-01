@@ -5,7 +5,7 @@ set -eu
 : "${CC:=cc}"
 export CC LC_ALL=C BENDER_NO_PROFILE=1 BENDER_JIT=off BENDER_NATIVE_EXECUTORS=1
 unset BENDER_WPO_STATE BENDER_NATIVE_CAPTURED_STATE_LEAF BENDER_NATIVE_FORCE_DEOPT
-unset BENDER_WPO_STATE_U32 BENDER_NATIVE_U32_REM
+unset BENDER_WPO_STATE_U32 BENDER_WPO_STATE_LITERALS BENDER_NATIVE_U32_REM
 unset BENDER_WPO_STATE_TEST_ID BENDER_GC_VERIFY BENDER_HEAP_VERIFY BENDER_QUANTUM_REFILL
 root=$(mktemp -d "${BENDER_AOT_TEST_ROOT:-$PWD/build}/wpo-state.XXXXXXXX")
 cleanup() {
@@ -117,7 +117,26 @@ test -n "$id"
     test/wpo-state-u32.c build/libbender.a -lm -ldl -lpthread -o "$root/u32-seams"
 "$root/u32-seams"
 
-for image in "$root/fasta" "$root/u32"; do
+# Validate each lexical candidate at its live load. Use the very same
+# registered descriptor with a different closure and changed storage.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(unset BENDER_NATIVE_U32_REM BENDER_WPO_STATE_U32
+ BENDER_WPO_STATE=1 BENDER_WPO_STATE_LITERALS=1 compile hints-only "$fasta" -c)
+cmp "$root/fasta-native/native.c" "$root/hints-only-native/native.c"
+(unset BENDER_NATIVE_U32_REM
+ BENDER_WPO_STATE=1 BENDER_WPO_STATE_U32=1 BENDER_WPO_STATE_LITERALS=1 compile literal "$fasta")
+generated=$root/literal-native/native.c
+grep -Fq 'uint32_t wpos_u32_6 = wpos_u32_4 % 139968u;' "$generated"
+for pc in 1 3 5; do
+    grep -Fq "if (wpos_load_${pc}_bits != wpos_load_${pc}_want) WPOS_GUARD($pc, 2);" "$generated"
+done
+"$CC" -std=c99 -O2 -ffp-contract=off -fno-fast-math \
+    -Ibuild -Isrc/include -Isrc/conf -iquote src/core -DWPO_TEST_LITERALS=1 \
+    -DWPO_STATE_NATIVE_C="\"$generated\"" -DWPO_STATE_EXECUTOR="nx_$id" \
+    test/wpo-state-u32.c build/libbender.a -lm -ldl -lpthread -o "$root/literal-seams"
+"$root/literal-seams"
+
+for image in "$root/fasta" "$root/u32" "$root/literal"; do
     "$image" --work-profile "$image.json" 1000 >"$image.native" 2>"$image.err"
     BENDER_NATIVE_NO_CONTINUATION=1 "$image" --work-profile "$image-no-cont.json" 1000 >"$image.no-cont" 2>"$image-no-cont.err"
     BENDER_GC_VERIFY=1 BENDER_HEAP_VERIFY=1 "$image" 1000 >"$image.verified" 2>"$image-verified.err"

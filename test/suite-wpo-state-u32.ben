@@ -41,4 +41,31 @@
 (assert (nil? (residue 0 "fmod" "unproven" "y")))
 (assert (empty? code))
 (assert (residue 0 "fmod" "zero" "two"))
+
+# Capture candidates come from the exact lexical constructor. A store to
+# any nominated cell, even late in the prefix, keeps that cell dynamic.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def lexical (disasm (fn []
+  (def modulus 65537)
+  (def bias 7)
+  (var state 2)
+  (fn [] (set state (% (+ state bias) modulus)) state))))
+(def child (first (lexical :defs)))
+(def limit (dec (length (child :bytecode))))
+(assert (deep= @{0 65537 1 7} (state/capture-literals [lexical 0] child limit)))
+(assert (nil? (state/capture-literals nil child limit)))
+(assert (nil? (state/capture-literals [lexical 1] child limit)))
+(defn nominations [init &opt rows]
+  (def target (assoc child :bytecode (or rows (child :bytecode))))
+  (def parent (assoc lexical :bytecode init :defs [target]))
+  (state/capture-literals [parent 0] target (length (target :bytecode))))
+(assert (nil? (nominations '[(ldi 0 11) (jmp 1) (clo 3 0)])))
+(assert (nil? (nominations '[(ldi 0 11) (clo 3 1)])))
+(assert (empty? (nominations '[(ldi 0 -1) (ldi 1 0) (clo 3 0)])))
+(assert (empty? (nominations '[(ldi 0 11) (clo 0 0)])))
+(assert (empty? (nominations '[(ldi 0 11) (clo 3 0)] '[(ldu 1 0 0) (setu 1 0 0)])))
+(assert (deep= @{0 13 1 17} (nominations '[(ldi 4 13) (movn 0 4) (ldi 4 17) (movf 4 1)
+                                          (clo 3 0) (ldi 0 1)])))
+(assert (empty? (nominations '[(ldi 0 11) (movn 0 4) (clo 3 0)])))
+(assert (nil? (nominations (array/concat (array/new-filled 256 '(ldi 0 7)) '[(clo 3 0)]))))
 (end-suite)
