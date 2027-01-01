@@ -27,6 +27,43 @@
     (buffer/push-byte dst (+ (src i) 1))
     (++ i)))
 
+(defn observe-alias [src dst]
+  (var i 0)
+  (var total 0)
+  (while (< i 8)
+    (buffer/push-byte dst (src i))
+    (+= total (length src))
+    (++ i))
+  total)
+
+(defn joined-index [src out alternate]
+  (var i 0)
+  (def n (length src))
+  (while (< i n)
+    (def k (if (= i 2) alternate i))
+    (def c (src k))
+    (if (= c 91)
+      (do
+        (var more true)
+        (while more
+          (if (and (< i n) (not= (src i) 93))
+            (++ i)
+            (set more false)))
+        (when (< i n) (++ i)))
+      (do (buffer/push-byte out c) (++ i)))))
+
+(defn make-map []
+  (def m (array/new-filled 256 65))
+  (put m 10 66)
+  m)
+(def translation (make-map))
+(defn translate [src dst]
+  (var i 0)
+  (def n (length src))
+  (while (< i n)
+    (buffer/push-byte dst (translation (src i)))
+    (++ i)))
+
 (defn exercise [src size]
   (def out (buffer/new size))
   (def events @[])
@@ -41,6 +78,21 @@
 (def same (buffer "abc"))
 (copy-plus same same)
 (assert (= "abcbcd" (string same)))
+(def shared (buffer/new 64))
+(buffer/push-string shared "01234567")
+(assert (= 100 (observe-alias shared shared)))
+(assert (= "0123456701234567" (string shared)))
+(each alt [-1 5]
+  (def prefix (buffer/new 16))
+  (def [valid] (protect (joined-index @[65 66 67 68 69] prefix alt)))
+  (assert (not valid))
+  (assert (= "AB" (string prefix))))
+(def mapped (buffer/new 32))
+(translate "a\n" mapped)
+(put translation 10 :invalid)
+(def [success] (protect (translate "bb\n" mapped)))
+(assert (not success))
+(assert (= "ABAA" (string mapped)))
 (def result (buffer/new 32768))
 (copy-plus (string/repeat "ab\xff\x00" 8000) result)
 (assert (= (string/repeat "bc\x00\x01" 8000) (string result)))

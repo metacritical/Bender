@@ -78,7 +78,7 @@
     :num (seed :num) :handles @{} :order @[] :kw @{}
     :load @{} :hslots @{} :sites @{} :inside @{} :memo @{} :size 0
     :reads @{} :polls 0 :headroom 0 :fns false :any false
-    :priv-bufs @{} :priv-arrs @{} :priv-arr-written @{} :priv-chunk nil :inside-loads @{} })
+    :priv-bufs @{} :priv-arrs @{} :priv-arr-written @{} :priv-chunk nil})
 
 (defn- handle! [cx id src parent data]
   (if (nil? ((cx :handles) id))
@@ -190,11 +190,10 @@
             (def inter (if (if (priv-on?) (if (= op 'call) true (= op 'tcall)) false)
                          ((priv-fn 'find-interleaved-site) rows pc lo load-id consts prefix preds)
                          nil))
-            (def s (if inter
-                     (do (each-key (inter :inside-loads) (fn [lpc] (put (cx :inside-loads) lpc true)))
-                         (put inter :info info)
-                         inter)
-                     (find-site rows pc lo info preds loads)))
+            # The caller and each inlined body own separate PC spaces. Keep
+            # site membership in their respective `inside` maps.
+            # AI-authored by OpenAI GPT-6.3 Astra.
+            (def s (if inter (put inter :info info) (find-site rows pc lo info preds loads)))
             (put sites pc s)
             (var q (s :start))
             (while (< q pc) (put inside q pc) (++ q))))))
@@ -421,6 +420,7 @@
     (var i 0)
     (while (< i (length (s :args)))
       (def ra ((s :args) i))
+      (if (= kind :push-byte) (check (number? ra) :push-byte-slot))
       (cond
         (indexed? ra) (array/push ptypes (keyword "h" (ra 1)))
         (= kind :push-byte)
@@ -594,6 +594,11 @@
           (do (put (p :receivers) (e :id) :seq)
               (put (p :recv-exprs) (e :id) (string "nxls_h" (e :id) "_"))))
         (++ i))
+      # Private array copies and ordinary receivers can alias, even via
+      # different captures. Only the private copies have mutual alias guards.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (if (not (empty? (cx :priv-arrs)))
+        (check (empty? (p :receivers)) :priv-array-mixed-receivers))
       (var polls 0)
       (each-key (cx :sites) (fn [pc] (set polls (+ polls (((cx :sites) pc) :maxp)))))
       (if (cx :any)

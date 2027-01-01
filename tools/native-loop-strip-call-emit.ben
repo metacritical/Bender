@@ -342,7 +342,6 @@
   [out p pc row local xb]
   (def cx (p :calls-cx))
   (cond
-    (if cx (if (cx :inside-loads) ((cx :inside-loads) pc) false) false) nil
     ((cx :load) pc)
     (do (def id ((cx :load) pc))
         (if ((cx :num) id) (out (local ((row :defs) 0) :num) " = bender_unwrap_number(" (hv id) ");")))

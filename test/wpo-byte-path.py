@@ -46,16 +46,38 @@ def check(work):
         names = (generated / "native-executors.txt").read_bytes()
         ident = re.search(rb"^(\d+) strip-comments$", names, re.M)[1]
         probe = rb"loop-strip-probe nxls_nx_" + ident + b"_" + header + rb" refused=\d+ exits=([1-9]\d*)"
+        # Instrument only the byte variant of the outer loop in this test
+        # image. Aggregate exits also count the boxed and checked twins.
+        name = f"nxls_nx_{ident.decode()}_{header.decode()}_b"
+        before, declaration, body = code.partition(f"int32_t {name}(")
+        body, end, after = body.partition("#undef NXLS_TICK")
+        assert declaration and end and "/* resume omitted loop arm */" in body
+        assert "const uint8_t nxls_byte_" in body
+        body = body.replace("const uint8_t nxls_byte_", "++byte_reads_; const uint8_t nxls_byte_")
+        body = body.replace("/* resume omitted loop arm */", "++arm_exits_;")
+        counters = '''#include <stdio.h>
+static unsigned long byte_reads_, arm_exits_;
+static void __attribute__((destructor)) path_report(void) {
+    fprintf(stderr, "byte-reads=%lu arm-exits=%lu\\n", byte_reads_, arm_exits_);
+}
+'''
+        (generated / "native.c").write_text(counters + before + declaration + body + end + after)
         run(*shlex.split(os.environ.get("CC", "cc")), "-std=c99", "-O3", "-fno-fast-math",
             "-ffp-contract=off", "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_NATIVE_LOOP_STRIP_PROBE",
             "-I", ROOT / "build", "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
             base.with_suffix(".c"), generated / "native.c", ROOT / "build/libbender.a",
             *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", base)
         for settings in ({}, {"BENDER_GC_VERIFY": "1", "BENDER_HEAP_VERIFY": "1"},
-                         {"BENDER_QUANTUM_REFILL": "0"}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}):
+                         {"BENDER_QUANTUM_REFILL": "0", "BENDER_TIMESLICE": "1"},
+                         {"BENDER_NATIVE_FORCE_DEOPT": "1"}):
             result = run(base, **settings)
             assert result.stdout == oracle.stdout, (settings, result.stderr)
             assert bool(re.search(probe, result.stderr)) == ("BENDER_NATIVE_FORCE_DEOPT" not in settings), result.stderr
+            reads, exits = map(int, re.search(rb"byte-reads=(\d+) arm-exits=(\d+)", result.stderr).groups())
+            if "BENDER_NATIVE_FORCE_DEOPT" in settings:
+                assert (reads, exits) == (0, 0)
+            elif "BENDER_TIMESLICE" not in settings:
+                assert reads > 500 and exits > 0, result.stderr
     print("byte paths: switch, native entry, alias, growth, side exit, GC, no refill and deopt passed")
 
 

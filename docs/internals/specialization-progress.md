@@ -102,5 +102,30 @@ it now serializes the event values. Exploratory linked checks passed.
 On macOS/Linux ARM64 with Clang/GCC and native executors, run
 `make NATIVE_EXECUTORS=1 test-wpo-byte-path` after a matching clean build.
 
-Next: clean combined qualification and fresh timing, including string
-hashes and slice updates. Keep the separate source variants labeled.
+2027-01-01: `022c7013b` implements partial loops. `56550dbe1` exposes
+independent lanes in the [long string hash](string-hash-blocks.md).
+Clean native build: hash 57/57, PEG 751/751, factory 5/5. Native Game
+oracles passed for reverse complement, regex-redux and k-nucleotide,
+including 1,182,908 table buckets. `test-wpo-byte-path` requires a
+build without `DIRECT_JIT_LOOPS=1`; the first attempt hit that build
+mode check. Two partial timing attempts had stale training profiles
+while compiler files changed. Neither supplies an aggregate.
+
+2027-01-01: Phase 3, [temporary keys](slice-hit.md). `46b8a4265`
+checks both call sites and the sole SSA use. The clean ordinary native
+build passed the 12 planner tests, byte-path entry, build profiles,
+captured state and native strip calls. The first linked slice test
+reported zero commits. The light-frame permission word had not yet
+been refreshed by the boxed executor. `48f48c0af` checks its live
+inputs; the isolated probe now reports 47,999 updates in each direction.
+The benchmark runner opts into `BENDER_WPO_SLICE_HIT=1` for every source.
+
+Independent review prompted additional guards. Keep nested helper PC
+spaces separate, reject captured arguments to frame-only byte appends
+and decline ordinary receiver reads alongside private array copies.
+The linked byte test now counts actual byte loads and omitted-arm
+exits separately, observes the length after aliased appends, and checks
+an invalid lookup element after successful appends.
+
+Next: requalify after bounds-proof changes and repeat matched timings
+with fixed compiler inputs. Keep separate source variants labeled.
