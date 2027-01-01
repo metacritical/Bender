@@ -33,6 +33,7 @@
    ["BENDER_WPO_I32_ENTRY" "1" "Check integer writer prerequisites once when entering the helper."]
    ["BENDER_WPO_I32_EXACT" "1" "Require exact signed integer values for selected array writers."]
    ["BENDER_WPO_I32_FORWARD" "1" "Forward eligible integer array writes through checked calls."]
+   ["BENDER_WPO_I32_RETAIN" "1" "With I32_FORWARD, I32_EXACT and I32_ENTRY, retain guarded integer arrays across repeated complete writes."]
    ["BENDER_WPO_I32_FULL_WRITE" "1" "Recognize integer loops that overwrite an entire array."]
    ["BENDER_WPO_I32_PERMUTATION" "1" "Try guarded integer permutation loops with CALL_ABI."]
    ["BENDER_WPO_I32_WRITERS" "0" "Disable production specialization of complete integer array fills."]

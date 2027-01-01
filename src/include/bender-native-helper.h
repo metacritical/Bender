@@ -46,6 +46,10 @@ BENDER_API int bender_native_state_chain_commit(int32_t ticks);
  * gate of loop strips with inlined call sites: 1 when the fiber state the
  * inlined calls' JOP_CALL would consult lets them run in place. */
 BENDER_API int bender_native_strip_call_ok(BenderFiber *f, int32_t headroom, int fns);
+/* Recheck observers and stack limits before borrowing integer arrays for
+ * a bounded sequence of calls. AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API int bender_native_retained_room(BenderFiber *f, int32_t slots);
+BENDER_API void bender_native_retained_account(unsigned calls);
 /* Out-of-line budget, for runtimes or compilers without the inline view. */
 BENDER_API int32_t bender_native_poll_budget(void);
 

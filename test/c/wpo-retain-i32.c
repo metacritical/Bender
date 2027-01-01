@@ -1,0 +1,285 @@
+/* Inspect the published banks and resume state before replay can overwrite
+ * them. AI-authored by OpenAI GPT-6.3 Astra. */
+#if defined(__linux__)
+#define _GNU_SOURCE
+#endif
+#include <bender.h>
+#include <bender-native-gc-gate.h>
+#include "state.h"
+#include "fiber.h"
+#include <assert.h>
+#include <fenv.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "native.c"
+
+static void attach(BenderFiber *f) {
+    void *base;
+    size_t size;
+#if defined(__APPLE__)
+    size = pthread_get_stacksize_np(pthread_self());
+    base = (char *)pthread_get_stackaddr_np(pthread_self()) - size;
+#else
+    pthread_attr_t attr;
+    assert(!pthread_getattr_np(pthread_self(), &attr));
+    assert(!pthread_attr_getstack(&attr, &base, &size));
+    assert(!pthread_attr_destroy(&attr));
+#endif
+    assert(!f->shared_stack && !f->native_stack && !bender_vm.fiber);
+    f->native_stack = f->native_stack_base = base;
+    f->native_stack_size = size;
+    bender_vm.fiber = f;
+}
+
+static void check(BenderTuple pair, int budget, double next, int calls, int resume, int overlap) {
+    BenderFunction *caller = bender_unwrap_function(pair[0]);
+    BenderFunction *leaf = bender_unwrap_function(pair[1]);
+    BenderFuncDef *d = caller->def;
+    assert(bender_native_register(caller, &CALLER));
+    assert(bender_native_register(leaf, &LEAF));
+    assert(d->slotcount == 9 && d->bytecode_length == 12);
+    uint32_t call = d->bytecode[6];
+    unsigned result = (call >> 8) & 255, callee = call >> 16;
+    assert((call & 255) == JOP_CALL && result == 8 && callee == 7);
+    const uint32_t layout[] = {
+        JOP_LOAD_INTEGER | (4u << 8), JOP_LOAD_INTEGER | (5u << 8),
+        JOP_LESS_THAN | 0x02050600u, JOP_JUMP_IF_NOT | 0x00080600u,
+        JOP_PUSH_2 | 0x00010000u, JOP_LOAD_UPVALUE | (callee << 8),
+        call, JOP_ADD | 0x00040400u | (result << 24),
+        JOP_PUT_INDEX | 0x00030100u, JOP_ADD_IMMEDIATE | 0x01050500u,
+        JOP_JUMP | 0xfffff800u, JOP_RETURN | (4u << 8)
+    };
+    assert(!memcmp(layout, d->bytecode, sizeof layout));
+    BenderArray *src = bender_array(16), *dst = bender_array(8);
+    Bender args[] = {bender_wrap_array(dst), bender_wrap_array(src),
+                     bender_wrap_integer(17), bender_wrap_number(next)};
+    for (int i = 0; i < 3; ++i) {
+        bender_array_push(src, bender_wrap_integer(9 + i));
+        bender_array_push(dst, bender_wrap_integer(-9 - i));
+    }
+    BenderFiber *f = bender_fiber(caller, 256, 4, args);
+    bender_gcroot(bender_wrap_fiber(f));
+    bender_gcroot(args[0]);
+    bender_gcroot(args[1]);
+    Bender *owned = dst->data;
+    src->data[3] = bender_wrap_integer(64);
+    if (overlap == 1) dst->data = src->data + 1;
+    if (overlap == 2) dst->data = f->data + f->frame + 4;
+    Bender *s = f->data + f->frame;
+    BenderFuncEnv *env = caller->envs[0];
+    assert(!env->offset && env->length > 0);
+    Bender *saved = env->as.values;
+    BenderStackFrame *frame = bender_fiber_frame(f);
+    int start = f->stackstart;
+    Bender sentinels[] = {bender_wrap_integer(722), bender_wrap_integer(723)};
+    if (overlap == 3) {
+        env->as.values = f->data + start;
+        sentinels[0] = pair[1];
+    }
+    memcpy(f->data + start, sentinels, sizeof sentinels);
+    s[4] = s[5] = bender_wrap_integer(0);
+    s[6] = bender_wrap_true();
+    s[7] = s[8] = bender_wrap_integer(-77);
+    Bender expected[9];
+    memcpy(expected, s, sizeof expected);
+    uint32_t *pc = frame->pc = d->bytecode + 4;
+    attach(f);
+    bender_vm.quantum = 1;
+    bender_vm.quantum_dormant = 0;
+    bender_vm.quantum_remaining = budget;
+    assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
+    uint64_t regions = nx_retained_regions, committed = nx_retained_calls;
+    uint64_t edges = bender_vm.native_continuations;
+    BenderNativeStep step = CALLER.execute(f, d, &pc);
+    int flags = fetestexcept(FE_ALL_EXCEPT);
+    assert(flags == FE_DIVBYZERO && step == BENDER_NATIVE_VM);
+    assert(nx_retained_regions == regions + !overlap && nx_retained_calls == committed + calls);
+    assert(bender_vm.native_continuations == edges + calls);
+    assert(pc == d->bytecode + resume && frame->pc == d->bytecode + 4);
+    /* Three array reads, three backedges, two result reads, one CALL.
+     * The caller's jump costs one more unless that is the refusal PC. */
+    int charged = calls * 10 - (resume == 10 || resume == 8);
+    assert(bender_vm.quantum_remaining == budget - charged);
+    assert(f->stacktop == start && f->stackstart == start && bender_fiber_frame(f) == frame);
+    assert(!memcmp(f->data + start, sentinels, sizeof sentinels));
+    int stores = calls - (resume == 8);
+    if (calls) {
+        expected[4] = bender_wrap_number(10 + (calls - 1) * (next + 1));
+        expected[5] = bender_wrap_integer(stores);
+        expected[callee] = pair[1];
+        expected[result] = bender_wrap_number(calls == 1 ? 10 : next + 1);
+    }
+    assert(!memcmp(s, expected, sizeof expected));
+    for (int i = 0; i < 3; ++i) {
+        double from = !i && stores ? next : 9 + i;
+        double to = calls ? (!i ? (calls == 1 ? 10 : next + 1) : 9 + i) : -9 - i;
+        if (overlap == 1) to = i == 2 ? 64 : 10 + i;
+        assert(src->data[i].u64 == bender_wrap_number(from).u64);
+        if (overlap != 2) assert(dst->data[i].u64 == bender_wrap_number(to).u64);
+    }
+    dst->data = owned;
+    env->as.values = saved;
+    f->native_stack_base = f->native_stack = NULL;
+    f->native_stack_size = 0;
+    bender_vm.fiber = NULL;
+    bender_vm.quantum = 0;
+    bender_vm.quantum_remaining = 0;
+    /* The overlapping layouts above are synthetic and already restored.
+     * For real layouts resume with no native executors, then compare to
+     * an independent interpreter run from the function entry. */
+    if (!overlap) {
+        frame->pc = pc;
+        d->native_code = leaf->def->native_code = NULL;
+        Bender resumed, control;
+        assert(bender_continue(f, bender_wrap_nil(), &resumed) == BENDER_SIGNAL_OK);
+        BenderArray *a = bender_array(3), *b = bender_array(3);
+        for (int i = 0; i < 3; ++i) {
+            bender_array_push(a, bender_wrap_integer(-9 - i));
+            bender_array_push(b, bender_wrap_integer(9 + i));
+        }
+        Bender argv[] = {bender_wrap_array(a), bender_wrap_array(b), args[2], args[3]};
+        BenderFiber *vm = bender_fiber(caller, 256, 4, argv);
+        bender_gcroot(bender_wrap_fiber(vm));
+        bender_gcroot(argv[0]);
+        bender_gcroot(argv[1]);
+        assert(bender_continue(vm, bender_wrap_nil(), &control) == BENDER_SIGNAL_OK);
+        assert(resumed.u64 == control.u64 && a->count == dst->count && b->count == src->count);
+        assert(!memcmp(a->data, dst->data, 3 * sizeof(Bender)));
+        assert(!memcmp(b->data, src->data, 3 * sizeof(Bender)));
+        bender_gcunroot(argv[0]);
+        bender_gcunroot(argv[1]);
+        bender_gcunroot(bender_wrap_fiber(vm));
+        d->native_code = &CALLER;
+        leaf->def->native_code = &LEAF;
+    }
+    bender_gcunroot(args[0]);
+    bender_gcunroot(args[1]);
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+
+#ifdef INDICES
+/* Resume a second caller with a guarded live-in used by an indexed load
+ * that overwrites its own key. Compare every slot before VM replay.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void indices(BenderTuple pair, double key, int budget, int at, int calls, int ticks) {
+    BenderFunction *caller = bender_unwrap_function(pair[0]);
+    BenderFunction *leaf = bender_unwrap_function(pair[1]);
+    BenderFuncDef *d = caller->def;
+    assert(bender_native_register(caller, &CALLER));
+    assert(bender_native_register(leaf, &LEAF));
+    const uint32_t layout[] = {
+        1067, 197915, 1579, 33949475, 1115934, 65586, 2093, 526645, 151258118,
+        330020, 198942, 17106183, 540, 17106181, 4278520098u, 264478, 50661412,
+        133150, 83952980, 17171973, 4294962972u, 1027
+    };
+    assert(d->slotcount == 10 && d->bytecode_length == 22);
+    assert(!memcmp(d->bytecode, layout, sizeof layout));
+    BenderArray *src = bender_array(3), *dst = bender_array(3);
+    for (int i = 0; i < 3; ++i) {
+        bender_array_push(src, bender_wrap_integer(9 + i));
+        bender_array_push(dst, bender_wrap_integer(-9 - i));
+    }
+    Bender args[] = {bender_wrap_array(dst), bender_wrap_array(src),
+                     bender_wrap_integer(2), bender_wrap_number(key)};
+    BenderFiber *f = bender_fiber(caller, 256, 4, args);
+    bender_gcroot(bender_wrap_fiber(f));
+    bender_gcroot(args[0]);
+    bender_gcroot(args[1]);
+    Bender *s = f->data + f->frame;
+    BenderStackFrame *frame = bender_fiber_frame(f);
+    s[4] = s[6] = bender_wrap_integer(0);
+    s[5] = args[3];
+    s[7] = bender_wrap_true();
+    s[8] = s[9] = bender_wrap_integer(-77);
+    Bender expected[10];
+    memcpy(expected, s, sizeof expected);
+    uint32_t *pc = frame->pc = d->bytecode + 5;
+    attach(f);
+    bender_vm.quantum = 1;
+    bender_vm.quantum_dormant = 0;
+    bender_vm.quantum_remaining = budget;
+    assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
+    uint64_t before = nx_retained_calls;
+    assert(CALLER.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+    assert(nx_retained_calls == before + calls);
+    assert(pc == d->bytecode + at && frame->pc == d->bytecode + 5);
+    assert(f->stacktop == f->stackstart && bender_vm.quantum_remaining == budget - ticks);
+    if (calls) {
+        expected[4] = bender_wrap_integer(calls * 10);
+        expected[8] = pair[1];
+        expected[9] = bender_wrap_boolean(key < 0);
+        if (at == 18 || at == 20) {
+            expected[5] = bender_wrap_integer(at == 18 ? 1 : 10);
+            expected[6] = bender_wrap_integer(at == 18 ? 0 : 1);
+            expected[8] = expected[9] = bender_wrap_true();
+        }
+    }
+    assert(!memcmp(s, expected, sizeof expected));
+    for (int i = 0; i < 3; ++i) {
+        assert(src->data[i].u64 == bender_wrap_integer(9 + i).u64);
+        assert(dst->data[i].u64 == bender_wrap_integer(calls ? (i ? 9 + i : 10) : -9 - i).u64);
+    }
+    f->native_stack = f->native_stack_base = NULL;
+    f->native_stack_size = 0;
+    bender_vm.fiber = NULL;
+    bender_vm.quantum = bender_vm.quantum_remaining = 0;
+    frame->pc = pc;
+    d->native_code = leaf->def->native_code = NULL;
+    Bender resumed;
+    assert(bender_continue(f, bender_wrap_nil(), &resumed) == BENDER_SIGNAL_OK);
+    assert(resumed.u64 == bender_wrap_integer(20).u64);
+    for (int i = 0; i < 3; ++i) {
+        assert(src->data[i].u64 == bender_wrap_integer(9 + i).u64);
+        assert(dst->data[i].u64 == bender_wrap_integer(i ? 9 + i : 10).u64);
+    }
+    d->native_code = &CALLER;
+    leaf->def->native_code = &LEAF;
+    bender_gcunroot(args[0]);
+    bender_gcunroot(args[1]);
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+#endif
+
+int main(int argc, char **argv) {
+    assert(argc == 2 && !bender_init());
+    BenderTable *env = bender_core_env(NULL);
+    bender_gcroot(bender_wrap_table(env));
+    Bender functions;
+    assert(!bender_dostring(env, argv[1], "retain", &functions));
+    bender_gcroot(functions);
+    BenderTuple pair = bender_unwrap_tuple(functions);
+#ifdef INDICES
+    indices(pair, -0.0, 100, 5, 0, 0);
+    indices(pair, 3.5, 100, 5, 0, 0);
+    indices(pair, INT32_MIN, 100, 11, 1, 9);
+    indices(pair, INT32_MAX, 100, 13, 1, 9);
+    indices(pair, 0, 10, 18, 1, 9);
+    indices(pair, 0, 11, 20, 1, 10);
+    puts("PASS retained indices: live guards, overflow, same-slot read, polls and replay");
+#else
+    check(pair, 100, 17, 0, 4, 2);
+    check(pair, 100, 17, 0, 4, 3);
+    if (getenv("BENDER_NATIVE_NO_CONTINUATION")) {
+        puts("PASS overlapping stack and binding with continuations disabled");
+        bender_deinit();
+        return 0;
+    }
+    check(pair, 9, 17, 0, 4, 0);
+    check(pair, 10, 17, 1, 10, 0);
+    check(pair, 11, 17, 1, 4, 0);
+    check(pair, 19, 17, 1, 4, 0);
+    check(pair, 20, 17, 2, 10, 0);
+    check(pair, 29, 17, 2, 4, 0);
+    check(pair, 39, 17, 3, 4, 0);
+    check(pair, 100, 2147483647.0, 1, 4, 0);
+    check(pair, 100, 0.25, 1, 8, 0);
+    check(pair, 100, -0.0, 1, 8, 0);
+    check(pair, 100, 17, 0, 4, 1);
+    puts("PASS retained banks: budgets, PCs, slots, overlap, late refusals and VM replay");
+#endif
+    bender_deinit();
+    return 0;
+}

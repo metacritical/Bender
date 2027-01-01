@@ -168,6 +168,44 @@ the argument stack and producer cell untouched for normal execution.
 `test-wpo-state` also exercises this opt-in path. AI-authored by OpenAI
 GPT-6.3 Astra.
 
+### Retained integer arrays
+
+`BENDER_WPO_I32_RETAIN=1` is an opt-in experiment for generated C. It
+requires `UNBOXED`, `I32_WRITERS` or a matching shared writer, and
+`I32_FORWARD`, `I32_ENTRY` and `I32_EXACT` (all prefixed by `BENDER_WPO_`).
+Use a native executor build without telemetry or retirement hooks.
+`--no-wpo` switches the experiment off.
+
+At the original two-argument push the caller can keep a decoded source
+and two destination banks across repeated calls. Only a proven complete
+overwrite can use the inactive bank. On success, the caller charges the
+polls, switches banks and updates the original frame slots. On failure,
+the previous bank is still valid. Up to six disjoint arrays of 1–128
+elements and 4,096 caller backedges are allowed. Unknown calls, exits
+and refused guards publish dirty state before resuming at the first
+unexecuted instruction. Allocation, callbacks and VM suspension all
+end the borrow. Only exact int32 values can enter a bank; negative zero
+and fractional values use the regular path.
+
+With `BENDER_WPO_I32_BOUNDS=1`, eligible caller indices also keep an
+int32 copy. A path from entry to a read before initialization requires
+an exact live-value guard. Only integer loads, reads from the banks and
+checked immediate updates can maintain the copy. The boxed frame stays
+current at each instruction. Overflow resumes before the failed update.
+An integer temporary may also feed a single adjacent subscript or store
+when there is no other incoming edge. At each exit the runtime accounts
+for completed writer calls. An unproven storage separation returns to
+the original push before either writer can touch the destination.
+
+On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
+checks the caller graph, actual commits, alias and width refusals and
+late overflow. The linked test limits the poll budget, checks all slots
+before replay, then compares the resumed result and both arrays with
+a fresh VM run. GC and scheduler probes require real commits. Linking
+the same generated source against a full-barrier runtime must yield
+zero commits. This experiment and its tests are AI-authored by OpenAI
+GPT-6.3 Astra.
+
 ### FASTA source comparison
 
 On macOS ARM64 with Apple Clang, LLDB, Python 3 and SBCL, start from a

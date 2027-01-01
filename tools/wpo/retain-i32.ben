@@ -1,0 +1,334 @@
+# Keep decoded int32 cells across repeated full-writer calls. Only the
+# caller's original PUSH2 enters this region. No address survives a VM
+# boundary. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./cfg)
+(import ../native-unboxed-forward :as forward)
+(import ../native-unboxed-full-write :as fill)
+(import ../bytecode-compat :as bc)
+
+(def- math-op '{add "NXUC_ADD" addim "NXUC_ADD" sub "NXUC_SUB" subim "NXUC_SUB"
+                mul "NXUC_MUL" mulim "NXUC_MUL"})
+(def- cmp-op '{lt "<" ltim "<" gt ">" gtim ">" eq "==" eqim "==" neq "!=" neqim "!="})
+(def- plain '[jmp jmpno jmpif movn movf ldi ldf ldt ldc])
+
+# Derive the region from the caller CFG. No branch may bypass the argument
+# and callee checks. Unsupported operations, including returns and unknown
+# calls, terminate the region at their original PCs.
+(defn- analyze [d candidate]
+  (def {:start start :call call :args args :load load :site site} candidate)
+  (assert (and load (= 0 (site :write-arg)) (site :overwrite)
+               (not= (args 0) (args 1)) (<= 1 (d :slotcount) 64)
+               (<= 1 (get-in site [:d :slotcount]) 64)
+               (<= (length (d :bytecode)) 192)))
+  (def graph (cfg/build d))
+  (def rows (graph :rows))
+  (def preds (graph :preds))
+  (assert (and (= (+ start 2) call) (= 'push2 ((rows start) :op))
+               (= 'call ((rows call) :op)) (get-in graph [:reachable start])))
+  (def pending @[(inc call)])
+  (def kept @{})
+  (def exits @{})
+  (def writes @{})
+  (def receivers (table (args 0) true (args 1) true))
+  (put writes (candidate :dst) true)
+  (put writes (candidate :callee) true)
+  (var repeats false)
+  (while (not (empty? pending))
+    (def pc (array/pop pending))
+    (assert (not (< start pc (inc call))))
+    (cond
+      (= start pc) (set repeats true)
+      (or (kept pc) (exits pc)) nil
+      (do
+        (def row (rows pc))
+        (def op (bc/canonical-op (row :op)))
+        (def [a b] (row :args))
+        (def prev (get rows (dec pc)))
+        (def negation
+          (and (= 'call1 op) prev (= 'ldc (prev :op)) (= b (first (prev :args)))
+               (= [(dec pc)] (tuple #@(preds pc)))
+               (= not (get (d :constants) ((prev :args) 1)))))
+        (if (or (has-value? plain op) (cmp-op op) (math-op op)
+                (has-value? '[put puti call1 calli] op))
+          (do
+            (assert (and (empty? (row :may-defs)) (<= 1 (length (row :successors)) 2)))
+            (when (has-value? '[jmpno jmpif] op)
+              (assert (and (= 2 (length (row :successors))) (> (last (row :successors)) pc))))
+            (each dest (row :defs) (put writes dest true))
+            (when (has-value? '[put puti] op) (put receivers a true))
+            (when (and (not negation) (has-value? '[call1 calli] op)) (put receivers b true))
+            (put kept pc (assoc row :op op :negation negation))
+            (each target (row :successors) (array/push pending target)))
+          (put exits pc true)))))
+  (assert (and repeats (<= (length kept) 96) (<= (length receivers) 6)))
+  (each slot (keys receivers) (assert (nil? (writes slot))))
+  {:candidate candidate :receivers (sort (keys receivers)) :rows kept :exits exits})
+
+(defn plan [d candidate] (try (analyze d candidate) ([_] nil)))
+
+# Keep an exact integer shadow only for index slots whose every definition
+# is checked. A read before the first assignment on any path needs a live
+# entry guard. The original boxed slot is still updated for VM recovery.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn indices [proof]
+  (def {:candidate candidate :rows rows} proof)
+  (def {:args arrays :dst dst :callee callee :call call} candidate)
+  (def blocked (table dst true callee true))
+  (def wanted @{})
+  (eachp [_ row] rows
+    (def {:op op :args operands :defs defs} row)
+    (def [a b c] operands)
+    (cond
+      (= 'put op) (put wanted b true)
+      (and (= 'call1 op) (not (row :negation))) (put wanted c true))
+    (unless (or (= 'ldi op)
+                (and (has-value? '[addim subim] op) (= a b))
+                (and (has-value? '[call1 calli] op) (not (row :negation)) (has-value? arrays b)))
+      (each i defs (put blocked i true))))
+  (def result @{})
+  (each i (keys wanted)
+    (unless (or (blocked i) (has-value? (proof :receivers) i))
+      (def pending @[(inc call)])
+      (def seen @{})
+      (var entry false)
+      (while (not (empty? pending))
+        (def pc (array/pop pending))
+        (when-let [row (rows pc)]
+          (unless (seen pc)
+            (put seen pc true)
+            (when (has-value? (row :uses) i) (set entry true) (break))
+            (unless (has-value? (row :defs) i)
+              (each target (row :successors) (array/push pending target))))))
+      (put result i (if entry :guard :local))))
+  (table/to-struct result))
+
+# A slot with mixed definitions can still have an exact integer version
+# along a single edge. Require the write to dominate the immediately
+# following subscript or PUT; the boxed copy stays current for recovery.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn adjacent [proof narrow]
+  (def {:candidate candidate :rows rows} proof)
+  (def incoming (table (inc (candidate :call)) 1))
+  (eachp [_ row] rows
+    (each pc (row :successors) (put incoming pc (inc (get incoming pc 0)))))
+  (def result @{})
+  (eachp [pc row] rows
+    (def n (inc pc))
+    (def succ (rows n))
+    (def [a b] (row :args))
+    (when (and succ (= [n] (row :successors)) (= 1 (incoming n)) (not (narrow a))
+               (or (and (has-value? '[addim subim] (row :op)) (narrow b))
+                   (and (has-value? '[call1 calli] (row :op)) (not (row :negation))
+                        (has-value? (candidate :args) b))))
+      (def [_ key value] (succ :args))
+      (when (case (succ :op)
+              'put (or (= key a) (= a value))
+              'puti (= key a)
+              'call1 (and (not (succ :negation)) (= value a))
+              false)
+        (put result pc a))))
+  (table/to-struct result))
+
+(def- prelude ```
+#include <bender-native-helper.h>
+#if defined(NX_LS_WRITE) && defined(NXUC_BINARY) && defined(BENDER_NANBOX_64) && \
+    !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_ALLOC_COUNT) && \
+    !BENDER_NATIVE_DIVIDE_AVAILABLE && !defined(__FAST_MATH__) && !BENDER_NATIVE_TELEMETRY
+#define NX_RETAIN_I32
+#ifdef BENDER_WPO_UNBOXED_PROBE
+static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
+static void __attribute__((destructor)) nx_retained_report(void) {
+  fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
+          nx_retained_regions, nx_retained_calls);
+}
+#endif
+static inline int nx_retained_number(Bender value) {
+  uint64_t mag = value.u64 << 1;
+  return !mag || (mag >= UINT64_C(0x0020000000000000) && mag < UINT64_C(0xffe0000000000000));
+}
+static inline int nx_retained_separate(const BenderArray *a, const Bender *data, int32_t n) {
+  if (!n) return 1;
+  uintptr_t p = (uintptr_t)a->data, q = (uintptr_t)data;
+  if (!q || (uint32_t)n > (UINTPTR_MAX - q) / sizeof(Bender) ||
+      (uintptr_t)a->count > (UINTPTR_MAX - p) / sizeof(Bender)) return 0;
+  return p + a->count * sizeof(Bender) <= q || q + n * sizeof(Bender) <= p;
+}
+static inline double nx_retained_operand(Bender value) {
+  double x = bender_unwrap_number(value);
+#if defined(__aarch64__)
+  __asm__ volatile("" : "+w"(x) : : "memory");
+#else
+  __asm__ volatile("" : "+x"(x) : : "memory");
+#endif
+  return x;
+}
+```)
+
+(defn- emit-region [line name proof]
+  (def {:candidate candidate :rows rows :receivers receivers :exits exits} proof)
+  (def {:start start :call call :load load :callee callee :dst dst :site site :args args} candidate)
+  (def [writer source] args)
+  (defn out [& parts] (line (string #@parts)))
+  (defn slot [s] (string "s[" s "]"))
+  (defn array-name [s] (string "a" s))
+  (def src (array-name source))
+  (def dest (array-name writer))
+  (def narrow (if (= "1" (os/getenv "BENDER_WPO_I32_BOUNDS")) (indices proof) {}))
+  (def temps (if (empty? narrow) {} (adjacent proof narrow)))
+  (defn iv [s] (string "idx_" s))
+  (out "NX_WPO_UNBOXED_NOINLINE static int32_t " name
+       "(BenderFiber *f, BenderFuncDef *d, Bender *s, Bender callee, BenderNativePollCache *cache) {")
+  # A negative return would allow the ordinary writer to run without
+  # proving separation from the frame, constants or the callee binding.
+  (out "  if (!bender_native_retained_room(f, " (get-in site [:d :slotcount]) ")) return " start ";")
+  (eachp [j i] receivers
+    (def a (array-name i))
+    (out "  if (!bender_checktype(" (slot i) ", BENDER_ARRAY)) return " start ";")
+    (out "  BenderArray *" a " = bender_unwrap_array(" (slot i) ");")
+    (out "  if ((uint32_t)" a "->count > 128u || !" a "->count || !" a "->data ||")
+    (out "      " a "->capacity < " a "->count ||")
+    (out "      !nx_retained_separate(" a ", f->data, f->capacity) ||")
+    # An overlapping buffer could change a later load or a frame slot.
+    # Return to PUSH2 without retrying the ordinary forward writer.
+    (out "      !nx_retained_separate(" a ", d->constants, d->constants_length)) return " start ";")
+    (for k 0 j (out "  if (!nx_ls_disjoint(" a ", " (array-name (receivers k)) ")) return " start ";")))
+  (out "  if (" src "->count < " dest "->count) return " start ";")
+  (when (= 'ldu (load :op))
+    (def [_ e i] (load :args))
+    (out "  BenderFuncEnv *env = ((BenderStackFrame *)(s - BENDER_FRAME_SIZE))->func->envs[" e "];")
+    (out "  if (env->offset && (env->as.fiber != f ||")
+    (out "      (int64_t)env->offset + env->length > f->frame - BENDER_FRAME_SIZE)) return " start ";")
+    (out "  const Bender *binding = (env->offset ? f->data + env->offset : env->as.values) + " i ";")
+    (each s receivers (out "  if (!nx_retained_separate(" (array-name s) ", binding, 1)) return " start ";")))
+  (out "  int32_t decoded[128], banks[2][128], active = -1, resume, ticks, index, value;")
+  (out "  unsigned edges = 0, calls = 0; int dirty = 0; double result;")
+  (each pc (sort (keys temps)) (out "  int32_t temp_" pc ";"))
+  (each i (sort (keys narrow))
+    (out "  int32_t " (iv i) ";")
+    (when (= :guard (narrow i))
+      (out "  if (!nx_i32_decode(" (slot i) ".u64, &" (iv i) ")) return " start ";")))
+  (out "  for (int32_t i = 0; i < " src "->count; ++i)")
+  (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return -1;")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_regions;\n#endif")
+  (out "r" start ":;")
+  (out "  resume = " start ";")
+  (when (= 'ldu (load :op))
+    (out "  if (binding->u64 != callee.u64) goto publish;"))
+  (out "  if (!" (site :fn) "_retained(" dest ", " src
+       ", banks[active == 0], decoded, cache, &ticks, &result)) goto publish;")
+  (out "  bender_native_poll_consume_cached(cache, ticks);")
+  (out "  ++calls;")
+  (out "  active = active == 0;")
+  (out "  " (slot callee) " = callee; " (slot dst) " = bender_wrap_number(result);")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_calls;\n#endif")
+  (out "  goto r" (inc call) ";")
+  (defn poll []
+    (out "  if (!bender_native_poll_room_cached(cache, 1)) goto publish;")
+    (out "  bender_native_poll_consume_cached(cache, 1);"))
+  (each pc (sort (keys rows))
+    (def {:op op :args operands :successors succ :negation negation :uses uses :defs defs} (rows pc))
+    (def [a b c] operands)
+    (defn local [i]
+      (cond (narrow i) (iv i)
+            (= i (temps (dec pc))) (string "temp_" (dec pc))))
+    (def exact (cond (narrow a) (iv a) (temps pc) (string "temp_" pc)))
+    (defn assign [& rhs] (out "  " (slot (first defs)) " = " #@rhs ";"))
+    (defn integer [rhs]
+      (when exact (out "  " exact " = " rhs ";"))
+      (assign "bender_wrap_integer(" (or exact rhs) ")"))
+    (defn subscript [receiver]
+      (def i (if (= op 'put) b c))
+      (cond
+        (has-value? '[puti calli] op) (out "  index = " c ";")
+        (local i) (out "  index = " (local i) ";")
+        (out "  if (!nx_i32_decode(" (slot i) ".u64, &index)) goto publish;"))
+      (out "  if ((uint32_t)index >= (uint32_t)" (array-name receiver) "->count) goto publish;"))
+    (out "r" pc ": resume = " pc ";")
+    (cond
+      (= op 'jmp) (when (<= (first succ) pc)
+                    (out "  if (++edges > 4096) goto publish;")
+                    (poll))
+      (has-value? '[jmpno jmpif] op)
+      (out "  if (" (if (= op 'jmpno) "!" "") "bender_truthy(" (slot a) ")) goto r" (last succ) ";")
+      (has-value? '[movn movf] op) (assign (slot (first uses)))
+      (= op 'ldi) (integer b)
+      (= op 'ldc) (assign "d->constants[" b "]")
+      (= op 'ldt) (assign "bender_wrap_true()")
+      (= op 'ldf) (assign "bender_wrap_false()")
+      (and exact (has-value? '[addim subim] op))
+      (do
+        (assert (narrow b))
+        (out "  if (__builtin_" (if (= op 'addim) "add" "sub") "_overflow("
+             (iv b) ", " c ", &value)) goto publish;")
+        (integer "value"))
+      (and (cmp-op op) (narrow b) (or (= 1 (length uses)) (narrow c)))
+      (assign "bender_wrap_boolean(" (iv b) " " (cmp-op op) " " (if (= 1 (length uses)) c (iv c)) ")")
+      (or (math-op op) (cmp-op op))
+      (do
+        (each i uses (out "  if (!nx_retained_number(" (slot i) ")) goto publish;"))
+        (def x (string "nx_retained_operand(" (slot b) ")"))
+        (def y (if (= 2 (length uses)) (string "nx_retained_operand(" (slot c) ")") (string c ".0")))
+        (if (math-op op)
+          (assign "bender_wrap_number(" (math-op op) "(" x ", " y "))")
+          (assign "bender_wrap_boolean(" x " " (cmp-op op) " " y ")")))
+      negation
+      (do
+        (out "  if (!bender_checktype(" (slot b) ", BENDER_CFUNCTION) ||")
+        (out "      !bender_native_is_not_cfun(bender_unwrap_cfunction(" (slot b) "))) goto publish;")
+        (poll)
+        (assign "bender_wrap_boolean(!bender_truthy(" (slot c) "))"))
+      (has-value? '[call1 calli] op)
+      (do
+        (subscript b)
+        (poll)
+        (cond
+          (= b source) (integer "decoded[index]")
+          (= b writer) (integer "banks[active][index]")
+          (assign (array-name b) "->data[index]")))
+      (has-value? '[put puti] op)
+      (do
+        (subscript a)
+        (if (local (last uses))
+          (out "  value = " (local (last uses)) ";")
+          (out "  if (!nx_i32_decode(" (slot (last uses)) ".u64, &value)) goto publish;"))
+        (cond
+          (= a source) (out "  decoded[index] = value; dirty = 1;")
+          (= a writer) (out "  banks[active][index] = value;")
+          (out "  " (array-name a) "->data[index] = bender_wrap_integer(value);")))
+      (error :retain-operation))
+    (out "  goto r" (first succ) ";"))
+  (each pc (sort (keys exits)) (out "r" pc ": resume = " pc "; goto publish;"))
+  (out "publish:")
+  (out "  if (dirty) for (int32_t i = 0; i < " src "->count; ++i)")
+  (out "    " src "->data[i] = bender_wrap_integer(decoded[i]);")
+  (out "  if (active >= 0) for (int32_t i = 0; i < " dest "->count; ++i)")
+  (out "    " dest "->data[i] = bender_wrap_integer(banks[active][i]);")
+  (out "  bender_native_retained_account(calls);")
+  (out "  return resume;\n}"))
+
+(defn prepare [line defs bodies sites]
+  (def emitted @{})
+  (def index @{})
+  (eachp [rep body] bodies
+    (when (get-in body [:length-plan :overwrite])
+      (put index (string "nx_wpo_unboxed_" rep) body)))
+  (each id (sort (keys sites))
+    (def d ((defs id) :d))
+    (def per (sites id))
+    (def selected (forward/plan d per))
+    (each start (sort (keys (or selected {})))
+      (def candidate (selected start))
+      (def site (candidate :site))
+      (def name (site :fn))
+      (when-let [body (index name)
+                 proof (plan d candidate)
+                 full (fill/prove (body :length-plan))
+                 _ (= [1] (full :sources))]
+        (when (empty? emitted) (line prelude))
+        (unless (emitted name)
+          ((body :emit) line (string name "_retained") (assoc (body :length-plan) :retain-i32 true))
+          (put emitted name true))
+        (def region (string "nx_retain_" id "_" start))
+        (emit-region line region proof)
+        (put per (candidate :call) (assoc site :retained region)))))
+  (unless (empty? emitted) (line "#endif")))

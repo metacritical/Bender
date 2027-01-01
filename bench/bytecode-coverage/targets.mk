@@ -5,6 +5,12 @@ bench-bytecode-layouts: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/bytecode-coverage/layouts.py $(ARGS)
 
 .PHONY: bench-bytecode-captured
+.PHONY: test-wpo-retain-i32
+test-wpo-retain-i32: $(NATIVE_TEST_RUNTIME)
+	@test -n '$(NATIVE_RUNTIME)' && test -z '$(RUN)' || { echo 'requires host native executors' >&2; exit 1; }
+	BENDER_NO_PROFILE=1 $(BENDER_TARGET) --no-jit test/suite-wpo-retain-i32.ben
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-retain-i32.py
+
 bench-bytecode-captured: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/bytecode-coverage/captured.py $(ARGS)
 

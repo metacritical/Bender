@@ -1,0 +1,147 @@
+"""Check actual retained calls, disjointness, late exits and publication.
+AI-authored by OpenAI GPT-6.3 Astra. Run make NATIVE_EXECUTORS=1 test-wpo-retain-i32.
+"""
+from pathlib import Path
+import os
+import platform
+import re
+import shlex
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "build"
+CLI = BUILD / "bender"
+GAME = ROOT / "bench/benchmarksgame"
+COUNTS = re.compile(rb"^wpo-retained regions=(\d+) calls=(\d+)$", re.M)
+PROGRAM = """(defn adjust [dest src]
+  (def n (length dest))
+  (for i 0 n (put dest i (src i)))
+  (def k 0)
+  (put dest k (+ (dest 0) 1))
+  (def result (dest 0))
+  result)
+(defn process [dst src n value]
+  (var sum 0)
+  (for i 0 n
+    (+= sum (adjust dst src))
+    (put src 0 value))
+  sum)
+(def args (dyn :args))
+(def length-arg (scan-number (args 1)))
+(def input (array/new-filled length-arg 9))
+(def output (if (= "alias" (args 2)) input (array/new-filled length-arg nil)))
+(def v (scan-number (args 3)))
+(print (process output input 17 v))
+(print (string/format "%q %q" input output))
+"""
+
+
+def qualify(work):
+    env = {k:v for k,v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
+    env.update(BENDER_NO_PROFILE="1", BENDER_TOOLS=str(ROOT / "tools"), XDG_CACHE_HOME=str(work / "cache"),
+               BENDER_JIT="off", BENDER_NATIVE_EXECUTORS="1", BENDER_EXECUTOR_LEAF_MIN_CALLS="0",
+               BENDER_CODEGEN_SUPEROPS="1", BENDER_SHARED_STACKS="0", BENDER_TIMESLICE="0",
+               BENDER_QUANTUM_REFILL="0", BENDER_NATIVE_S1A="1", BENDER_NATIVE_PRIVATE_CALLS="0",
+               BENDER_NATIVE_LOOP_STRIPS="0", BENDER_NATIVE_SCALAR_STRIPS="0",
+               BENDER_WPO_UNBOXED="1", BENDER_WPO_I32_WRITERS="1", BENDER_WPO_I32_FORWARD="1",
+               BENDER_WPO_I32_ENTRY="1", BENDER_WPO_I32_EXACT="1", BENDER_WPO_I32_RETAIN="1")
+
+    def run(*argv, **opts):
+        p = subprocess.run(argv, cwd=work, env={**env, **opts}, capture_output=True,
+                           stdin=subprocess.DEVNULL, timeout=180)
+        if p.returncode:
+            raise RuntimeError((argv, p.returncode, p.stdout[-500:], p.stderr[-2200:]))
+        return p
+
+    def compile_program(name, source, barrier=False, bounds=False):
+        image = work / name
+        native = work / (name + "-native/native.c")
+        if not barrier:
+            run(CLI, "--aot", source, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
+                BENDER_WPO_I32_BOUNDS="1" if bounds else "0")
+        if bounds:
+            assert "int32_t idx_" in native.read_text() and "/* WPO i32 induction bounds */" in native.read_text()
+        assert re.search(r"next = nx_retain_\d+_\d+\(", native.read_text())
+        cc = shlex.split(os.environ.get("CC", "cc"))
+        libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread"))
+        runtime = []
+        if barrier:
+            runtime = [work / "barrier.o"]
+            run(*cc, "-std=c99", "-w", "-O0", "-ffp-contract=off", "-DBENDER_GC_NO_ARRAY_IMMEDIATE_ELIDE=1",
+                "-I", ROOT / "src/include", "-I", ROOT / "src/conf", "-I", BUILD,
+                "-c", BUILD / "c/bender.c", "-o", *runtime)
+        target = work / (name + "-barrier") if barrier else image
+        run(*cc, "-O3", "-fwrapv", "-ffp-contract=off", "-fno-fast-math", "-DBENDER_NATIVE_TELEMETRY=0",
+            "-DBENDER_AOT_NATIVE_INIT", "-DBENDER_AOT_TRAINED=1", "-DBENDER_WPO_UNBOXED_PROBE",
+            "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf", image.with_suffix(".c"),
+            native, *runtime, BUILD / "libbender.a", *libs, "-o", target)
+        return target
+
+    def compare(image, args, oracle, **opts):
+        p = run(image, *args, **opts)
+        assert p.stdout == oracle, (args, opts, p.stdout[:160], oracle[:160])
+        counts, = COUNTS.findall(p.stderr)
+        return tuple(map(int, counts))
+
+    fixture = work / "case.ben"
+    fixture.write_text(PROGRAM)
+    sample = compile_program("sample", fixture)
+    indexed = PROGRAM.replace("(var sum 0)", "(var sum 0) (var j value)").replace(
+        "(put src 0 value)", "(if (< j 0) (-- j) (++ j)) (when (and (> j -1) (< j 3)) (set j (src j)))")
+    variant = work / "indexed.ben"
+    variant.write_text(indexed)
+    compile_program("indexed", variant, bounds=True)
+    for name, program, flags in (("sample", PROGRAM, []), ("indexed", indexed, ["-DINDICES"])):
+        gen = work / (name + "-native")
+        defs = {v[1]: v[0] for v in (s.split() for s in (gen / "native-executors.txt").read_text().splitlines())}
+        run(*shlex.split(os.environ.get("CC", "cc")), "-O3", "-fwrapv", "-ffp-contract=off", *flags,
+            "-fno-fast-math", "-UNDEBUG", "-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_WPO_UNBOXED_PROBE",
+            f"-DCALLER=nx_{defs['process']}_code", f"-DLEAF=nx_{defs['adjust']}_code",
+            "-I", gen, "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
+            "-iquote", ROOT / "src/core", ROOT / "test/c/wpo-retain-i32.c", BUILD / "libbender.a",
+            *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", work / "linked")
+        source = "(do " + program.split("(def args")[0] + "[process adjust])"
+        print(run(work / "linked", source).stdout.decode(), end="")
+        if not flags:
+            print(run(work / "linked", source, BENDER_NATIVE_NO_CONTINUATION="1").stdout.decode(), end="")
+    for n,kind,value,want in [(3,"plain","10",17), (128,"plain","-17",17), (129,"plain","3",0),
+                              (5,"alias","3",0), (3,"plain","2147483647",1), (3,"plain","0.25",1)]:
+        args = [str(n), kind, value]
+        oracle = run(CLI, "--no-jit", fixture, *args, BENDER_NATIVE_EXECUTORS="0").stdout
+        regions,hits = compare(sample,args,oracle)
+        if not want:
+            assert (regions,hits) == (0,0), (args,regions,hits)
+        assert hits == want and (want != 17 or regions == 1), (args,regions,hits)
+        assert compare(sample,args,oracle,BENDER_NATIVE_FORCE_DEOPT="1") == (0,0)
+        print("writer", *args, "commits", hits)
+    image = compile_program("permutation",GAME / "fannkuch.ben")
+    args = ["7"]
+    oracle = run(CLI, "--no-jit", GAME / "fannkuch.ben", *args, BENDER_NATIVE_EXECUTORS="0").stdout
+    regions,hits = compare(image, args, oracle)
+    assert 0 < regions < hits <= 5040 and hits >= 4900, (regions,hits)
+    for key in ("BENDER_NATIVE_FORCE_DEOPT", "BENDER_NATIVE_NO_CONTINUATION"):
+        assert compare(image,args,oracle,**{key:"1"}) == (0,0)
+    for opts in [dict(BENDER_GC_VERIFY="1",BENDER_HEAP_VERIFY="1"), dict(BENDER_TIMESLICE="1")]:
+        seen, done = compare(image,args,oracle,**opts)
+        assert 0 < seen <= done <= 5040, (opts,seen,done)
+        print("permutation",opts,"regions",seen,"commits",done)
+    strict = compile_program("permutation", GAME / "fannkuch.ben", barrier=True)
+    assert compare(strict,args,oracle) == (0,0)
+    bounded = compile_program("bounded", GAME / "fannkuch.ben", bounds=True)
+    for n in ("3", "7", "8"):
+        expected = run(CLI, "--no-jit", GAME / "fannkuch.ben", n, BENDER_NATIVE_EXECUTORS="0").stdout
+        _, hits_with_bounds = compare(bounded,[n],expected)
+        assert hits_with_bounds > 0, n
+        assert compare(bounded,[n],expected,BENDER_NATIVE_FORCE_DEOPT="1") == (0,0)
+    print("permutation: regions",regions,"commits",hits,"full-barrier fallback passed")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("requires Python assertions")
+    if platform.system() not in ("Darwin", "Linux") or platform.machine() not in ("aarch64", "arm64", "x86_64"):
+        print("SKIP: requires ARM64 or x86-64 macOS/Linux")
+    else:
+        with tempfile.TemporaryDirectory(dir=BUILD,prefix="retain-i32-") as tmp:
+            qualify(Path(tmp))

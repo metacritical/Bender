@@ -9,6 +9,7 @@
 (def- length-file (string (module/expand-path "native-unboxed-length.ben" ":cur:/:all:")))
 (def- result-file (string (module/expand-path "wpo/result-region.ben" ":cur:/:all:")))
 (def- state-file (string (module/expand-path "wpo/state-call.ben" ":cur:/:all:")))
+(def- retain-file (string (module/expand-path "wpo/retain-i32.ben" ":cur:/:all:")))
 
 (def- prelude ```
 #include <float.h>
@@ -164,7 +165,12 @@ static int nx_wpo_unboxed_ok(BenderFiber *f, Bender callee,
       (line "static const BenderNativeCode " (descriptor rep) ";")
       (if (body :length-plan)
         ((body :emit) line (cname rep) (body :length-plan))
-        (leaf/emit line (cname rep) (body :d) (body :rows)))))
+        (leaf/emit line (cname rep) (body :d) (body :rows))))
+    (when (and length-prelude (= "1" (os/getenv "BENDER_WPO_I32_RETAIN"))
+               (= "1" (os/getenv "BENDER_WPO_I32_FORWARD"))
+               (= "1" (os/getenv "BENDER_WPO_I32_ENTRY"))
+               (= "1" (os/getenv "BENDER_WPO_I32_EXACT")))
+      ((module/value (require retain-file) 'prepare) line defs bodies sites)))
   sites)
 
 (defn boxed [sites &opt state-sites]

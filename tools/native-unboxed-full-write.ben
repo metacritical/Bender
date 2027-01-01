@@ -96,7 +96,7 @@
   (out "  for (int32_t i = 0; i < original->count; ++i)")
   (out "    original->data[i] = bender_wrap_integer(cells[i]);"))
 
-(defn access [out proof writer pc op args inputs dst lhs &opt bounded]
+(defn access [out proof writer pc op args inputs dst lhs &opt bounded retain]
   (def store (or (= op 'put) (= op 'puti)))
   (when (or store (reads op))
     (def subscript (if (has-value? '[puti geti inim calli] op) (string (args 2))
@@ -107,5 +107,7 @@
     (cond
       store (out "  cells[" subscript "] = ls_" (string ((last inputs) :value)) ";")
       (= writer ((inputs 0) :value)) (out "  " dst " = cells[" subscript "];")
+      retain (do (assert (= 1 ((inputs 0) :value)))
+                 (out "  " dst " = decoded[" subscript "];"))
       (out "  if (!nx_i32_decode(" lhs "->data[" subscript "].u64, &" dst ")) return 0;"))
     true))

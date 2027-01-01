@@ -59,7 +59,13 @@
       (out "  if (!owner || !owner->data || pos >= owner->stacktop || pos >= owner->capacity) " refuse)
       (out "  nxcallee_ = owner->data[pos];")
       (out "} else {")
-      (out "  if (!nxenv_->as.values) " refuse)
+      # The skipped PUSH2 could otherwise overwrite a detached binding
+      # before LDU. Reject overlaps before reading the speculative callee.
+      # AI-authored by OpenAI GPT-6.3 Astra.
+      (out "  uintptr_t p = (uintptr_t)nxenv_->as.values, q = (uintptr_t)f->data;")
+      (out "  if (!p || !q || (uint32_t)nxenv_->length > (UINTPTR_MAX - p) / sizeof(Bender) ||")
+      (out "      (uint32_t)f->capacity > (UINTPTR_MAX - q) / sizeof(Bender) ||")
+      (out "      (p < q + f->capacity * sizeof(Bender) && q < p + nxenv_->length * sizeof(Bender))) " refuse)
       (out "  nxcallee_ = nxenv_->as.values[" i "];")
       (out "}"))
     (out "Bender nxcallee_ = s[" (string callee) "];")))
@@ -82,6 +88,14 @@
   (out "#endif")
   (out "if (!nx_wpo_chain_fp_ok() || !bender_native_poll_room(1) ||")
   (out "    !bender_native_array_write_ok(f, nxcallee_, &" (site :code) ", 2, nxsp_)) " refuse)
+  # No argument has been pushed. The retained helper publishes its banks
+  # before handing back the first unexecuted PC. A cold refusal keeps the
+  # ordinary per-call fast path. AI-authored by OpenAI GPT-6.3 Astra.
+  (when-let [fn-name (site :retained)]
+    (out "#ifdef NX_RETAIN_I32")
+    (out "int32_t next = " fn-name "(f, d, s, nxcallee_, &nxpc_);")
+    (out "if (next >= 0) { NX_BOUNDARY(next); }")
+    (out "#endif"))
   (out "double result; int32_t polls;")
   (out "if (!" (site :fn) "(bender_unwrap_array(nxarg0_), bender_unwrap_array(nxarg1_),")
   (out "    &nxpc_, &polls, &result)) " refuse)

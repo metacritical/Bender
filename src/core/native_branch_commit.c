@@ -11,6 +11,7 @@
 #include "gc_fast.h"
 #include "vm_gc_gate_impl.h"
 #endif
+#include <bender-native-helper.h>
 
 /* AOT code and the linked runtime can have different barrier policies.
  * Even an immediate overwrite is observable in a full-barrier runtime. */
@@ -68,6 +69,31 @@ int bender_native_call_frame_room(BenderFiber *f, int32_t slots, int32_t argc) {
 
 int bender_native_leaf_frame_room(BenderFiber *f, int32_t slots) {
     return bender_native_call_frame_room(f, slots, 0);
+}
+
+/* This stricter gate is applied after array_write_ok has checked identity,
+ * CPU stack room and barrier policy. A retained region does not allocate
+ * but it can elide many frames and must refuse all observers.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API int bender_native_retained_room(BenderFiber *f, int32_t slots) {
+#if defined(BENDER_BRANCH_COMMIT_SUPPORTED) && !defined(BENDER_NATIVE_RETIRE_CENSUS) && \
+        !defined(BENDER_ALLOC_COUNT) && !BENDER_NATIVE_DIVIDE_AVAILABLE
+    bender_native_calls_refresh();
+    return (bender_native_s1a & 1) && slots <= 64 && bender_native_leaf_frame_room(f, slots);
+#else
+    (void)f; (void)slots;
+    return 0;
+#endif
+}
+
+/* No observer can enter the borrowed region. Publish only completed
+ * call edges at its single exit. AI-authored by OpenAI GPT-6.3 Astra. */
+BENDER_API void bender_native_retained_account(unsigned calls) {
+#ifdef BENDER_NATIVE_EXECUTORS
+    bender_vm.native_continuations += calls;
+#else
+    (void)calls;
+#endif
 }
 
 /* The exact writer only stages immediate cells in fixed native storage.
