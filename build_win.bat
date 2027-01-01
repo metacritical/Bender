@@ -35,7 +35,9 @@ if DEFINED SANITIZE (
     @set "SANITIZERS="
 )
 @set BENDER_COMPILE=%COMPILER% /nologo /Isrc\include /Isrc\conf /c /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /MD %SANITIZERS%
-@set BENDER_LINK=link /nologo
+@rem C functions are registry keys, even for identical unavailable-device stubs.
+@rem AI-authored by OpenAI GPT-6.3 Astra.
+@set BENDER_LINK=link /nologo /OPT:NOICF
 
 @set BENDER_LINK_STATIC=lib /nologo
 

@@ -31,13 +31,17 @@ cc = meson.get_compiler('c')
 native_cc = meson.get_compiler('c', native : true)
 
 # MSVC's c99 option leaves it in the default C mode, without _Static_assert.
+# The bootstrap reverse map and the runtime both use C function addresses
+# as keys. Keep identical stubs distinct. AI-authored by OpenAI GPT-6.3 Astra.
 if cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : false)
+  add_project_link_arguments('/OPT:NOICF', language : 'c', native : false)
 endif
 # bender-boot is a native:true target even in a non-cross build. Meson
 # keeps its project arguments separate from the host runtime's arguments.
 if native_cc.get_id() == 'msvc'
   add_project_arguments('/std:c11', language : 'c', native : true)
+  add_project_link_arguments('/OPT:NOICF', language : 'c', native : true)
 endif
 
 # MSVC x64 uses the same COFF context switch object in the bootstrap and

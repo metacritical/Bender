@@ -3039,10 +3039,12 @@ BENDER_API Bender bender_resolve_core(const char *name);
 #define BENDER_DEF_(ENV, JNAME, VAL, DOC) \
     bender_def(ENV, JNAME, VAL, NULL)
 
-/* sourcemaps only */
+/* Source lines must be integer constant expressions: a static registry
+ * may refer to them even on C compilers that reject const object reads
+ * in static initializers. AI-authored by OpenAI GPT-6.3 Astra. */
 #define BENDER_REG_S(JNAME, CNAME) {JNAME, CNAME, NULL, __FILE__, CNAME##_sourceline_}
 #define BENDER_FN_S(CNAME, USAGE, DOCSTRING) \
-    static const int32_t CNAME##_sourceline_ = __LINE__; \
+    enum { CNAME##_sourceline_ = __LINE__ }; \
     Bender BENDER_CFUNCTION_ALIGN CNAME (int32_t argc, Bender *argv)
 #define BENDER_DEF_S(ENV, JNAME, VAL, DOC) \
     bender_def_sm(ENV, JNAME, VAL, NULL, __FILE__, __LINE__)
@@ -3058,7 +3060,7 @@ BENDER_API Bender bender_resolve_core(const char *name);
 /* sourcemaps and docstrings */
 #define BENDER_REG_SD(JNAME, CNAME) {JNAME, CNAME, CNAME##_docstring_, __FILE__, CNAME##_sourceline_}
 #define BENDER_FN_SD(CNAME, USAGE, DOCSTRING) \
-    static const int32_t CNAME##_sourceline_ = __LINE__; \
+    enum { CNAME##_sourceline_ = __LINE__ }; \
     static const char CNAME##_docstring_[] = USAGE "\n\n" DOCSTRING; \
     Bender BENDER_CFUNCTION_ALIGN CNAME (int32_t argc, Bender *argv)
 #define BENDER_DEF_SD(ENV, JNAME, VAL, DOC) \

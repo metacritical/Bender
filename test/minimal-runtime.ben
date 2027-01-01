@@ -3,6 +3,10 @@
 (assert (not (zero? (band bender/config-bits 0x2))))
 (assert (nil? (dyn 'ev/go)))
 (assert (nil? (dyn 'proc/spawn-prepare)))
+# Unavailable-device stubs may have identical machine code. Each binding
+# must retain its identity in the image. AI-authored by OpenAI GPT-6.3 Astra.
+(assert (not= linalg/metal-readback-range linalg/metal-copy-range))
+(assert (not= linalg/metal-upload linalg/metal-readback))
 (var count 0)
 (while (< count 100000) (++ count))
 (def data [count [1 2 3]])
