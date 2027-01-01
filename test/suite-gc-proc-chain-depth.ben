@@ -14,9 +14,9 @@
 # aborts on a reachable young value left unmarked; every proc must then
 # still see its values.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-proc-chain-depth-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "proc-chain-depth"))
 
 (def body ```
 (def out (ev/chan 64))
@@ -52,24 +52,13 @@
 (def bad (filter (fn [[k s tail m]] (not (and (= s (* 8 k)) (= tail (string "p" k)) (= m :go)))) got))
 (print (length got) " " (length bad) " " (if (pos? gminors) "gminors" "no-gminors"))
 ```)
-(def script (string (string tmp-iso "/bender-gc-proc-chain-depth-") (os/getpid) ".ben"))
+(def script (string tmp-iso "/probe.ben"))
 (spit script body)
-(defn run-child [env]
-  (def outf (string script ".out"))
-  (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_LANES -u BENDER_GC_VERIFY -u BENDER_GC_VERIFY_OLD_HOLDERS BENDER_NO_PROFILE=1 " env " "
-                                 "perl -e 'alarm 120; exec @ARGV' "
-                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-  (def text (string/trim (slurp outf)))
-  (os/rm outf)
-  [code text])
-(def [c1 t1] (run-child "CHAIN_STATS=1"))
-(def [c2 t2] (run-child "CHAIN_STATS=1 BENDER_GC_VERIFY=1"))
-(os/rm script)
+(def [c1 t1] (child/verify tmp-iso 120 [script] {"CHAIN_STATS" "1"}))
+(def [c2 t2] (child/verify tmp-iso 120 [script] {"CHAIN_STATS" "1" "BENDER_GC_VERIFY" "1"}))
 (assert (= 0 c1) (string "child exits cleanly (exit " c1 ")"))
 (assert (= "20 0 gminors" t1)
         (string "global minors ran and every proc kept its stack values (" t1 ")"))
 (assert (= 0 c2) (string "GC_VERIFY child: every reachable young value stays marked (exit " c2 ")"))
 (assert (= "20 0 gminors" t2) (string "GC_VERIFY child: every proc kept its stack values (" t2 ")"))
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

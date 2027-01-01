@@ -24,9 +24,9 @@
 # completion minor; gc.c bender_gc_scoped_mode), so the children run with
 # BENDER_GC_SCOPED_FULLROOTS=0.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-lazy-attach-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "lazy-attach"))
 
 (def body ```
 (def mode (get (dyn :args) 1))
@@ -65,40 +65,35 @@
       (/ (- ((debug/gc-env-queue-stats) :absorbs) (e0 :absorbs)) n))
     (printf "%.2f %.2f" (wave 2000) (wave 8000))))
 ```)
-(def script (string (string tmp-iso "/bender-gc-lazy-attach-") (os/getpid) ".ben"))
+(def script (string tmp-iso "/probe.ben"))
 (spit script body)
 (defn run-child [env mode]
-  (def outf (string script ".out"))
-  (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_LANES -u BENDER_GC_LAZY_ATTACH -u BENDER_GC_ATTACH_BYTES "
-                                 "BENDER_NO_PROFILE=1 BENDER_GC_SCOPED_FULLROOTS=0 " env " perl -e 'alarm 300; exec @ARGV' "
-                                 (dyn :executable) " " script " " mode " > " outf " 2>/dev/null")] :p))
-  (def text (string/trim (slurp outf)))
-  (os/rm outf)
+  (def [code text]
+    (child/run tmp-iso 300 [script mode]
+               ["BENDER_LANES" "BENDER_GC_LAZY_ATTACH" "BENDER_GC_ATTACH_BYTES"]
+               (merge @{"BENDER_GC_SCOPED_FULLROOTS" "0"} env)))
   (assert (= 0 code) (string mode " child (" env ") exits cleanly (exit " code ")"))
   (map scan-number (string/split " " text)))
 
 # 1 + 2: default switches.
-(def [small-ran small-skip big-ran big-skip] (run-child "" "deaths"))
+(def [small-ran small-skip big-ran big-skip] (run-child {} "deaths"))
 (assert (= 0 small-ran) (string "small procs run no completion minor (" small-ran ")"))
 (assert (= 2000 small-skip) (string "every small proc's skip is counted (" small-skip ")"))
 (assert (= 20 big-ran) (string "procs past the threshold still run their completion minor (" big-ran ")"))
 (assert (= 0 big-skip) (string "attached procs are not skipped (" big-skip ")"))
 
 # 3: the local wave is not quadratic in marking.
-(def [a2k a8k] (run-child "" "wave"))
+(def [a2k a8k] (run-child {} "wave"))
 (assert (< a8k (+ 2 (* 1.5 a2k)))
         (string "env absorbs per proc stay flat from 2K to 8K procs (" a2k " -> " a8k ")"))
 
 # 4: switches.
-(def [r0 s0] (run-child "BENDER_GC_LAZY_ATTACH=0" "deaths"))
+(def [r0 s0] (run-child {"BENDER_GC_LAZY_ATTACH" "0"} "deaths"))
 (assert (= 2000 r0) (string "LAZY_ATTACH=0: every small proc runs its completion minor (" r0 ")"))
 (assert (= 0 s0) (string "LAZY_ATTACH=0: nothing is skipped (" s0 ")"))
-(def [rm sm] (run-child "BENDER_GC_LAZY_ATTACH=minor-only" "deaths"))
+(def [rm sm] (run-child {"BENDER_GC_LAZY_ATTACH" "minor-only"} "deaths"))
 (assert (and (= 0 rm) (= 2000 sm)) (string "LAZY_ATTACH=minor-only keeps the skip (" rm " " sm ")"))
-(def [rb sb] (run-child "BENDER_GC_ATTACH_BYTES=1" "deaths"))
+(def [rb sb] (run-child {"BENDER_GC_ATTACH_BYTES" "1"} "deaths"))
 (assert (and (= 2000 rb) (= 0 sb)) (string "ATTACH_BYTES=1 attaches every proc (" rb " " sb ")"))
 
-(os/rm script)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

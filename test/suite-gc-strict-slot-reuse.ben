@@ -21,11 +21,10 @@
 # deadline and the child is killed after a wall-clock limit, so a regression
 # fails fast instead of hanging.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
 
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
-                     "/bender-gc-strict-slot-reuse-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "strict-slot-reuse"))
 # The child runs from tmp-iso, so it imports a copy of examples/proc.
 (each lib ["proc" "proc-lane"]
   (spit (string tmp-iso "/" lib ".ben") (slurp (string "examples/" lib ".ben"))))
@@ -152,7 +151,7 @@
   (def parsed (protect (parse (last (string/split "\n" text)))))
   (if (and (parsed 0) (dictionary? (parsed 1))) (parsed 1) @{}))
 
-(defer (os/execute ["/bin/rm" "-rf" tmp-iso] :p)
+(defer (rmrf tmp-iso)
   (each mode ["0" "1"]
     (def r (run-child "firewall" child-code mode))
     (assert (and (string? (r :first))

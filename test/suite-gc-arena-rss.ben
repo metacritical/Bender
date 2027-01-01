@@ -13,9 +13,9 @@
 # BENDER_GC_ARENA_TRIM=0 keeps every page committed, so the same child must
 # show no trimming at all.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-arena-rss-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "arena-rss"))
 
 (def child-code ``
 (def mib (* 1024 1024))
@@ -91,6 +91,4 @@
   (assert (= 0 (off :trimmed)) "BENDER_GC_ARENA_TRIM=0 trims nothing")
   (assert (= 0 (off :free-pages)) "BENDER_GC_ARENA_TRIM=0 frees no pages"))
 
-(os/rm script)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

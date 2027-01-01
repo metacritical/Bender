@@ -16,9 +16,9 @@
 # an owned page then pinned shared with debug/pin-page (exactly what
 # code-cache pinning does to cached-def pages).
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-owner0-barrier-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "owner0-barrier"))
 
 (def child-code ``
 # AI-authored array variants exercise existing slots, then young heap stores.
@@ -116,5 +116,4 @@
           (string lbl ": the consumer's scoped minor keeps values T still references"))
   (assert (= 0 (r :corrupted)) (string lbl ": T's holder reads every stored value intact")))
 
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

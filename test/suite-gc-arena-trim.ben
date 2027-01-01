@@ -16,9 +16,9 @@
 # BENDER_GC_VERIFY + BENDER_HEAP_VERIFY, whose recount and trim audit abort
 # on a wrong live count or on a freelist slot or cursor on a free page.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-arena-trim-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "arena-trim"))
 
 (def child-code ``
 (when (not ((debug/arena-stats) :on)) (print "{:on false}") (os/exit 0))
@@ -93,6 +93,4 @@
   (assert (> (r :trims) 0) "TRIM=always returns units to the OS")
   (assert (> (r :untrims) 0) "a rebuilt heap brings trimmed units back"))
 
-(os/rm script)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

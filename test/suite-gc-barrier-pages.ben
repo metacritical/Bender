@@ -286,9 +286,8 @@
 
 (print (string/format "%j" (if (= "scoped" (get (dyn :args) 1)) (scoped) (generational))))
 ``)
-(def tmp-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")
-                     "/bender-gc-barrier-pages-" (os/getpid)))
-(os/mkdir tmp-dir)
+(import ./gc-child :as child)
+(def tmp-dir (child/scratch "barrier-pages"))
 (def script (string tmp-dir "/child.ben"))
 (spit script child-code)
 (defn run-child [mode env]
@@ -315,6 +314,4 @@
   (assert (>= (r :freed) 100) "the worker's scoped minor frees its unstored young blocks")
   (assert (r :intact) "stored young value survived its owner's scoped minor")
   (assert (= 2000 (r :done)) "worker finished"))
-(os/execute ["/bin/rm" "-rf" tmp-dir] :p)
-
 (end-suite)

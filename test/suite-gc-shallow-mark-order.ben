@@ -15,11 +15,11 @@
 # fiber running, so it never triggered this). Child interpreter, so the env
 # applies from startup; a hard alarm turns a hang into a failure.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-shallow-mark-order-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "shallow-mark-order"))
 
-(def script (string (string tmp-iso "/bender-gc-shallow-mark-order-") (os/getpid) ".ben"))
+(def script (string tmp-iso "/probe.ben"))
 (spit script ```
 (proc/lanes-start 2)
 (def n 20000)
@@ -39,16 +39,12 @@
 (print (ev/take done))
 (proc/lanes-stop)
 ```)
-(def outf (string script ".out"))
-(defn run-child [inbox &opt extra]
-  (os/execute ["/bin/sh" "-c"
-               (string "env -u BENDER_LANES " (or extra "") " BENDER_P2_INBOX=" inbox
-                       " BENDER_SPAWN_BATCH=16 BENDER_NO_PROFILE=1 perl -e 'alarm 120; exec @ARGV' "
-                       (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
+(defn run-child [inbox extra]
+  (child/run tmp-iso 120 [script] ["BENDER_LANES"]
+             (merge @{"BENDER_P2_INBOX" inbox "BENDER_SPAWN_BATCH" "16"} extra)))
 
 (each inbox ["0" "0" "1"]
-  (def code (run-child inbox))
-  (def text (string/trim (slurp outf)))
+  (def [code text] (run-child inbox {}))
   (assert (= 0 code)
           (string "BENDER_P2_INBOX=" inbox ": a 20000-proc batched chain exits cleanly (exit " code ")"))
   (assert (= "20000" text)
@@ -58,14 +54,10 @@
 # (BENDER_GC_SCOPED_FULLROOTS=0), where the shallow run-queue mark and the
 # deferred-root drain are ordered explicitly (drain, shallow, drain).
 (each inbox ["0" "1"]
-  (def code (run-child inbox "BENDER_GC_SCOPED_FULLROOTS=0"))
-  (def text (string/trim (slurp outf)))
+  (def [code text] (run-child inbox {"BENDER_GC_SCOPED_FULLROOTS" "0"}))
   (assert (= 0 code)
           (string "narrow, BENDER_P2_INBOX=" inbox ": a 20000-proc batched chain exits cleanly (exit " code ")"))
   (assert (= "20000" text)
           (string "narrow, BENDER_P2_INBOX=" inbox ": the wave reaches the sink (" text ")")))
 
-(os/rm script)
-(os/rm outf)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

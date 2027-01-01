@@ -21,11 +21,11 @@
 # O(live) by design and amortized by their trigger, and completion minors are
 # skipped; the child runs with BENDER_GC_SCOPED_FULLROOTS=0 to measure it.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-profile-scoped-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "profile-scoped"))
 
-(def script (string (string tmp-iso "/bender-gc-profile-scoped-") (os/getpid) ".ben"))
+(def script (string tmp-iso "/probe.ben"))
 (spit script ```
 (def n (scan-number (get (dyn :args) 1)))
 (debug/profile-start)
@@ -53,12 +53,11 @@
     (set calls (get e :calls))))
 (printf "%d %.6f %d" work (if (> work 0) (/ ms work) 0) calls)
 ```)
-(def outf (string script ".out"))
 (defn run-child [n]
-  (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_LANES -u BENDER_HEAP_VERIFY -u BENDER_GC_VERIFY -u BENDER_GC_VERIFY_OLD_HOLDERS BENDER_NO_PROFILE=1 BENDER_GC_LAZY_ATTACH=0 BENDER_GC_SCOPED_FULLROOTS=0 perl -e 'alarm 300; exec @ARGV' "
-                                 (dyn :executable) " " script " " n " > " outf " 2>/dev/null")] :p))
-  (def text (string/trim (slurp outf)))
+  (def [code text]
+    (child/run tmp-iso 300 [script (string n)]
+               ["BENDER_LANES" "BENDER_HEAP_VERIFY" "BENDER_GC_VERIFY" "BENDER_GC_VERIFY_OLD_HOLDERS"]
+               {"BENDER_GC_LAZY_ATTACH" "0" "BENDER_GC_SCOPED_FULLROOTS" "0"}))
   (assert (= 0 code) (string "profiled child with " n " parked procs exits cleanly (" code ")"))
   (map scan-number (string/split " " text)))
 
@@ -90,7 +89,4 @@
         (string "per-minor cost does not grow with live procs (x"
                 (/ (per 10000) (per 5000)) " from 5K to 10K)"))
 
-(os/rm script)
-(os/rm outf)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

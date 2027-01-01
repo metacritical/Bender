@@ -1,0 +1,42 @@
+# Run the GC probes in fresh interpreters with explicit environments, file
+# handles and a wall-clock deadline. Paths are never parsed by a shell.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :as h :exit true)
+
+(def- windows? (has-value? [:windows :mingw] (os/which)))
+
+(defn scratch [label]
+  "Create a private directory owned by the enclosing suite's end-suite."
+  (def base (if windows?
+              (or (os/getenv "TEMP") (os/getenv "TMP") ".")
+              (or (os/getenv "TMPDIR") "/tmp")))
+  (h/scratch-dir (string (string/trimr base "/\\") "/bender-gc-" label "-" (os/getpid))))
+
+(defn run [dir seconds args unset overrides]
+  "Run a probe synchronously. Return [exit-code trimmed-stdout stderr].
+   Each suite uses its own scratch directory; calls in that directory are serial."
+  (def env (os/environ))
+  (def changes (merge @{} {"BENDER_NO_PROFILE" "1"} overrides))
+  (each key (keys env)
+    (def name (if windows? (string/ascii-upper key) key))
+    (when (or (has-value? unset name) (get changes name))
+      (put env key nil)))
+  (def watchdog (if windows?
+                  ["build/windows-test-timeout.exe" (string (* 1000 seconds))]
+                  ["perl" "-e" "alarm shift; exec @ARGV; die $!" (string seconds)]))
+  (def out (string dir "/stdout"))
+  (def err (string dir "/stderr"))
+  (def status
+    (with [stdout (file/open out :w)]
+      (with [stderr (file/open err :w)]
+        (h/os/execute [#@watchdog (dyn :executable) #@args]
+                      (if windows? :e :ep)
+                      (merge env changes {:out stdout :err stderr})))))
+  (def diagnostic (slurp err))
+  (when (not= 0 status) (eprint diagnostic))
+  [status (string/trim (slurp out)) diagnostic])
+
+(defn verify [dir seconds args overrides]
+  "Reset inherited lane and verifier switches before selecting the probe mode."
+  (run dir seconds args ["BENDER_LANES" "BENDER_GC_VERIFY" "BENDER_GC_VERIFY_OLD_HOLDERS"]
+       overrides))

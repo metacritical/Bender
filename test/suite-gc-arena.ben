@@ -84,8 +84,9 @@
                             :fallback (s :fallback-pages)}))
 ``)
 
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-arena-" (os/getpid)))
-(os/mkdir tmp-iso)
+(import ./helper :as h :exit true)
+(import ./gc-child :as child)
+(def tmp-iso (child/scratch "arena"))
 (def script (string (string tmp-iso "/bender-arena-") (os/getpid) ".ben"))
 (spit script child-code)
 (defn run-child [lbl extra]
@@ -130,6 +131,5 @@
   # Lanes: every lane VM reserves its own arena and tears it down at stop.
   (run-child "lanes" {"BENDER_GC_ARENA" "1" "BENDER_LANES" "2"
                       "BENDER_GC_ARENA_TEARDOWN" "protect" "BENDER_FULL_TEARDOWN" "1"}))
-(os/rm script)
+(h/rmrf tmp-iso)
 (print "suite-gc-arena: ok")
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)

@@ -1,0 +1,24 @@
+# Verify the GC subprocess boundary independently of the collector probes.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
+(start-suite)
+(def root (child/scratch "child with spaces"))
+(def script (string root "/probe & check.ben"))
+(spit script ```
+(print (get (dyn :args) 1) ":" (os/getenv "BENDER_TEST_KEEP") ":"
+       (os/getenv "BENDER_TEST_DROP" "unset") ":" (os/getenv "BENDER_NO_PROFILE"))
+(eprint "stderr marker")
+(os/exit (scan-number (get (dyn :args) 2)))
+```)
+(os/setenv "BENDER_TEST_DROP" "parent")
+(os/setenv "BENDER_TEST_KEEP" "old")
+(each rc [17 0]
+  (def [code text err] (child/run root 20 [script "a b & c" (string rc)]
+                                   ["BENDER_TEST_DROP"] {"BENDER_TEST_KEEP" "new value"}))
+  (assert (= rc code) "propagate the child's exit code")
+  (assert (= "a b & c:new value:unset:1" text) "preserve argv and override only the child's environment")
+  (assert (string/find "stderr marker" err) "capture diagnostics separately"))
+(assert (= "parent" (os/getenv "BENDER_TEST_DROP")) "parent environment is intact")
+(end-suite)
+(unless (nil? (os/lstat root)) (error "child scratch directory survived end-suite"))

@@ -6,24 +6,17 @@
 # a slab page census (total / mixed / owner-0 pages, pages flipped by
 # code-cache pinning). Without it nothing is printed.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as probe)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-major-log-" (os/getpid)))
-(os/mkdir tmp-iso)
-
-(def exe (dyn :executable))
-(def dir (string (string tmp-iso "/bender-gc-major-log-") (os/getpid)))
-(os/mkdir dir)
+(def dir (probe/scratch "major-log"))
 (def child (string dir "/child.ben"))
 (spit child "(gccollect)\n(gccollect)\n(print :child-ok)\n")
 
-(defn run-child [env-prefix tag]
-  (def err (string dir "/" tag ".err"))
-  (def outf (string dir "/" tag ".out"))
-  (def cmd (string "env -u BENDER_GC_MAJOR_LOG " env-prefix " " exe " " child
-                   " > " outf " 2> " err))
-  {:code (os/execute ["/bin/sh" "-c" cmd] :p) :out (slurp outf) :err (slurp err)})
+(defn run-child [env]
+  (def [code out err] (probe/run dir 120 [child] ["BENDER_GC_MAJOR_LOG"] env))
+  {:code code :out out :err err})
 
-(def on (run-child "BENDER_GC_MAJOR_LOG=1" "on"))
+(def on (run-child {"BENDER_GC_MAJOR_LOG" "1"}))
 (assert (= 0 (on :code)) "logged child exits 0")
 (assert (string/find "child-ok" (on :out)) "logged child ran")
 (def lines (filter |(string/has-prefix? "[gc-major]" $) (string/split "\n" (on :err))))
@@ -39,10 +32,8 @@
 (assert (= (kv l2 "live_prev=") (kv (first lines) "blocks_after="))
         "live_prev is the block count the previous major left")
 
-(def off (run-child "" "off"))
+(def off (run-child {}))
 (assert (= 0 (off :code)) "unlogged child exits 0")
 (assert (nil? (string/find "[gc-major]" (off :err))) "no major log when unset")
 
-(os/execute ["/bin/rm" "-rf" dir] :p)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

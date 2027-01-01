@@ -17,9 +17,9 @@
 # BENDER_GC_VERIFY=1 it must exit 0, and the kept holders must still read
 # their values. The proc/lanes-stats shape with parked procs runs too.
 (import ./helper :prefix "" :exit true)
+(import ./gc-child :as child)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-gc-verify-large-holder-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (child/scratch "verify-large-holder"))
 
 (def body ```
 (gcsetinterval 4000000000)
@@ -50,23 +50,12 @@
              (= (kept-a 40) "kept-a40")))
 (print (if ok "intact" "corrupt") " " (if (pos? gminors) "gminors" "no-gminors"))
 ```)
-(def script (string (string tmp-iso "/bender-gc-verify-large-holder-") (os/getpid) ".ben"))
+(def script (string tmp-iso "/probe.ben"))
 (spit script body)
-(defn run-child [env]
-  (def outf (string script ".out"))
-  (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_LANES -u BENDER_GC_VERIFY -u BENDER_GC_VERIFY_OLD_HOLDERS BENDER_NO_PROFILE=1 " env " "
-                                 "perl -e 'alarm 120; exec @ARGV' "
-                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-  (def text (string/trim (slurp outf)))
-  (os/rm outf)
-  [code text])
-(def [c1 t1] (run-child ""))
-(def [c2 t2] (run-child "BENDER_GC_VERIFY=1"))
-(os/rm script)
+(def [c1 t1] (child/verify tmp-iso 120 [script] {}))
+(def [c2 t2] (child/verify tmp-iso 120 [script] {"BENDER_GC_VERIFY" "1"}))
 (assert (= 0 c1) (string "child exits cleanly (exit " c1 ")"))
 (assert (= "intact gminors" t1) (string "global minors ran and kept large holders read back (" t1 ")"))
 (assert (= 0 c2) (string "GC_VERIFY child: dropped large holders are not reported (exit " c2 ")"))
 (assert (= "intact gminors" t2) (string "GC_VERIFY child: kept large holders read back (" t2 ")"))
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
