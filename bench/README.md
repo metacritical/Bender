@@ -69,6 +69,49 @@ With `--list`, it fails on missing ports without building or running anything.
 The standalone concurrency suite is still available as `make bench-concurrency`;
 Apple matrix results remain in the micro panel's own report.
 
+## Optimized Bender-only reruns
+
+Use a clean checkout, Python 3.11+, Clang and the original source fixtures.
+The warm matrix test needs the same Julia OpenBLAS library as the original.
+`previous` is the absolute path of a completed deep catalog directory.
+Use fresh output paths; keep the original samples for comparison.
+
+```sh
+export CC=clang NATIVE_EXECUTORS=1 BENDER_NO_PROFILE=1
+make clean
+make -j6 all build/bender.h
+build/bender -v
+make test-full-bench
+for backend in c direct; do
+  make bench ARGS="--optimized $backend --deep --no-build-bender --oracle $previous/stalin/results.json --out build/optimized-$backend"
+  python3 -B bench/cross-runtime/refresh-wave.py --runtime "$PWD" \
+    --revision "$(git rev-parse HEAD)" --optimized "$backend" --out "build/wave-$backend"
+done
+```
+
+`--optimized` forces one worker and selects only native Bender. Use `c`
+on portable hosts; `direct` requires supported ARM64 Clang targets.
+The Scheme suite reuses saved Chez checks after matching the input hashes.
+The catalog and wave runner keep their original output checks. Each
+backend gets a separate column or report. Retain failures and regressions;
+do not choose the fastest individual sample or silently replace a missing
+optimized result with baseline data.
+
+The AI-authored [builder](optimized_build.py) trains a bytecode image
+in a fresh cache before timing. Production must accept the shared WPO
+profile. This is Bender profile ranking, distinct from Clang instrumentation.
+Training uses benchmark inputs (the warm panel uses `--pgo-replay`, the
+combined Ruby-workload executable uses one-thread primes and the Apple
+matrix companion uses CPU mode). This measures in-sample performance.
+The production command disables JIT and incremental reuse. It requests
+guarded type and representation propagation, scalar replacement, numerical
+ranges, induction, exact doubling, branch simplification and recovery-aware
+ARM64 copies. Eligibility depends on each function. The compiler retains
+checks it cannot prove redundant. Inspect the adjacent `.optimization`
+directories for commands, settings, profile acceptance and build logs.
+An emitted object alone does not demonstrate native entry. Run
+`make test-full-bench` to check preset isolation and profile rejection.
+
 ## Comparison modes
 
 | Language | Modes |

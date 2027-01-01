@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
@@ -155,8 +156,13 @@ def prepare(case, arm, source, dest, env, builds):
     if arm.startswith('bender-'):
         bender = ROOT / 'build/bender'
         if arm == 'bender-aot-native':
-            exe = compile_program([bender, '--aot', program, '--native', '--no-jit', '--no-auto-pgo',
-                                   '-o', dest / 'app'], dest, env, builds)
+            cmd = [bender, '--aot', program, '--native', '--no-jit', '--no-auto-pgo', '-o', dest / 'app']
+            if env.get('BENCH_OPTIMIZED_BACKEND'):
+                for name in INPUTS.get(case, ()):
+                    shutil.copyfile(source / name, dest / name)
+                cmd = [sys.executable, ROOT/'bench/optimized_build.py', env['BENCH_OPTIMIZED_BACKEND'],
+                       bender, program, dest/'app', '', *args]
+            exe = compile_program(cmd, dest, env, builds)
             return [exe, *args]
         return [bender, program, *args]
     if arm in ('c', 'rust', 'go'):
@@ -227,12 +233,12 @@ def matches(case, sample, expected):
     return value == reference
 
 
-def run_case(case, arms, source, out, blocks, timeout, env):
+def run_case(case, arms, source, out, blocks, timeout, env, cached=None):
     rows, commands = {}, {}
     # Chez supplies a reference for Scheme workloads without a tracked stdout
     # oracle. Its launch is untimed and can be used even if not being ranked.
     ready_order = list(arms)
-    if case not in KNOWN_STDOUT and 'chez' not in arms and any(has_port(case, arm) for arm in arms):
+    if cached is None and case not in KNOWN_STDOUT and 'chez' not in arms and any(has_port(case, arm) for arm in arms):
         ready_order.insert(0, 'chez')
     for arm in ready_order:
         if not has_port(case, arm):
@@ -250,7 +256,7 @@ def run_case(case, arms, source, out, blocks, timeout, env):
         except (OSError, ValueError, UnicodeError) as exc:
             row['status'] = str(exc)
 
-    reference = rows.get('chez', {}).get('check')
+    reference = (cached if cached is not None else rows).get('chez', {}).get('check')
     expected = None
     if case in KNOWN_STDOUT:
         expected = digest(KNOWN_STDOUT[case]), {}
@@ -286,7 +292,7 @@ def run_case(case, arms, source, out, blocks, timeout, env):
     return {arm: rows[arm] for arm in arms}
 
 
-def run(source, out, arms, blocks, timeout, base_env, jobs=1):
+def run(source, out, arms, blocks, timeout, base_env, jobs=1, oracle=None):
     source = source_directory(source)
     out.mkdir(parents=True, exist_ok=False)
     env = {**base_env, 'BENDER_NO_PROFILE': '1', 'BENDER_JIT_LOOPS': '1'}
@@ -300,9 +306,16 @@ def run(source, out, arms, blocks, timeout, base_env, jobs=1):
         path = source / name
         if path.is_file():
             receipt['inputs'][name] = digest(path.read_bytes())
+    previous = None
+    if oracle:
+        previous = json.loads(oracle.read_text())
+        if previous.get('inputs') != receipt['inputs']:
+            raise ValueError('Scheme oracle input hashes differ')
+        receipt['oracle_sha256'] = digest(oracle.read_bytes())
     def one(case):
         print(f'[stalin] {case}', flush=True)
-        return run_case(case, arms, source, out, blocks, timeout, env)
+        return run_case(case, arms, source, out, blocks, timeout, env,
+                        **({'cached': previous['results'].get(case, {})} if previous else {}))
 
     def publish(case, result):
         results[case] = result

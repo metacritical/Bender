@@ -122,7 +122,8 @@ def screen(args):
 
     with TemporaryDirectory(prefix="wave-refresh-", dir=args.out) as d:
         work = Path(d)
-        refs, ref_builds = REFS["build_references"](work, toolenv)
+        optimized = getattr(args, "optimized", None)
+        refs, ref_builds = ({}, {}) if optimized else REFS["build_references"](work, toolenv)
         report["builds"].update(ref_builds)
         fibers, actors = HERE / "wave-fiber.ben", HERE / "wave.ben"
         arms = {
@@ -134,9 +135,24 @@ def screen(args):
             "python-asyncio": ([sys.executable, HERE / "wave.py"], actors, {}, False),
             "ruby-fiber": (["ruby", HERE / "wave.rb"], actors, {}, False),
         }
-        if getattr(args, "native_peers", False):
+        if optimized:
+            arms = {}
+            report["optimized"] = optimized
+            for mode, src, extra in (("fibers", fibers, {}), ("procs-local", actors, {}),
+                                     ("procs-routed-11", actors, {"BENDER_LANES": "11"})):
+                label = f"bender-{mode}-optimized-{optimized}"
+                exe = args.out.resolve() / label
+                cmd = [sys.executable, HERE.parent/"optimized_build.py", optimized, vm, src, exe, "", str(args.hops)]
+                start = perf_counter_ns()
+                command(cmd, {**toolenv, **extra}, runtime, limit=900)
+                report["builds"][label] = {
+                    "offline_build_ms": (perf_counter_ns()-start)/1e6,
+                    "artifact_sha256": sha(exe), "command": list(map(str, cmd))}
+                arms[label] = ([exe], src, extra, False)
+        elif getattr(args, "native_peers", False):
             add_native_peers(arms, report, work, toolenv)
-        for label, flags in (("bender-fibers-plain-aot", []), ("bender-fibers-native-aot", ["--native"])):
+        legacy = (("bender-fibers-plain-aot", []), ("bender-fibers-native-aot", ["--native"]))
+        for label, flags in (() if optimized else legacy):
             exe = work / label
             cmd = [vm, "--aot", fibers, "-o", exe, "--no-auto-pgo", "--no-jit", *flags]
             start = perf_counter_ns()
@@ -172,11 +188,12 @@ def screen(args):
             for name in order:
                 block["rows"][name] = trial(name, i, args.hops)
                 save()
-        audit = trial("bender-fibers-auto", args.rounds, args.hops, audit=True)
-        receipt = re.search(r"auto-jit: compiled=(\d+) entries=(\d+)", audit.get("stderr", ""))
-        report["audits"]["fiber-auto"] = {"launch": audit,
-                                          "jit_units": int(receipt[1]) if receipt else None,
-                                          "jit_entries": int(receipt[2]) if receipt else None}
+        if not optimized:
+            audit = trial("bender-fibers-auto", args.rounds, args.hops, audit=True)
+            receipt = re.search(r"auto-jit: compiled=(\d+) entries=(\d+)", audit.get("stderr", ""))
+            report["audits"]["fiber-auto"] = {"launch": audit,
+                                              "jit_units": int(receipt[1]) if receipt else None,
+                                              "jit_entries": int(receipt[2]) if receipt else None}
         report["medians"] = medians(report["blocks"])
         assert report["launcher_sha256"] == sha(vm)
         save()
@@ -191,7 +208,10 @@ if __name__ == "__main__":
     p.add_argument("--hops", type=int, default=1_000_000)
     p.add_argument("--rounds", type=int, default=5)
     p.add_argument("--native-peers", action="store_true", help="include Natalie AOT and ClojureNative")
+    p.add_argument("--optimized", choices=("c", "direct"), help="only Bender native, production WPO with fresh feedback")
     a = p.parse_args()
+    if a.optimized and a.native_peers:
+        p.error("--optimized is Bender-only")
     if platform.system() != "Darwin" or not (1 <= a.hops <= 1_000_000 and 1 <= a.rounds <= 20):
         p.error("requires macOS, 1–1,000,000 hops and 1–20 rounds")
     print(json.dumps(screen(a)["medians"], indent=2))

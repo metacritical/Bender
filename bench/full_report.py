@@ -63,7 +63,7 @@ def reduce_cell(entry, packet, game, stalin, blocks):
     return cell
 
 
-def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, wpo=None, jobs=1):
+def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, wpo=None, jobs=1, optimized=None):
     ranked = [reduce_cell(entry, packet, game, stalin, blocks) for entry in entries]
     with (out / 'results.csv').open('w', newline='') as file:
         fields = ('suite', 'workload', 'arm', 'port', 'status', 'median_ms', 'samples_ms', 'load_flagged_blocks', 'jobs')
@@ -83,6 +83,8 @@ def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, w
                   'timings. Confirm changes with `--jobs 1` before publication.', '']
     if wpo is not None:
         mode = 'experimental WPO requested' if wpo else 'default native passes'
+        if optimized:
+            mode = f'production {optimized}, trained shared WPO, experimental numeric passes, no JIT'
         lines += [f'Bender native: {mode}. {blocks} blocks. See [configuration](configuration.json).', '']
     lines += [f'- {name}: {value}' for name, value in stage_failures.items()]
     if stage_failures:

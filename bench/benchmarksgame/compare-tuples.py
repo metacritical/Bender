@@ -168,7 +168,13 @@ def main():
                 if arm == 'off':
                     env.update(BENDER_NATIVE_TUPLE_READ='0', BENDER_NATIVE_TUPLE_DOT='0')
                 flags = [] if arm == 'plain' else ['--native', '--no-auto-pgo']
-                row = run(root/'builds'/case/arm, [bender, '--aot', src/f'{case}.ben', *flags, '-o', dst], env)
+                cmd = [bender, '--aot', src/f'{case}.ben', *flags, '-o', dst]
+                if arm == 'native' and os.getenv('BENCH_OPTIMIZED_BACKEND'):
+                    n = CASES[case][1]
+                    cmd = [sys.executable, HERE.parent/'optimized_build.py', os.environ['BENCH_OPTIMIZED_BACKEND'],
+                           bender, src/f'{case}.ben', dst, root/'input.400000.fa' if n is None else '',
+                           *([] if n is None else [str(n)])]
+                row = run(root/'builds'/case/arm, cmd, env)
                 require(row, f'{case} {arm} build')
                 c = Path(str(dst)+'-native')/'native.c'
                 row['native_sha256'] = sha(c) if c.is_file() else None

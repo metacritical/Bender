@@ -12,6 +12,7 @@ from tempfile import mkdtemp, TemporaryDirectory
 
 import full_catalog as catalog
 import full_report
+import optimized_build
 from full_catalog import ROOT, SUITES, ARM_LABELS
 from measure import SINGLE_THREAD_ENV
 from bench_workers import ordered
@@ -23,6 +24,7 @@ PASSES = ('TVEC_BOUNDS', 'NEST', 'DIRECT', 'STATE', 'UNBOXED', 'RECURSIVE', 'SCA
 def compiler_env(wpo):
     # Keep profile, incremental and diagnostic settings out of both arms.
     env = {k: v for k, v in os.environ.items() if not k.startswith('BENDER_WPO_')}
+    env.pop('BENCH_OPTIMIZED_BACKEND', None)
     env['BENCH_NATIVE_WPO'] = '1' if wpo else '0'
     if wpo:
         env.update({'BENDER_WPO_' + key: '1' for key in PASSES})
@@ -140,8 +142,14 @@ def game_batches(game_dir, arms, opts, env, failures):
 
 def run(opts, out, entries):
     env = compiler_env(opts.wpo)
+    backend = getattr(opts, 'optimized', None)
+    if backend:
+        env.update(BENCH_OPTIMIZED_BACKEND=backend, BENDER_NO_PROFILE='1')
     config = dict(arms=opts.arms, suites=opts.suites, blocks=opts.blocks, timeout=opts.timeout, jobs=opts.jobs,
                   wpo=opts.wpo, requested_passes=[k for k in env if k.startswith('BENDER_WPO_')])
+    if backend:
+        config.update(backend=backend, wpo=True, profile='production', shared_pgo=True,
+                      requested_passes=optimized_build.settings(backend), jit=False)
     (out / 'configuration.json').write_text(json.dumps(config, indent=2) + '\n')
     print(json.dumps(config), flush=True)
     write_coverage(out, entries)
@@ -184,13 +192,14 @@ def run(opts, out, entries):
     if 'stalin' in opts.suites:
         try:
             stalin = catalog.stalin.run(opts.stalin_source, out / 'stalin', opts.arms, opts.blocks,
-                                        opts.timeout, {**env, **SINGLE_THREAD_ENV}, opts.jobs)
+                                        opts.timeout, {**env, **SINGLE_THREAD_ENV}, opts.jobs,
+                                        **({'oracle': opts.oracle} if backend else {}))
         except (OSError, ValueError) as exc:
             failures['stalin'] = str(exc)
             stalin = recorded(out / 'stalin/results.json')
 
     accepted = full_report.write(out, entries, opts.arms, packet, game, stalin, opts.blocks, failures,
-                                 wpo=opts.wpo, jobs=opts.jobs)
+                                 wpo=opts.wpo, jobs=opts.jobs, **({'optimized': backend} if backend else {}))
     print(f'{accepted}/{len(entries)} accepted timings: {out / "README.md"}', flush=True)
     return int(bool(failures) or (opts.require_complete and accepted != len(entries)))
 
@@ -200,6 +209,9 @@ def main():
     parser.add_argument('--list', action='store_true', help='show selected inventory without executing anything')
     parser.add_argument('--deep', action='store_true', help='all suites and modes, five blocks and matrix companion')
     parser.add_argument('--wpo', action='store_true', help='request seven experimental native passes without PGO')
+    parser.add_argument('--optimized', choices=('c', 'direct'),
+                        help='Bender-only production AOT with freshly trained WPO and proof passes')
+    parser.add_argument('--oracle', type=Path, help='previous stalin/results.json for Bender-only output checks')
     parser.add_argument('--out', type=Path, help='new report directory (default: unique directory under build/)')
     parser.add_argument('--arms', type=lambda text: selection(text, ARM_LABELS))
     parser.add_argument('--suites', type=lambda text: selection(text, SUITES))
@@ -214,6 +226,16 @@ def main():
     parser.add_argument('--require-complete', action='store_true',
                         help='fail if any requested case/mode has no accepted samples')
     opts = parser.parse_args()
+    if opts.optimized:
+        if opts.wpo or opts.arms not in (None, ['bender-aot-native']):
+            parser.error('--optimized is a separate Bender-only policy')
+        opts.arms = ['bender-aot-native']
+        opts.jobs = 1
+        if 'stalin' in (opts.suites or (SUITES if opts.deep else [])) and not opts.list:
+            if not opts.oracle or not opts.oracle.is_file():
+                parser.error('--optimized needs --oracle PREVIOUS/stalin/results.json for the Scheme suite')
+    elif opts.oracle:
+        parser.error('--oracle requires --optimized')
     if not 1 <= opts.jobs <= 32:
         parser.error('jobs must be between 1 and 32')
     opts.arms = opts.arms or list(ARM_LABELS if opts.deep else DAILY)

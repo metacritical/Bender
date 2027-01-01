@@ -18,6 +18,34 @@ from stalin import takr
 
 
 class FullBench(unittest.TestCase):
+    def test_optimized_is_serial_and_bender_only(self):
+        for backend in ('c', 'direct'):
+            with (tempfile.TemporaryDirectory() as tmp, patch.object(bench_all, 'run', return_value=0) as run,
+                  patch('sys.argv', ['bench', '--out', tmp + '/results', '--optimized', backend,
+                                     '--deep', '--oracle', __file__])):
+                self.assertEqual(bench_all.main(), 0)
+                opts, _, entries = run.call_args.args
+                self.assertEqual((opts.jobs, opts.blocks, len(entries)), (1, 5, 80))
+                self.assertEqual(opts.arms, ['bender-aot-native'])
+                flags = bench_all.optimized_build.settings(backend)
+                for name in ('INDUCTION', 'MACHINE_RANGES', 'MACHINE_RECOVERY_COPIES', 'SCALAR'):
+                    self.assertEqual(flags['BENDER_WPO_' + name], '1')
+        for bad in (['--arms', 'rust'], ['--wpo'], ['--deep']):
+            with patch('sys.argv', ['bench', '--optimized', 'c', *bad]), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    bench_all.main()
+
+    def test_optimized_refuses_untrained_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            def stub(cmd, **kwargs):
+                if '--production' in cmd:
+                    Path(cmd[-1]).write_bytes(b'test')
+                return subprocess.CompletedProcess(cmd, 0, b'', b'')
+            with patch('subprocess.run', side_effect=stub):
+                with self.assertRaisesRegex(RuntimeError, 'no matching profile'):
+                    bench_all.optimized_build.build('c', path/'build/bender', __file__, path/'app', '')
+
     def test_extended_sources_are_present(self):
         # Include module files that can be missed by broad ignore patterns.
         # AI-authored by OpenAI GPT-6.3 Astra.

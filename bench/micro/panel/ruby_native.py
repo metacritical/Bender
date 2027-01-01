@@ -121,6 +121,9 @@ def setup(ctx, name, sources, directory, arm):
         else:
             bender, aot, *flags = compiler
             argv = [bender, aot, source, *flags, "-o", binary]
+            if os.getenv("BENCH_OPTIMIZED_BACKEND") and "--native" in flags:
+                argv = bender_modes.optimized_command(bender, source, binary,
+                                                      CASES["primes-1" if program == "work" else "hello"][0])
         result = capture(argv, env, directory, 600)
         log = directory / f"{program}-build.log"
         log.write_text(result.pop("stdout") + result.pop("stderr"))

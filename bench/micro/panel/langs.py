@@ -246,8 +246,12 @@ def b_bender_variant(c, name):
     else:
         exe = os.path.join(out, name + '-perf')
         cmd = [bender, '--aot', src] + bender_modes.aot_flags(name) + ['-o', exe]
-        c.sh(cmd, cwd=out, env=dict(bender_modes.build_env(name), BENDER_NO_PROFILE='1'), what=f'bender --aot ({name})')
-        c.build_cmds[name] = [{'argv': cmd, 'env': dict(bender_modes.build_env(name), BENDER_NO_PROFILE='1'), 'cwd': out}]
+        build_env = dict(bender_modes.build_env(name), BENDER_NO_PROFILE='1')
+        if name == bender_modes.COLD_NATIVE and os.getenv('BENCH_OPTIMIZED_BACKEND'):
+            cmd = bender_modes.optimized_command(bender, src, exe, ['--pgo-replay'])
+            build_env['BENDER_BLAS_LIB'] = adapter
+        c.sh(cmd, cwd=out, env=build_env, what=f'bender --aot ({name})')
+        c.build_cmds[name] = [{'argv': cmd, 'env': build_env, 'cwd': out}]
         cmd = [exe]
     return cmd, env
 

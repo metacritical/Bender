@@ -77,6 +77,14 @@ def run_env(name):
     return env
 
 
+def optimized_command(compiler, source, output, args):
+    import os
+    import sys
+    from pathlib import Path
+    return [sys.executable, str(Path(__file__).resolve().parents[2] / 'optimized_build.py'),
+            os.environ['BENCH_OPTIMIZED_BACKEND'], compiler, source, output, '', *map(str, args)]
+
+
 def build_env(name):
     # AI-authored: the full native tier is the default of a plain `make` plus a plain
     # `--aot --native` (no BENDER_NATIVE_EXECUTORS, no NATIVE_EXECUTORS make variable), so the

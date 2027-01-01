@@ -70,8 +70,11 @@ def run(ctx, wanted, ready, args, stock):
     if any(name.startswith('bender') for name in wanted):
         cli = Path(ctx.repo) / 'build/bender'
         image = folder / 'bender-native-matrix'
-        if cli.is_file() and any(name.startswith('bender') for name in ready) and execute('build-native', [
-                str(cli), '--aot', str(sources / 'bender.ben'), '--native', '--no-auto-pgo', '--no-jit', '-o', str(image)], build=True):
+        cmd = [str(cli), '--aot', str(sources / 'bender.ben'), '--native', '--no-auto-pgo', '--no-jit', '-o', str(image)]
+        if os.getenv('BENCH_OPTIMIZED_BACKEND'):
+            import bender_modes
+            cmd = bender_modes.optimized_command(str(cli), str(sources/'bender.ben'), str(image), ['cpu', *suffix])
+        if cli.is_file() and any(name.startswith('bender') for name in ready) and execute('build-native', cmd, build=True):
             for mode in ('cpu', 'metal', 'mps'):
                 execute(mode, [str(image), mode, *suffix])
         else:

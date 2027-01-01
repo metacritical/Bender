@@ -362,7 +362,11 @@ def run(ctx):
                     }
                 else:
                     exe = v['bin']
-                    ctx.sh([bender, '--aot', v['srcs'], *flags, '-o', exe], cwd=cwd, env=build_env)
+                    cmd = [bender, '--aot', v['srcs'], *flags, '-o', exe]
+                    if os.getenv('BENCH_OPTIMIZED_BACKEND'):
+                        cmd = bender_modes.optimized_command(bender, v['srcs'], exe,
+                                                             man['benchmarks'][e['benchmark']][size])
+                    ctx.sh(cmd, cwd=cwd, env=build_env)
                 native_argv[e['id']] = [exe]
             except (OSError, BuildError, UnicodeError, pgo.TrainingError) as exc:
                 err = f'build failed: {exc}'
