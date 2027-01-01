@@ -256,6 +256,48 @@ omitted arms, guard refusals and polling boundaries. The linked
 without a preceding append, and requires native entry in both inspectors.
 Run `make NATIVE_EXECUTORS=1 test-wpo-byte-path` on ARM64.
 
-Next: investigate FASTA call overhead, Fannkuch storage, direct helper
-entry and the unscored JIT combinations. Continue the remaining inference
-and frontend work independently of these measurements.
+2027-01-01: production verification at `f8c92af76` (Apple M2 Pro,
+macOS ARM64, Clang). The clean native-executor build passed `make test`:
+188,050 checks, zero skipped, 517 suite logs and 48 examples. Of those
+suite logs, 493 report individual check counts. The linked byte-path
+probe passed after `0529634ef`. The ZIP fixture now keeps its literal
+entry names across host platforms. Both Make and Meson installations
+passed the installed AOT checks. The separate call-profile build passed
+lane ownership, and the loop-JIT build passed direct-loop and lane
+teardown checks. Windows, emulated Linux and Wine still need CI results.
+
+All 324 full-input comparisons in the six-configuration production run
+matched their output checks. Across nine programs the geometric mean
+of the six-run medians was 266.79 ms with static ranking and 266.86 ms
+with shared feedback requested. Three stdin workloads declined training.
+Keep generated C as the recommendation. The small timing difference
+does not establish a general advantage for either ranking policy.
+
+The separate loop-JIT build matched all 756 outputs (21 configurations,
+nine programs, four rounds). Only 45 of 189 cells had all requested
+execution evidence. Require retired native work, taken profile-guided
+branches and JIT entry for the corresponding claims. No joint native/JIT
+probe recorded JIT entry. The linked direct Mandelbrot body had zero
+breakpoint hits. Preserve the other 144 cells for diagnosis only.
+
+Reproduce the local production gates with a clean checkout on a native
+ARM64 host. Run each command separately, preserving logs before cleaning:
+
+```sh
+export BENDER_NO_PROFILE=1
+make clean
+make CC=clang NATIVE_EXECUTORS=1 build/bender build/libbender.a build/libbender-vm.a build/bender.h
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-build-profiles test-wpo-byte-path test-wpo-shared-arrays
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-table-hit test-wpo-table-direct test-wpo-length-write test-wpo-state
+make CC=clang NATIVE_EXECUTORS=1 test-install-aot test-full-bench
+make CC=clang NATIVE_EXECUTORS=1 test
+```
+
+Next: measure guarded propagation from lexical owners, transactional
+calls into numeric closures and retained signed storage across complete
+array overwrites. Require interpreter recovery at every refusal and
+separate held-out runs before considering any default. Continue the
+shared range and induction work, direct helper entry checks and the
+remaining frontend work independently. This verification and analysis
+were AI-authored by OpenAI GPT-6.3 Astra at Pankaj Doharey's direction.
