@@ -3,8 +3,10 @@
 User-directed priorities, AI-authored implementation log by OpenAI GPT-6.3 Astra.
 Base: `5b392edbd` on `perf/aot-backend`. Check items only after verification.
 This tracks compiler work alongside the [frontend roadmap](wpo-future-expansions.md).
-The WPO experiments below remain opt-in. The PEG and long-string hash
-changes also run in ordinary interpreter builds.
+[Production defaults](wpo-build-profiles.md#testing-byte-and-string-specialization)
+include guarded byte paths and temporary keys. Other experiments remain
+separately selectable. The PEG and long-string hash changes also run in
+ordinary interpreter builds.
 
 ## Phase 1 — P0: shared inference and representation
 
@@ -221,7 +223,16 @@ make NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1 bench-wpo-jit-modes ARGS="--out $out/
 python3 -B bench/wpo_jit_report.py "$out/modes/results.json" "$out/jit.csv"
 ```
 
-Next: qualify the integrated tree. Keep the previous release configuration
-while investigating FASTA call overhead, Fannkuch storage, direct helper
-entry, and the unscored JIT combinations. Continue the remaining inference
+2027-01-01: integrated through `a078f02a3`. The clean integrated build
+passed the focused checks, both documented examples and all nine original
+programs with full inputs and small forced fallback cases.
+
+At Pankaj Doharey's direction, promote `GLOBAL_ARRAYS` and `SLICE_HIT`
+to production WPO. The release profile, plain VM and JIT policy are
+unchanged. `test-build-profiles` checks emitted paths, independent
+opt-outs, the parent table switch, VM recovery and both backend selectors
+on supported hosts. Keep unsupported combinations unscored.
+
+Next: investigate FASTA call overhead, Fannkuch storage, direct helper
+entry and the unscored JIT combinations. Continue the remaining inference
 and frontend work independently of these measurements.

@@ -27,7 +27,7 @@ def check_settings(source):
         return dict(line.split('=', 1) for line in data.splitlines())
 
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
-              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS').split()
+              'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split()
     defaults = {'BENDER_WPO_' + name: '1' for name in passes}
     defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
@@ -47,6 +47,43 @@ def check_settings(source):
     disabled = settings('--production', '--backend', 'c', '--no-wpo', overrides=changes)
     assert disabled['BENDER_WPO_NONNEGATIVE_RANGES'] == disabled['BENDER_WPO_UNSIGNED_REM'] == '0'
     assert disabled['BENDER_WPO_STATE_U32'] == '0'
+    promoted = dict(BENDER_WPO_GLOBAL_ARRAYS='1', BENDER_WPO_SLICE_HIT='1')
+    for args in [('--dev',), ('--release',), ('--production', '--no-native'),
+                 ('--production', '--no-wpo')]:
+        actual = settings(*args, overrides=promoted)
+        assert all(actual[k] == '0' for k in promoted), (args, actual)
+    release = settings('--release', '--wpo')
+    explicit = settings('--release', '--wpo', overrides=promoted)
+    assert all(release[k] == '0' and explicit[k] == '1' for k in promoted)
+
+
+def check_specializations():
+    # Test the public driver, including the parent table gate. Keep each
+    # opt-out independent of the other pass. AI-authored by OpenAI GPT-6.3 Astra.
+    for case, key, marker in [('revcomp', 'GLOBAL_ARRAYS', '/* proven byte source */'),
+                              ('k-nucleotide', 'SLICE_HIT', '/* WPO borrowed slice */')]:
+        game = ROOT / 'bench/benchmarksgame'
+        source = game / (case + '.ben')
+        data = (game / 'expected/input.1000.fa').read_bytes()
+        expected = (game / 'expected' / (case.replace('-', '') + '.1000.out')).read_bytes()
+        other = 'SLICE_HIT' if key == 'GLOBAL_ARRAYS' else 'GLOBAL_ARRAYS'
+        cases = [(n, f, {}, True) for n, f in production_variants(case)]
+        cases.extend([(case + '-off', ['--production'], {key: '0'}, False),
+                      (case + '-independent', ['--production'], {other: '0'}, True),
+                      (case + '-release', ['--release', '--wpo'], {}, False)])
+        if key == 'SLICE_HIT':
+            cases.append((case + '-no-table', ['--production'], {'TABLE_HIT': '0'}, False))
+        for name, flags, overrides, enabled in cases:
+            exe = work / name
+            opts = {'BENDER_WPO_' + k: v for k, v in overrides.items()}
+            subprocess.run([CLI, 'build', source, *flags, '--no-pgo', '--no-jit',
+                            '--no-incremental', '-o', exe], env={**env, **opts}, cwd=work,
+                           check=True, timeout=120, stdout=subprocess.DEVNULL)
+            code = (work / (name + '-native/native.c')).read_text()
+            assert (marker in code) == enabled, name
+            for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
+                assert subprocess.check_output([exe], input=data, cwd=work, timeout=30,
+                                               env={**env, **extra}) == expected, (name, extra)
 
 
 def run(*args, reject=False):
@@ -68,6 +105,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     assert 'build FILE.ben' in run(CLI, '--help')
     assert '--backend c|direct' in run(CLI, 'build', '--help')
     check_settings(source)
+    check_specializations()
     for flags in [[], ['--dev', '--production'], ['--release', '--dev'], ['--unknown'],
                   ['--no-native', '--wpo'], ['--wpo', '--no-wpo'], ['-o'], ['-o', source],
                   ['--backend'], ['--backend', 'unavailable'], ['--backend', 'c', '--backend', 'direct'],

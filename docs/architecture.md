@@ -390,7 +390,14 @@ A miss, prototype, weak table, overloaded arithmetic or failed guard leaves
 the original call in control. A backend without the required native guards
 also uses that path. `BENDER_WPO_TABLE_HIT=0` disables this optimization.
 `BENDER_WPO_TABLE_REUSE` controls a separate experiment and stays off by
-default. The two switches do not remove string allocations.
+default. The production pass `BENDER_WPO_SLICE_HIT` can additionally
+[borrow a temporary string key](internals/slice-hit.md) for consecutive
+checked hits. Setting it to `0` leaves the ordinary update in place.
+
+Production requests `BENDER_WPO_GLOBAL_ARRAYS` for shared receiver
+analysis and guarded byte paths. These paths check the live source,
+index, destination and available capacity and preserve the bytecode
+position for recovery. Set `BENDER_WPO_GLOBAL_ARRAYS=0` to opt out.
 
 Production also requests `BENDER_WPO_I32_WRITERS`. This uses the
 [signed storage analysis](../tools/wpo/slot-storage-i32.ben) and

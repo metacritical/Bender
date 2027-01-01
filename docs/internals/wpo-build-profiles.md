@@ -106,6 +106,7 @@ directory takes precedence for compatibility with scripts. The usual
 | Additional WPO passes | Off | Opt in with `--wpo` | Requested |
 | Scalar selection budget with WPO | Inapplicable | 64 | 256 |
 | Guarded table hits and complete signed array fills | Off | Opt-in with WPO and individual switches | Requested with WPO |
+| Shared array analysis and borrowed slice keys | Off | Opt-in with WPO and individual switches | Requested with WPO |
 | Compatible observations for ranking | Off | With WPO | With WPO |
 | Automatic training or application replay during build | Off | Off | Off |
 | Incremental native reuse | Inapplicable | Opt in | Opt in |
@@ -245,12 +246,16 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_CALL_ABI` | Lower eligible numeric, array and recursive bytecode patterns to guarded private calls |
 
 The ten switches above default to `1` when the build profile requests WPO.
-Production requests two more by default:
+Production requests four more by default:
 
 * `BENDER_WPO_TABLE_HIT` recognizes a numeric update to the same
   string key in a plain table. `BENDER_WPO_TABLE_REUSE` stays separate.
-  The experimental [borrowed slice path](slice-hit.md) additionally
-  requires `BENDER_WPO_SLICE_HIT=1`. It only applies to an existing key.
+* `BENDER_WPO_SLICE_HIT` can [borrow temporary keys](slice-hit.md)
+  for up to eight checked updates. It requires `TABLE_HIT` and only
+  applies to existing keys. The last slice remains visible in the frame.
+* `BENDER_WPO_GLOBAL_ARRAYS` shares receiver proofs between array helpers
+  and enables guarded byte paths. An unsupported arm can leave a loop
+  at its original bytecode position. No array type is assumed at entry.
 * `BENDER_WPO_I32_WRITERS` uses `UNBOXED` to lower helpers whose
   initial loop fills the entire destination. The complete fill,
   checked arithmetic, exact FP status and nonallocating entry checks
@@ -262,8 +267,8 @@ Production requests two more by default:
   settings, `UNBOXED_LENGTH=1` or `I32_FULL_WRITE=0` bypass this preference.
   See `test/suite-wpo-shared-array-storage.ben` for complete and partial fills.
 
-Set either to `0` to disable its production path. On a clean macOS ARM64
-build with `NATIVE_EXECUTORS=1`, check both policies with:
+Set any of these to `0` at build time to disable its production path.
+On a clean macOS ARM64 build with `NATIVE_EXECUTORS=1`, check the policies with:
 
 ```sh
 make NATIVE_EXECUTORS=1 test-build-profiles
@@ -814,12 +819,12 @@ and [early SSA contract](wpo-early-capture.md). The [original proposal](wpo-plan
 
 ## Testing byte and string specialization
 
-To try two experiments without enabling the entire benchmark preset,
-set `BENDER_WPO_GLOBAL_ARRAYS=1` and `BENDER_WPO_SLICE_HIT=1` **when
-building**. Both default off. The production profile supplies `CALL_ABI`
-and `TABLE_HIT`. The first experiment can use guarded byte loads and
-recover at a branch outside the native loop. The second can batch
-[existing string-key updates](slice-hit.md). Both retain VM fallback.
+`--production` enables both passes for both backend selectors. The
+specialized loops run in generated C where eligible. For a control
+build, prefix the build command below with `BENDER_WPO_GLOBAL_ARRAYS=0
+BENDER_WPO_SLICE_HIT=0`. The remaining production passes stay enabled.
+`--no-wpo` disables both even if the environment requests them.
+`--release --wpo` alone keeps both off.
 
 From the checkout root after a clean `NATIVE_EXECUTORS=1` build on
 macOS ARM64, check the two stdin workloads against their saved outputs.
@@ -830,8 +835,7 @@ set -e
 out=$(mktemp -d "${TMPDIR:-/tmp}/bender-bytes.XXXXXXXX")
 game=bench/benchmarksgame
 for name in revcomp k-nucleotide; do
-  BENDER_WPO_GLOBAL_ARRAYS=1 BENDER_WPO_SLICE_HIT=1 \
-    build/bender build "$game/$name.ben" --production --backend c \
+  build/bender build "$game/$name.ben" --production --backend c \
     --no-pgo --no-jit --no-incremental -o "$out/$name"
   "$out/$name" < "$game/expected/input.1000.fa" > "$out/$name.out"
   oracle=$(printf '%s' "$name" | tr -d '-')

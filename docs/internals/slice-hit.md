@@ -1,9 +1,10 @@
 # Borrowing a temporary string for a table update
 
-AI-authored by OpenAI GPT-6.3 Astra. `BENDER_WPO_SLICE_HIT=1` opts into
-this experiment in generated executors with `BENDER_WPO_TABLE_HIT=1`.
-The optimized benchmark runner enables both. The normal production build
-leaves the slice optimization off.
+AI-authored by OpenAI GPT-6.3 Astra. `--production` requests this
+optimization in generated executors. Set `BENDER_WPO_SLICE_HIT=0` at
+build time to disable borrowing while retaining ordinary table hits.
+`BENDER_WPO_TABLE_HIT=0` disables both. A release build requires `--wpo`
+and explicit `1` settings for both switches.
 
 For example, `bump` can compute `(put t k (+ 1 (get t k 0)))` and a
 loop can call `(bump t (string/slice text i (+ i width)))`. The existing
