@@ -63,7 +63,7 @@ guarded numeric updates on existing string keys in plain tables, plus
 checked integer loops that completely overwrite one array. To disable
 them individually at build time, use `BENDER_WPO_TABLE_HIT=0` or
 `BENDER_WPO_I32_WRITERS=0`, respectively. Production also enables
-[shared array analysis and temporary string keys](internals/wpo-build-profiles.md#testing-byte-and-string-specialization).
+[shared array analysis and temporary string keys](architecture.md#what-each-wpo-pass-needs).
 Set `BENDER_WPO_GLOBAL_ARRAYS=0` to disable the shared planner and guarded
 byte paths or `BENDER_WPO_SLICE_HIT=0` to disable borrowing on table hits.
 Compatible cached observations can rank candidates; `--no-pgo` skips them. These

@@ -231,7 +231,10 @@ At Pankaj Doharey's direction, promote `GLOBAL_ARRAYS` and `SLICE_HIT`
 to production WPO. The release profile, plain VM and JIT policy are
 unchanged. `test-build-profiles` checks emitted paths, independent
 opt-outs, the parent table switch, VM recovery and both backend selectors
-on supported hosts. Keep unsupported combinations unscored.
+on supported hosts. The clean `6e4f3ae9e` native build passed all 12
+focused suites, build profiles, shared arrays, byte paths, both table
+tests, length writes and Make installation. Keep unsupported combinations
+unscored.
 
 Next: investigate FASTA call overhead, Fannkuch storage, direct helper
 entry and the unscored JIT combinations. Continue the remaining inference

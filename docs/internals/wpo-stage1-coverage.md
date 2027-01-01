@@ -328,7 +328,9 @@ reports candidate sites separately. A literal that agrees with the
 current image dictionaries can still be a replacement binding.
 
 `BENDER_WPO_GLOBAL_ARRAYS=1` with `BENDER_WPO_PGO=1` and
-`BENDER_WPO_UNBOXED=1` requests the experimental consumer. It checks one
+`BENDER_WPO_UNBOXED=1` requests the shared array planner. Production
+WPO now supplies all three settings; the historical controls below
+predate this change. The planner checks one
 callee's semantic argument positions and operation counts against a
 fresh slot CFG. It uses the decoded bytecode for the actual operations,
 operands and polls. The receiver must be a live ordinary array. Each
