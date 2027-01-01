@@ -132,9 +132,15 @@ exit /b 0
 
 @rem Run tests
 :TEST
+@setlocal
+@if not defined TMPDIR if defined TEMP set "TMPDIR=%TEMP%"
+@if not defined TMPDIR if defined TMP set "TMPDIR=%TMP%"
+@rem NT exception statuses can appear as negative signed values. Check
+@rem both sides of zero inside the loop. AI-authored by OpenAI GPT-6.3 Astra.
 for %%f in (test\suite*.ben) do (
-    bender.exe "%%f"
+    "%~dp0bender.exe" "%%f"
     @if errorlevel 1 goto TESTFAIL
+    @if not errorlevel 0 goto TESTFAIL
 )
 exit /b 0
 
@@ -146,6 +152,10 @@ cl /nologo /O2 /W3 /MD /Isrc\include /Isrc\conf /Fobuild\windows-fiber-switch.ob
 @if errorlevel 1 goto TESTFAIL
 build\windows-fiber-switch.exe
 @if errorlevel 1 goto TESTFAIL
+@if not errorlevel 0 goto TESTFAIL
+call test\windows-suite-exit.bat
+@if errorlevel 1 goto TESTFAIL
+@if not errorlevel 0 goto TESTFAIL
 exit /b 0
 
 @rem Build a dist directory

@@ -135,21 +135,14 @@
 
 (defn run-child [name code mode]
   (def script (string tmp-iso "/" name ".ben"))
-  (def out-file (string tmp-iso "/" name "-" mode ".out"))
   (spit script code)
-  (def f (file/open out-file :w))
-  (def env (merge (os/environ) {"BENDER_NO_PROFILE" "1" "BENDER_GC_ARENA" mode}))
-  (def proc (os/spawn [(dyn *executable*) script] :ep (merge env {:out f :err f})))
-  # Wall-clock cap: a regression must fail, not hang the suite. On expiry the
-  # cancelled os/proc-wait still owns the wait, so kill without waiting.
-  (def waited (protect (ev/with-deadline 60 (os/proc-wait proc))))
-  (unless (waited 0) (protect (os/proc-kill proc)))
-  (file/close f)
-  (def text (string/trim (slurp out-file)))
-  (assert (waited 0) (string name " arena=" mode ": child finishes within the time limit"))
-  (assert (= 0 (waited 1)) (string name " arena=" mode ": child exits cleanly: " text))
+  # Finish the bounded wait and close both handles before deleting the files.
+  (def [status text] (child/run tmp-iso 60 [script] [] {"BENDER_GC_ARENA" mode}))
+  (assert (= 0 status) (string name " arena=" mode ": child exits cleanly within 60 s: " status))
   (def parsed (protect (parse (last (string/split "\n" text)))))
-  (if (and (parsed 0) (dictionary? (parsed 1))) (parsed 1) @{}))
+  (def complete (and (parsed 0) (dictionary? (parsed 1))))
+  (assert complete (string name " arena=" mode ": child returned a result: " text))
+  (if complete (parsed 1) @{}))
 
 (defer (rmrf tmp-iso)
   (each mode ["0" "1"]
