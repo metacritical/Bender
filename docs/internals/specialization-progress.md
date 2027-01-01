@@ -50,5 +50,11 @@ The existing finite grid rounds 255 outward to 256; no change to throw behavior.
 Clean `NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1` build reported `1.0.0-084009a46`.
 `BENDER_NO_PROFILE=1 build/bender test/suite-wpo-inter-flow.ben`: 143/143 passed,
 including reversed graph order, two callers, forwarding, zero and negative masks.
-Full `make test` started. No timing or native entry claim. Next: examine where
-call representation selection loses integer facts at argument and result joins.
+Full `make test` passed with the same flags and `BENDER_NO_PROFILE=1`.
+The GC barrier test caught the deliberately broken `NO_OVERFLOW_MAJOR` mutant
+as expected. No timing or native entry claim.
+
+Next: `early-global-i32.ben` forwards private closed-call arguments to formal
+parameters and merges callee results into callers. Trace eligibility for
+bitwise operations before changing storage selection. A numeric range alone
+does not establish integrality, signed-zero behavior or safe recovery.
