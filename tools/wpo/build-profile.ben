@@ -133,7 +133,7 @@ Run bender build --help for options and examples.`)
   (def production-default (if (= profile "--production") "1" "0"))
   (each pass ["TABLE_HIT" "SLICE_HIT" "I32_WRITERS" "GLOBAL_ARRAYS"
               "STATE_U32" "STATE_LITERALS" "STATE_CALL" "STATE_CHAIN" "STATE_REPEAT" "STATE_CARRY"
-              "STATE_COUNTERS" "PRIVATE_COUNTDOWN" "PRIVATE_DOUBLE" "PRIVATE_UNROLL"
+              "STATE_COUNTERS" "STATE_FIRST_MATCH" "PRIVATE_COUNTDOWN" "PRIVATE_DOUBLE" "PRIVATE_UNROLL"
               "PRIVATE_SQUARES" "BYTE_SPANS" "MOVE_CYCLES" "ORDERED_FOLDS"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key production-default) "0")))

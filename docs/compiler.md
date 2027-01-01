@@ -201,6 +201,14 @@ Eligible unit counters stay in unsigned registers until the batch exits.
 the captured integer. A fractional counter or a potential overflow skips
 the integer batch before any live state changes.
 
+For a staged call that selects the first threshold above a numeric
+result, production can compare up to 16 thresholds together. The first
+matching index wins even when the thresholds are unsorted. If none
+matches, the original last-byte rule applies. The pass requires a
+read-only array of normal numbers or zeros and enough bytes for all
+indices. Other inputs use the existing checked search. Set
+`BENDER_WPO_STATE_FIRST_MATCH=0` to disable this optimization.
+
 Production also specializes bounded private calls returning a count.
 The compiler can reconstruct the return value and the poll charge from
 one integer countdown, including after a break. It can double an operand

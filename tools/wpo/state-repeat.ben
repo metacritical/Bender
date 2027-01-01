@@ -5,6 +5,7 @@
 # AI-authored by OpenAI GPT-6.3 Astra.
 (import ./cfg)
 (import ../bytecode-compat :as bc)
+(import ./state-first-match :as search)
 
 (def- comparisons '{lt "<" gt ">" eq "==" neq "!="})
 (def- branches '[jmpno jmpif])
@@ -208,12 +209,17 @@ static inline int nx_repeat_number(Bender x) {
   (when ints
     (each slot (ints :slots) (decode out (string "counter_" slot) (string "s[" slot "]") true))
     (each i (sort (keys (ints :bounds))) (decode out (string "limit_" i) ((ints :bounds) i) false)))
+  (when (p :first-match) (search/prepare out))
   (out "  NX_CHAIN_SAVE();")
   (out "  for (;;) {")
   (if carry
     (do (each line (carry :step) (out line))
-        (out "    int cost = nx_chain_consume_" target "(&ctx, " (p :result) ", bytes + count"
-             (if validate ", validated" "") ");"))
+        (defn consume [value]
+          (string "nx_chain_consume_" target "(&ctx, " value ", bytes + count"
+                  (if validate ", validated" "") ")"))
+        (if (p :first-match)
+          (search/emit out (p :result) consume)
+          (out "    int cost = " (consume (p :result)) ";")))
     (out "    int cost = nx_chain_step_" target "(&ctx, v, bytes + count);"))
   (out "    if (!cost) goto abort_batch;")
   (when carry (out "    " (carry :input) " = " (carry :value) ";"))

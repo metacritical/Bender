@@ -1,0 +1,80 @@
+# Specialize a verified read-only consumer which searches from index zero
+# for the first threshold above a carried result. The enclosing repetition
+# owns the output bytes, FP rollback, poll reservation and eventual commit.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn eligible?
+  "Check the complete consumer CFG after state-chain/verify. No assumptions
+   about the producer constants, threshold ordering or byte contents."
+  [proof]
+  (def {:rows rows :ops ops :result x} proof)
+  (def pattern '[ldu call ldi len lt jmpno call1 lt ldc call1 jmpno
+                 addim jmp eq jmpno subim push tcall push tcall])
+  (unless (= (length rows) (length pattern)) (break false))
+  (var matches true)
+  (eachp [pc op] pattern (unless (= op (ops pc)) (set matches false)))
+  (unless matches (break false))
+  (defn a [pc] ((rows pc) :args))
+  (defn dst [pc] (first (a pc)))
+  (def i (dst 2))
+  (def n (dst 3))
+  # The quotient, index and length must survive the scalar backedge. The
+  # two tail calls return bytes[i] on a hit and bytes[n-1] on exhaustion.
+  (def live [x i n])
+  (unless (= 3 (length (distinct live))) (break false))
+  (and (not (some |(has-value? live (dst $)) [4 6 7 8 9 13]))
+       (deep= [i 0] (a 2))
+       (deep= [n 0] (a 3))
+       (deep= [(dst 4) i n] (a 4))
+       (deep= [(dst 4) 8] (a 5))
+       (deep= [(dst 6) 0 i] (a 6))
+       (deep= [(dst 7) x (dst 6)] (a 7))
+       (not= (dst 7) (dst 8))
+       (deep= [(dst 9) (dst 8) (dst 7)] (a 9))
+       (deep= [(dst 9) 3] (a 10))
+       (deep= [i i 1] (a 11))
+       (deep= [-8] (a 12))
+       (deep= [(dst 13) i n] (a 13))
+       (deep= [(dst 13) 4] (a 14))
+       (deep= [(dst 15) n 1] (a 15))
+       (deep= [(dst 15)] (a 16)) (deep= [1] (a 17))
+       (deep= [i] (a 18)) (deep= [1] (a 19))))
+
+(defn prepare [out]
+  # nx_chain_open proves nonnegative lengths and disjoint storage.
+  # Only normal numbers and signed zero enter the speculative comparisons.
+  (out ``  const int32_t m = ctx.input->count;
+  int short_search = m > 0 && m <= 16 && m <= ctx.length;
+  double limits[16] = {0};
+  if (short_search) for (int32_t j = 0; j < m; ++j) {
+    Bender v = ctx.input->data[j];
+    if (!nx_repeat_number(v)) { short_search = 0; break; }
+    limits[j] = bender_unwrap_number(v);
+  }``))
+
+(defn emit [out result fallback]
+  # The producer is a guarded uint32 or one division of uint32 values
+  # with nonzero divisor. Its result is finite and normal or zero. A
+  # sentinel before the padding makes ctz defined even with no matches.
+  (out "    double result = " result ";")
+  (out ``    int cost;
+    if (short_search) {
+      unsigned mask = 1u << m;
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+      for (unsigned j = 0; j < 4; ++j) mask |= (unsigned)(result < limits[j]) << j;
+      if (m > 4) {
+#if defined(__clang__)
+#pragma clang loop unroll(full)
+#endif
+        for (unsigned j = 4; j < 16; ++j) mask |= (unsigned)(result < limits[j]) << j;
+      }
+      int j = __builtin_ctz(mask);
+      /* Two calls and a backedge per miss. A hit makes two more
+       * calls. Both paths pay two initial polls and one tail call. */
+      cost = 3 * j + (j == m ? 3 : 5);
+      bytes[count] = ctx.bytes[j == m ? j - 1 : j];
+    } else {``)
+  (out "      cost = " (fallback "result") ";")
+  (out "    }"))

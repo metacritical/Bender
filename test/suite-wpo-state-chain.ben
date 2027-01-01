@@ -4,6 +4,7 @@
 (import ../tools/wpo/state-chain :as chain)
 (import ../tools/wpo/state-repeat :as batch)
 (import ../tools/wpo/state-call :as leaf)
+(import ../tools/wpo/state-first-match :as search)
 (start-suite)
 (defn factory [draw]
   (fn [a bytes]
@@ -17,6 +18,18 @@
 (assert proof)
 (assert (= 0 (proof :binding)))
 (assert (= 1 (length (proof :constants))))
+# A different comparison, branch, initial index or exhausted return may
+# still be a valid scalar chain. Only the proved search may use the mask.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(assert (search/eligible? proof))
+(each pc [4 5 7 10 11 12 13 14 15 16 17 18 19]
+  (assert (not (search/eligible? (assoc proof :ops (assoc (proof :ops) pc 'nop))))))
+(each [pc args] [[2 [2 1]] [4 [5 4 2]] [5 [5 6]] [6 [6 0 4]] [7 [7 6 3]]
+                 [8 [7 0]] [9 [6 8 5]] [10 [6 5]] [11 [2 2 2]] [12 [-9]]
+                 [13 [2 2 4]] [14 [5 3]] [15 [6 4 2]] [16 [2]] [18 [6]]]
+  (def rows (array/slice (proof :rows)))
+  (put rows pc (assoc (rows pc) :args args))
+  (assert (not (search/eligible? (assoc proof :rows rows)))))
 (assert (nil? (chain/verify (assoc d :arity 1))))
 (assert (nil? (chain/verify (assoc d :min-arity 1))))
 (assert (nil? (chain/verify (assoc d :max-arity 3))))

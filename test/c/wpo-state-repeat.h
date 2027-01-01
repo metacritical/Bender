@@ -58,6 +58,48 @@ static void repeat_case(BenderTuple all, int n, int width, int space, int budget
     assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
 #if TEST_CARRY
     if (count == 3 && pc == 31) {
+        /* Try each first matching index and exhaustion on both sides of the
+         * mask cutoff. Equal thresholds must be skipped, and a later lower
+         * value must not change the earliest hit. Include an exact-budget
+         * refusal before each commit. AI-authored by OpenAI GPT-6.3 Astra. */
+        BenderArray *a = bender_array(17);
+        Bender inputs[] = {bender_wrap_array(a), bender_cstringv("abcdefghijklmnopq")};
+        unsigned next_seed = (42u * 3877u + 29573u) % 139968u;
+        double draw = (double)next_seed / 139968.0;
+        for (int len = 1; len <= 17; ++len) {
+            a->count = len;
+            for (int j = 0; j <= len; ++j) {
+                for (int k = 0; k < len; ++k)
+                    a->data[k] = bender_wrap_number(k == j || k > j + 1 ? 1.0 : k == j + 1 ? -1.0 : draw);
+                int charge = 3 * j + (j == len ? 5 : 7);
+                memcpy(s, inputs, sizeof inputs);
+                s[2] = bender_wrap_integer(1);
+                memcpy(f->data + f->stackstart, inputs, sizeof inputs);
+                Bender saved_slots[12];
+                memcpy(saved_slots, s, sizeof saved_slots);
+                assert(!feclearexcept(FE_ALL_EXCEPT) && !feraiseexcept(FE_DIVBYZERO));
+                bender_vm.quantum_remaining = charge;
+                assert(STATE_REPEAT(f, d, s, all[1]) == -1);
+                assert(!memcmp(s, saved_slots, sizeof saved_slots) && !buf->count && buf->data[0] == 0xab);
+                assert(bender_vm.quantum_remaining == charge && bender_vm.native_continuations == edges);
+                assert(cells[4].u64 == bender_wrap_integer(42).u64 && fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+                bender_vm.quantum_remaining = charge + 1;
+                assert(STATE_REPEAT(f, d, s, all[1]) == 31);
+                assert(bender_vm.quantum_remaining == 1 && bender_vm.native_continuations == edges + 2);
+                assert(buf->count == 1 && buf->data[0] == 'a' + (j == len ? j - 1 : j));
+                assert(cells[4].u64 == bender_wrap_integer(next_seed).u64);
+                edges += 2;
+                buf->count = 0;
+                buf->data[0] = 0xab;
+                cells[4] = bender_wrap_integer(42);
+                bender_fiber_frame(f)->pc = d->bytecode + 10;
+                memcpy(s, before, sizeof before);
+            }
+        }
+        memcpy(f->data + f->stackstart, args, 2 * sizeof(Bender));
+        bender_vm.quantum_remaining = budget;
+        assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
+        puts("PASS first match: 170 positions and misses, exact poll refusals and commits");
 #if TEST_COUNTERS
         /* Check all four live inputs before the first floating operation.
          * AI-authored by OpenAI GPT-6.3 Astra. */

@@ -26,7 +26,7 @@ def check_settings(source):
                                        env={**env, **(overrides or {})})
         return dict(line.split('=', 1) for line in data.splitlines())
 
-    captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS'.split()
+    captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS STATE_FIRST_MATCH'.split()
     private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE', 'PRIVATE_UNROLL', 'PRIVATE_SQUARES',
                'BYTE_SPANS', 'MOVE_CYCLES', 'ORDERED_FOLDS']
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
@@ -116,6 +116,7 @@ def check_captured_calls():
     cases.append(('no-repeat', ['--production'], {'BENDER_WPO_STATE_CARRY': '1',
                                                  'BENDER_WPO_STATE_REPEAT': '0'}, '11110'))
     cases.append(('no-counters', ['--production'], {'BENDER_WPO_STATE_COUNTERS': '0'}, '11111'))
+    cases.append(('no-mask', ['--production'], {'BENDER_WPO_STATE_FIRST_MATCH': '0'}, '11111'))
     for name, flags, switches, bits in cases:
         exe = work / name
         subprocess.run([CLI, 'build', source, *flags, '--no-pgo', '--no-jit',
@@ -126,6 +127,7 @@ def check_captured_calls():
         assert actual == bits, (name, actual, bits)
         assert ('nx_chain_consume_' in code) == (bits.endswith('1') and not name.startswith('boxed-')), name
         assert ('++counter_4;' in code) == ('nx_chain_consume_' in code and name != 'no-counters'), name
+        assert ('if (short_search) {' in code) == ('nx_chain_consume_' in code and name != 'no-mask'), name
         assert 'nx_repeat_number(ctx.input->data[i])' not in code
         for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
             assert subprocess.check_output([exe, '1000'], cwd=work, timeout=30,

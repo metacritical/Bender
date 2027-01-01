@@ -125,6 +125,7 @@ def check(work):
             body = code.split(" " + repeat + "(BenderFiber", 1)[1].split("abort_batch:", 1)[0]
             entry, loop = body.split("for (;;) {")
             step, commit = loop.split("if (!bender_native_state_chain_commit")
+            assert "if (short_search) {" in step and "__builtin_ctz(mask)" in step
             assert entry.count("nx_state_u32(") == (1 if carry == 1 else 4) + 4 * counters
             assert ("nx_repeat_number(" not in step) == counters
             if counters:
@@ -148,6 +149,7 @@ def check(work):
                                       BENDER_WPO_STATE_CHAIN="1", BENDER_WPO_STATE_REPEAT="1",
                                       BENDER_WPO_STATE_COUNTERS=str(int(counters)),
                                       BENDER_WPO_STATE_INPUT=str(int(counters)),
+                                      BENDER_WPO_STATE_FIRST_MATCH="1",
                                       BENDER_WPO_STATE_CARRY="1", BENDER_WPO_STATE_LITERALS=str(2 - mode))
         for opts in ({}, {"BENDER_GC_VERIFY": "1"}, {"BENDER_TIMESLICE": "1"}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}):
             result = run(exe, "1000", **opts)
@@ -179,8 +181,10 @@ def check(work):
 """)
     image, folder, _ = compile_case("prior-value", previous, "advance",
                                     BENDER_WPO_STATE_CHAIN="1", BENDER_WPO_STATE_REPEAT="1",
+                                    BENDER_WPO_STATE_FIRST_MATCH="1",
                                     BENDER_WPO_STATE_CARRY="1")
     assert "nx_chain_consume_" in (folder / "native.c").read_text()
+    assert "if (short_search) {" in (folder / "native.c").read_text()
     want = b"abcdefg" * 18 + b"abcde:5\n"
     assert run(CLI, "--no-jit", previous).stdout == want
     for forced in ("0", "1"):

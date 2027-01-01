@@ -789,3 +789,23 @@ transformations, aliases, short and heterogeneous inputs, protected
 errors, bitwise results, forced fallback and quantum expiry. Independent
 measurements must include startup and I/O for applications. Keep scalar
 kernel timings, prototype C edits and complete application results separate.
+
+## First-match threshold searches
+
+The AI-authored `tools/wpo/state-first-match.ben` pass verifies the
+consumer of a carried integer or a terminal division. It requires an
+index starting at zero, the original strict comparison, a unit step and
+both indexed returns. A sentinel bit at the array length selects the
+exhausted path. No sortedness assumption is needed. The normal-or-zero
+guard prevents speculative comparisons on invalid values. The original
+division executes once and the caller still owns rollback and publication.
+
+A first hit at zero-based index `j` costs `3*j + 5` polls inside the
+consumer. Exhausting `m` entries costs `3*m + 3`. The append and the
+caller's own backedge remain separate. Run `make CC=clang
+NATIVE_EXECUTORS=1 test-wpo-state` on the native build described above.
+The linked test checks each hit and miss for sizes 1–17 at the exact
+poll boundary and with one extra poll. The private loop probe also
+checks that a literal countdown bound is formatted for the same text
+buffer used by the compiler. Implementation and tests AI-authored by
+OpenAI GPT-6.3 Astra under Pankaj Doharey's direction.

@@ -101,6 +101,7 @@
    ["BENDER_WPO_STATE_CALL" "0" "Disable production inlining of guarded zero-argument captured calls, including nested and repeated forms. Requires STATE, STATE_U32 and UNBOXED in unpartitioned generated C."]
    ["BENDER_WPO_STATE_CARRY" "0" "Disable carrying an exact uint32 capture across staged calls in production. Leave ordinary batching enabled."]
    ["BENDER_WPO_STATE_COUNTERS" "0" "Disable carrying unit counters in uint32 across production batches with STATE_CARRY."]
+   ["BENDER_WPO_STATE_FIRST_MATCH" "0" "Disable first-match masks over up to 16 numeric thresholds in staged production calls."]
    ["BENDER_WPO_STATE_INPUT" "1" "Check at most 32 numeric input elements once per staged batch with STATE_CARRY."]
    ["BENDER_WPO_STATE_CHAIN" "0" "Disable production fusion of a captured producer and read-only indexed consumer, including repeated calls."]
    ["BENDER_WPO_STATE_LITERALS" "0" "Disable live-guarded substitution of positive integer captures from lexical initializers in production."]
