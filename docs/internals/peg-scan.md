@@ -59,6 +59,26 @@ Define `BENDER_PEG_SCALAR` when compiling the runtime to disable the
 filter. The AI-authored differential cases cover every lane, NUL and
 high bytes, dense prefixes, offsets, both mask endpoints and mutation.
 
+### Short choices
+
+On the same ARM64 targets, if the filter cannot select four singleton
+positions, a second plan can handle widths 2–4 and up to eight arms.
+It requires at least 4096 remaining bytes. For each column, the accepted
+bytes across all arms must fit inside one interval of 64 byte values.
+The 64 entries map a byte to the set of arms accepting it. Subtraction
+of the minimum byte uses unsigned byte arithmetic: when the minimum is
+above 192, the wrapped indices refer only to zero-filled entries past
+the largest possible byte. An index of 64 or more returns zero.
+
+For each of 16 complete windows, intersect the arm sets across columns.
+A nonempty intersection means at least one **whole arm** matches. Such
+starts are consumed in order. A replacement removes every remaining
+start before its end, even if that end is beyond the block. `find-all`
+removes only the selected start. The tail resumes in Shift-And at the
+first untested start. Empty columns, wider intervals and larger choices
+keep Shift-And. `BENDER_PEG_SCALAR` also disables this plan and the
+16-byte initial search for a nearby delimiter in a string replacement.
+
 ## Other paths and effects
 
 - For a single-byte literal, a literal over 64 bytes, or a literal on a short
@@ -83,7 +103,10 @@ high bytes, dense prefixes, offsets, both mask endpoints and mutation.
   zero bytes and preserves the next input byte. This requires a pure,
   nonempty child and a literal empty string substitution. Captures, effects,
   callback replacements and partial plans keep the original repetition.
-- Each replacement still goes through `bender_text_substitution`. No future
+- String replacements reuse the pinned immutable bytes and length.
+  Output capacity checks and growth follow the same prefix and substitution
+  pushes, including empty and one-byte substitutions. Other replacements
+  still go through `bender_text_substitution` at every match. No future
   matches are queued across a callback, so edits to later bytes of an input
   buffer are visible when scanning resumes. Edits must preserve the buffer's
   storage and length. Only `find-all` and string substitutions can allocate

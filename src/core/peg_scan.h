@@ -31,10 +31,86 @@ typedef struct {
 #ifdef BENDER_PEG_FILTER
     PegScanFilter filters[2];
     int filtered;
+    uint8_t columns[4][64], low[4];
+    int short_width;
+    uint64_t pending;
+    int32_t block;
 #endif
 } PegScan;
 
 #ifdef BENDER_PEG_FILTER
+/* For each column, a 64-byte table maps a byte to a set of accepting
+ * arms. A lookup outside the represented interval returns zero. Only
+ * capture-free rules and constant replacements can retain future hits.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void peg_scan_columns(PegScan *scan, uint32_t arms) {
+    if (arms > 8 || scan->width < 2 || scan->width > 4) return;
+    for (int j = 0; j < scan->width; j++) {
+        unsigned lo = 256;
+        for (unsigned b = 0; b < 256; b++) {
+            uint64_t positions = (scan->masks[b] >> j) & scan->starts;
+            if (!positions) continue;
+            if (lo == 256) lo = b;
+            if (b - lo >= 64) return;
+            uint8_t accept = 0;
+            for (uint32_t a = 0; a < arms; a++)
+                if (positions & (UINT64_C(1) << (a * scan->width))) accept |= (uint8_t)(1u << a);
+            scan->columns[j][b - lo] = accept;
+        }
+        if (lo == 256) return;
+        scan->low[j] = (uint8_t)lo;
+    }
+    scan->short_width = scan->width;
+}
+
+static inline uint8x16_t peg_scan_column(const PegScan *scan, int j, const uint8_t *s) {
+    uint8x16x4_t table;
+    for (int k = 0; k < 4; k++) table.val[k] = vld1q_u8(scan->columns[j] + 16 * k);
+    return vqtbl4q_u8(table, vsubq_u8(vld1q_u8(s + j), vdupq_n_u8(scan->low[j])));
+}
+
+static inline uint64_t peg_scan_lanes(uint8x16_t m) {
+    return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
+}
+
+static int peg_scan_short(PegScan *scan, const uint8_t *text, int32_t len) {
+    int width = scan->short_width;
+    int32_t i = scan->cursor;
+    while (!scan->pending) {
+        if (len - i < width + 15) {
+            scan->cursor = i;
+            scan->short_width = 0;
+            return 0;
+        }
+        const uint8_t *s = text + i;
+        uint8x16_t m = vandq_u8(peg_scan_column(scan, 0, s), peg_scan_column(scan, 1, s));
+        if (width >= 3) m = vandq_u8(m, peg_scan_column(scan, 2, s));
+        if (width == 4) m = vandq_u8(m, peg_scan_column(scan, 3, s));
+        scan->pending = peg_scan_lanes(vtstq_u8(m, m)) & UINT64_C(0x1111111111111111);
+        scan->block = i;
+        i += 16;
+    }
+    int lane = __builtin_ctzll(scan->pending) / 4;
+    scan->start = scan->block + lane;
+    scan->end = scan->start + width;
+    int skip = lane + (scan->overlap ? 1 : width);
+    scan->pending &= skip >= 16 ? 0 : UINT64_MAX << (4 * skip);
+    scan->cursor = skip > 16 ? scan->end : i;
+    return 1;
+}
+
+/* Dense delimiters often fit in the first load. Leave long gaps to
+ * libc, and never issue a full load for a short final span. */
+static inline const uint8_t *peg_scan_byte(const uint8_t *s, uint8_t byte, size_t len) {
+    if (len >= 16) {
+        uint64_t bits = peg_scan_lanes(vceqq_u8(vld1q_u8(s), vdupq_n_u8(byte)));
+        if (bits) return s + __builtin_ctzll(bits) / 4;
+        s += 16;
+        len -= 16;
+    }
+    return memchr(s, byte, len);
+}
+
 /* A position accepted by exactly one byte is a necessary equality test.
  * Choose four per arm, then check every surviving candidate against all
  * columns of the original masks. AI-authored by OpenAI GPT-6.3 Astra. */
@@ -80,7 +156,7 @@ static int peg_scan_filter(PegScan *scan, const uint8_t *text, int32_t len) {
         uint8x16_t m = peg_scan_candidates(scan->filters, text + i);
         if (scan->filtered == 2)
             m = vorrq_u8(m, peg_scan_candidates(scan->filters + 1, text + i));
-        uint64_t hits = vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(m), 4)), 0);
+        uint64_t hits = peg_scan_lanes(m);
         if (!hits) continue;
         /* Little endian: one nibble per candidate in increasing order. */
         hits &= UINT64_C(0x1111111111111111);
@@ -103,6 +179,8 @@ static int peg_scan_filter(PegScan *scan, const uint8_t *text, int32_t len) {
     scan->filtered = 0;
     return 0;
 }
+#else
+#define peg_scan_byte memchr
 #endif
 
 /* Each byte of each alternative gets one bit, even for shared subrules.
@@ -189,7 +267,10 @@ static int peg_scan_build(PegScan *scan, PegCall *c, const uint32_t *rule, int32
     scan->starts = starts;
     scan->ends = starts << (width - 1);
 #ifdef BENDER_PEG_FILTER
-    if (c->bytes.len - c->start >= 4096) peg_scan_select(scan, arms);
+    if (c->bytes.len - c->start >= 4096) {
+        peg_scan_select(scan, arms);
+        if (!scan->filtered) peg_scan_columns(scan, arms);
+    }
 #endif
     return 1;
 }
@@ -271,11 +352,12 @@ static PegScan peg_scan_init(PegCall *c, PegScanMode mode) {
 /* Shift-And: each active bit represents a matching prefix ending at the
  * current byte. OR-ing every start bit also makes shifts across alternative
  * boundaries harmless. Equal widths imply equal starts for simultaneous
- * hits; we report just one. No input following a replacement is cached. */
+ * hits; we report just one. No future hits survive a callback. */
 static int peg_scan_next(PegScan *scan, PegCall *c) {
     const uint8_t *text = c->bytes.bytes;
     int32_t len = c->bytes.len;
 #ifdef BENDER_PEG_FILTER
+    if (scan->short_width && peg_scan_short(scan, text, len)) return 1;
     if (scan->filtered && peg_scan_filter(scan, text, len)) return 1;
 #endif
     int32_t i = scan->cursor;
@@ -298,12 +380,16 @@ static int peg_scan_next(PegScan *scan, PegCall *c) {
             int32_t n = len - i;
             if (scan->width > n) return 0;
             if (scan->width) n -= scan->width - 1;
-            const uint8_t *hit = memchr(text + i, scan->literal[0], (size_t) n);
+            const uint8_t *hit = scan->delimiter && bender_checktype(c->subst, BENDER_STRING)
+                                 ? peg_scan_byte(text + i, scan->literal[0], (size_t) n)
+                                 : memchr(text + i, scan->literal[0], (size_t) n);
             if (!hit) return 0;
             i = (int32_t)(hit - text);
         }
         if (scan->delimiter) {
-            const uint8_t *end = memchr(text + i + 1, *scan->delimiter, (size_t)(len - i - 1));
+            const uint8_t *end = bender_checktype(c->subst, BENDER_STRING)
+                                 ? peg_scan_byte(text + i + 1, *scan->delimiter, (size_t)(len - i - 1))
+                                 : memchr(text + i + 1, *scan->delimiter, (size_t)(len - i - 1));
             /* No later opening byte can have a closing byte either. */
             if (!end) return 0;
             if (scan->require_content && end == text + i + 1) {
@@ -331,6 +417,30 @@ static int peg_scan_next(PegScan *scan, PegCall *c) {
         return 1;
     }
     return 0;
+}
+
+/* For an immutable substitution, resolve its bytes once per search.
+ * Preserve the two pushes, including their capacity, pressure and
+ * overflow behavior. AI-authored by OpenAI GPT-6.3 Astra. */
+static int32_t peg_scan_replace(PegScan *scan, PegCall *c, BenderBuffer *ret, int only_one) {
+    int32_t trail = 0;
+    const uint8_t *constant = bender_checktype(c->subst, BENDER_STRING) ? bender_unwrap_string(c->subst) : NULL;
+    int32_t len = constant ? bender_string_length(constant) : 0;
+    while (peg_scan_next(scan, c)) {
+        if (trail < scan->start)
+            bender_buffer_push_bytes(ret, c->bytes.bytes + trail, scan->start - trail);
+        if (constant) {
+            if (len == 1) bender_buffer_push_u8(ret, *constant);
+            else if (len) bender_buffer_push_bytes(ret, constant, len);
+        } else {
+            BenderByteView subst = bender_text_substitution(&c->subst, c->bytes.bytes + scan->start,
+                                                           scan->end - scan->start, c->s.captures);
+            bender_buffer_push_bytes(ret, subst.bytes, subst.len);
+        }
+        trail = scan->end;
+        if (only_one) break;
+    }
+    return trail;
 }
 
 #endif

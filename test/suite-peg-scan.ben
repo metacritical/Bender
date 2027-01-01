@@ -70,12 +70,54 @@
   (check-scan (string b a) (string b a long-pad b a) 0))
 (check-scan '(choice "abcd" "efgh" "ijkl") (string "abcd" long-pad "ijkl") 0)
 (check-scan '(* "abc" (set "de")) (string "abcd" long-pad "abce") 0)
+# Short alternatives must match the same arm at every position. Include
+# spans of 63 and 64 between byte values, wrapping indices above 192,
+# empty sets, adjacent replacements across block boundaries, and hits
+# for which the final replacement skips starts in the next block.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def short-rules
+  '[(choice "abcd" "bbca" "bcad" "abcd")
+    (choice (* "aa" (set "bc")) "aaa" "cba")
+    (choice "aa" "ab" "ac" "ad" "ba" "bb" "bc" "bd")
+    (choice "aa" "ab" "ac" "ad" "ba" "bb" "bc" "bd" "cc")
+    (* "ab" (set "")) (* (range "\xc0\xff") "\x01")
+    (* (range "\xbf\xff") "\x01") (choice "\xff\x01" "\xfe\0")
+    (choice (* (set "az") "aa") (* "wa" (set "ba")))
+    (* (set "ab") (set "bc") (set "ca") "a")])
+(def dense (string/repeat "aaaabcdabcccbaabbcabcda\xff\x01\xfe\0\0\x01\xc0\x01\xbf\x01" 131))
+(each rule short-rules
+  (each start [0 1 14 15 16 17]
+    (check-scan rule dense start)))
+(each width [2 3 4]
+  (def hi (string/repeat "\xff" width))
+  (def other (string/repeat "\xfe" width))
+  (def rule ~(choice ,hi ,other))
+  (each size [4095 4096 4097]
+    (check-scan rule (string "\0" hi (string/repeat "\x01" (- size (* width 2) 1)) other) 0)))
+(each width [2 3 4]
+  (def repeated (string/repeat "a" width))
+  (for start 0 16
+    (check-scan repeated (string (string/repeat "!" start) (string/repeat "a" 38)
+                                 long-pad repeated) 0)))
+(let [subject (string (string/repeat "<><1234567890123456><<><x>" 211) "<missing")]
+  (def rule '(* "<" (any (if-not ">" 1)) ">"))
+  (def reference ~(drop ,rule))
+  (each subst ["" "\0" "XYZ"]
+    (assert (deep= (peg/replace-all rule subst subject)
+                   (peg/replace-all reference subst subject)))))
 (let [subject (buffer "abcdabcdabce" long-pad)]
   (defn rewrite [_]
     (put subject 7 101)
     (put subject 11 100)
     "!")
   (assert (deep= (buffer "!abce!" long-pad) (peg/replace-all "abcd" rewrite subject))))
+(let [subject (buffer "ababax" long-pad)]
+  (defn change-next [_]
+    (put subject 3 120)
+    (put subject 5 98)
+    "!")
+  (assert (deep= (buffer "!ax!" long-pad)
+                 (peg/replace-all '(choice "ab" "zy") change-next subject))))
 
 # Delimited payloads, repeated delimiters, almost-matches and missing ends.
 (each rule '[(* "<" (any (if-not ">" 1)) ">")

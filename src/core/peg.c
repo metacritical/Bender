@@ -2076,17 +2076,8 @@ static Bender cfun_peg_replace_generic(int32_t argc, Bender *argv, int only_one)
     /* Phase 2a: ret is built here (not in init), so pin it separately;
      * the rest of the working set is already pinned by peg_cfun_init. */
     bender_gcroot(bender_wrap_buffer(ret));
-    int32_t trail = 0;
     PegScan scan = peg_scan_init(&c, only_one ? PEG_SCAN_ONE : PEG_SCAN_REPLACE_ALL);
-    while (peg_scan_next(&scan, &c)) {
-        if (trail < scan.start)
-            bender_buffer_push_bytes(ret, c.bytes.bytes + trail, scan.start - trail);
-        BenderByteView subst = bender_text_substitution(&c.subst, c.bytes.bytes + scan.start,
-                                                       scan.end - scan.start, c.s.captures);
-        bender_buffer_push_bytes(ret, subst.bytes, subst.len);
-        trail = scan.end;
-        if (only_one) break;
-    }
+    int32_t trail = peg_scan_replace(&scan, &c, ret, only_one);
     if (trail < c.bytes.len) {
         bender_buffer_push_bytes(ret, c.bytes.bytes + trail, (c.bytes.len - trail));
     }
