@@ -69,6 +69,13 @@ full-writer optimization only after checking both representations.
 Initial shared-array suite: 215/215 after correcting the fixture to return
 an ordinary array read instead of a tail call. Clean qualification pending.
 
-Next: verify the combined runtime and storage changes; exercise guarded
-bitwise results across private calls. A numeric range alone does not
-establish integrality, signed-zero behavior or safe recovery.
+2027-01-01: `137c85009` retains integer full writes in the shared planner.
+`2af8b86da` carries [signed bitwise values](bitwise-inference.md) across
+guarded private calls in the optional C machine path. `GLOBAL_ARRAYS=1`
+also lets the strip planner consider a captured result of a local sequence
+factory. A final symbol bound directly to a sequence constructor is only
+a hint. Live receiver, element, index, capacity and poll guards still apply.
+In the reverse-complement listing this admits PCs 3–22. The outer input
+loop still has multiple latches and calls outside this strip.
+
+Next: clean combined qualification, linked fallback tests and fresh timing.

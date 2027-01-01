@@ -1,0 +1,32 @@
+# Only live receiver checks can justify a captured array read.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-helper :as helper)
+(start-suite)
+
+(def policy "BENDER_WPO_GLOBAL_ARRAYS")
+(def saved (os/getenv policy))
+(def units
+  '{first [(def before (create 1))
+           (defn create [n] (def result (array/new-filled n 0)) (put result 0 1) result)
+           (defn computed [] (def x (array/new 1)) (first x))
+           (defn different [] (def x (array/new 1)) y)
+           (defn unknown [] (def x (make-thing)) x)
+           (def plain (array/new 0))
+           (def constructed (create 4))
+           (def scalar (computed))
+           (def other (different))
+           (def uncertain (unknown))]
+    second [(def elsewhere (create 2))]})
+(defer (os/setenv policy saved)
+  (os/setenv policy "0")
+  (assert (deep= @{"plain" true} (helper/data-names units)))
+  (os/setenv policy "1")
+  (def names (helper/data-names units))
+  (assert (deep= @{"plain" true "constructed" true} names))
+  (def defs [{:d {:symbolmap [[:upvalue 0 2 'constructed]]}}])
+  (def resolve ((helper/strip-resolver {:defs defs :data-names names}) 0))
+  (assert ((resolve :data) {:op 'ldu :args [4 0 2]}))
+  (assert (not ((resolve :data) {:op 'ldu :args [4 0 3]})))
+  (assert (nil? ((resolve :resolve) 1))))
+(end-suite)

@@ -209,21 +209,45 @@
   {'array/slice true 'array/new-filled true 'array/new true 'array true
    'array/concat true 'tuple true 'tuple/slice true 'buffer/new true
    'buffer/new-filled true 'buffer true 'string true})
+
+# A factory that returns a local constructed sequence is a useful hint for
+# a one-argument invocation of its result. No type or purity proof is
+# exported: the normal strip entry must check the live captured receiver.
+# Restrict the walk to the immediate body; do not expand forms or call it.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- sequence-factory? [f]
+  (if (and (tuple? f) (<= 4 (length f) 64) (= 'defn (f 0))
+           (symbol? (f 1)) (symbol? (last f)))
+    (do
+      (var j 3)
+      (var found false)
+      (while (if found false (< j (dec (length f))))
+        (def binding (f j))
+        (if (and (tuple? binding) (= 3 (length binding)) (= 'def (binding 0))
+                 (= (last f) (binding 1)))
+          (do (def rhs (binding 2))
+              (set found (and (tuple? rhs) (pos? (length rhs)) (data-ctors (rhs 0))))))
+        (++ j))
+      found)))
+
 (defn data-names [unit-forms]
   (def out @{})
   (def fs (values unit-forms))
   (var i 0)
   (while (< i (length fs))
     (def forms (fs i))
+    (def factories @{})
+    (def infer (= "1" (os/getenv "BENDER_WPO_GLOBAL_ARRAYS")))
     (var j 0)
     (while (< j (length forms))
       (def f (forms j))
+      (if (if infer (sequence-factory? f) false) (put factories (f 1) true))
       (if (if (tuple? f) (if (>= (length f) 3) (= 'def (f 0)) false) false)
         (do (def v (last f))
             (if (symbol? (f 1))
               (if (if (array? v) true
                     (if (buffer? v) true
-                      (if (tuple? v) (if (> (length v) 0) (not (nil? (data-ctors (v 0)))) false) false)))
+                      (if (tuple? v) (if (> (length v) 0) (if (data-ctors (v 0)) true (factories (v 0))) false) false)))
                 (put out (string (f 1)) true)))))
       (++ j))
     (++ i))
