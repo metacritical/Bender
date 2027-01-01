@@ -11,7 +11,7 @@
 (def cache (path "cache"))
 # Profiling controls are removed, not emptied: the AOT launcher tests them
 # with getenv() != NULL, so an empty value would still count as set.
-(def base-env (merge @{} (os/environ) {"XDG_CACHE_HOME" cache}))
+(def base-env (below-pgo-floor-env (merge @{} (os/environ) {"XDG_CACHE_HOME" cache})))
 (each k ["BENDER_PROFILE" "BENDER_PROFILE_OUT" "BENDER_NO_PROFILE" "BENDER_AUTO_PGO"
          "BENDER_AUTO_PGO_MIN_CALLS" "BENDER_AUTO_PGO_ACTIVE" "BENDER_PROFILE_STATS"]
   (put base-env k nil))

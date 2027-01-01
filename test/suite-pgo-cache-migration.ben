@@ -39,6 +39,7 @@
                  "XDG_CACHE_HOME" cache
                  "BENDER_PROFILE" "1"
                  "BENDER_PROFILE_OUT" legacy-profile})
+(when-let [prefix (os/getenv "QEMU_LD_PREFIX")] (put seed-env "QEMU_LD_PREFIX" prefix))
 (def seed-out (string root "/seed.out"))
 (def seed-fh (file/open seed-out :w))
 (put seed-env :out seed-fh)

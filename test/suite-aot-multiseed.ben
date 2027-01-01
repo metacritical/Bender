@@ -43,24 +43,8 @@
   (end-suite)
   (os/exit 0))
 
-(def arm-linux? (and (= :linux (os/which)) (= :arm (os/arch))))
-# QEMU's -L only configures the process it launches. Pass the same
-# loader prefix through the environment so binfmt can also start the
-# CLI, its PGO collector, and each generated candidate.
-# AI-authored by OpenAI GPT-6.2 Sol Fast.
-(when arm-linux?
-  (def subrun (filter next (string/split " " (os/getenv "SUBRUN" ""))))
-  (def runner (last (string/split "/" (get subrun 0 ""))))
-  (when (has-value? ["qemu-arm" "qemu-arm-static"] runner)
-    (when-let [ld-option (index-of "-L" subrun)
-               sysroot (get subrun (+ ld-option 1))]
-      (put env "QEMU_LD_PREFIX" sysroot))))
-
-# Match the runtime's link dependency on 32-bit Linux ARM.
-# AI-authored by OpenAI GPT-6.2 Sol Fast.
-(def link-args (if arm-linux? ["--ldflags" "-latomic"] []))
 (defn build [opts &opt output child-env]
-  (os/execute ["./build/bender" "--aot" source "--native" #@link-args #@opts
+  (os/execute ["./build/bender" "--aot" source "--native" #@opts
                "-o" (or output binary)] :e (or child-env env)))
 (def first-exit (build ["--pgo" "42"]))
 (unless (assert (= 0 first-exit) (string "first workload exit status: " first-exit))
@@ -100,8 +84,8 @@
 (assert (= 2 (length records)) "both independent workloads retained")
 (def joined (parse (slurp (get (parse (slurp (string dir "/app.meta"))) :aggregate))))
 (assert-merged-types joined)
-(assert (not= (slurp (get (records 0) :oracle))
-              (slurp (get (records 1) :oracle))) "distinct oracles")
+(assert (not= (string (slurp (get (records 0) :oracle)))
+               (string (slurp (get (records 1) :oracle)))) "distinct oracle bytes")
 (def first-raw (parse (slurp (get (records 0) :profile))))
 (assert (= 0 (build ["--pgo" "42"])) "repeat identical workload")
 (def repeated (get (parse (slurp (string dir "/app.meta"))) :workloads))

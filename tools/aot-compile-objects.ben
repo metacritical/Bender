@@ -65,7 +65,9 @@
     (unless (= (get argv pos) (if macos "-Wl,-dead_strip" "-Wl,--gc-sections"))
       (break nil))
     (++ pos))
-  (when (matches-at? argv pos ["-lm" "-lpthread"]) (+ pos 2)))
+  (when (matches-at? argv pos ["-lm" "-lpthread"])
+    (+= pos 2)
+    (if (and (not macos) (= "-latomic" (get argv pos))) (inc pos) pos)))
 
 (defn plan
   ``Split stock native AOT argv, or return nil to use the serial driver.

@@ -92,8 +92,8 @@
 (assert (nil? (os/stat runtime-profile)) "opt-out writes nothing")
 (spit (path "tiny.ben") "(print (+ 1 2))\n")
 (assert (= 0 (build "tiny.ben" "apg-tiny" [] "tiny.log")) "tiny builds")
-(assert (= 0 (run "apg-tiny" env)) "tiny runs with default threshold")
-(assert (nil? (os/stat (cache "apg-tiny.jdn"))) "trivial run writes nothing by default")
+(assert (= 0 (run "apg-tiny" (below-pgo-floor-env env))) "tiny runs with default call threshold")
+(assert (nil? (os/stat (cache "apg-tiny.jdn"))) "below-threshold run writes nothing")
 
 # Trusted profiles are immutable generation files referenced by a v3 manifest.
 (assert (= 0 (build "demo.ben" "apg-pgo" ["--pgo" ""] "pgo.log")) "pgo build succeeds")

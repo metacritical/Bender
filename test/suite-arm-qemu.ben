@@ -1,0 +1,25 @@
+# A loader prefix alone must not weaken native timing checks.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def cmd "/usr/bin/qemu-arm-static  -L /arm")
+(assert (= "/arm" ((arm-qemu-settings :linux :arm cmd nil) :prefix)))
+(assert (= "/explicit" ((arm-qemu-settings :linux :arm cmd "/explicit") :prefix)))
+(assert (= "" ((arm-qemu-settings :linux :arm cmd "") :prefix)))
+(def no-root (arm-qemu-settings :linux :arm "qemu-arm" nil))
+(assert (and no-root (nil? (get no-root :prefix))))
+(assert (nil? (get (arm-qemu-settings :linux :arm "qemu-arm -L" nil) :prefix)))
+(assert (nil? (arm-qemu-settings :linux :arm "" "/arm")))
+(assert (nil? (arm-qemu-settings :linux :arm "env qemu-arm -L /arm" nil)))
+(assert (nil? (arm-qemu-settings :linux :arm "qemu-aarch64 -L /arm" nil)))
+(assert (nil? (arm-qemu-settings :linux :aarch64 cmd nil)))
+(assert (nil? (arm-qemu-settings :macos :arm cmd nil)))
+
+(def parent @{"BENDER_AUTO_PGO_MIN_MS" "12" "BENDER_AUTO_PGO_MIN_CALLS" "777"})
+(def child (below-pgo-floor-env parent))
+(assert (= "12" (parent "BENDER_AUTO_PGO_MIN_MS")))
+(assert (= "777" (child "BENDER_AUTO_PGO_MIN_CALLS")))
+(def settings (arm-qemu-settings (os/which) (os/arch) (os/getenv "SUBRUN" "") nil))
+(assert (= (when settings "60000") (child "BENDER_AUTO_PGO_MIN_MS")))
+(end-suite)

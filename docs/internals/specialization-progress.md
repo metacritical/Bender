@@ -560,3 +560,37 @@ without repeating an earlier store.
 Next: carry proven ranges across more call boundaries, reduce boxed
 rotation costs and extend bounds and constant divisor proofs to direct
 AOT and JIT.
+
+## Cross-platform checks after `c573c3895`
+
+The following runner changes and tests are AI-authored by OpenAI
+GPT-6.3 Astra. They leave production WPO defaults unchanged.
+
+### ARM32 Linux under QEMU
+
+`start-suite` forwards the `-L` root from `SUBRUN` to nested binfmt
+processes unless `QEMU_LD_PREFIX` is already set. A recognized
+`qemu-arm` or `qemu-arm-static` command on ARM Linux also gives tiny
+negative PGO fixtures a 60-second elapsed-time threshold. The positive
+sleep test still uses 50 ms. An exported prefix by itself leaves the
+native threshold in place. The call-count threshold stays unchanged.
+The stock AOT linker now includes libatomic for both runtime archives.
+
+With an ARM EABI GCC toolchain, target libatomic and working ARM
+binfmt registration on Linux, run from a clean checkout:
+
+```sh
+export CC=arm-linux-gnueabi-gcc LD=arm-linux-gnueabi-gcc
+export SUBRUN="qemu-arm -L /usr/arm-linux-gnueabi/"
+make clean
+make RUN="$SUBRUN" build/bender build/libbender.a build/libbender-vm.a build/bender.h
+$SUBRUN build/bender -v
+for suite in arm-qemu wpo-state-carry autopgo pgo-auto aot-multiseed \
+             aot-pending-sidecar wpo-compile-objects pgo-cache-migration; do
+  BENDER_NO_PROFILE=1 $SUBRUN build/bender --no-jit "test/suite-$suite.ben" || exit 1
+done
+```
+
+This checks the stock driver and selected profile transactions. Other
+suites that replace the entire child environment or run host compilers
+directly still need separate cross-runner coverage.

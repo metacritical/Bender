@@ -51,6 +51,13 @@ combines the object with the C frame adapters and runtime. Other functions
 keep their existing implementation. Both modes use the host linker and
 support `--no-jit` independently.
 
+On Linux ARM32, provide the target compiler through `CC` when
+cross-compiling. Both the plain and native AOT link commands include
+`-latomic` for the runtime's 64-bit counters. Install the target's
+libatomic development files. No custom `--ldflags` are needed.
+
+<!-- Platform notes AI-authored by OpenAI GPT-6.3 Astra. -->
+
 `--wpo` enables experimental passes on a release build: bounds
 hoisting, nested-loop scalarization, guarded direct calls, captured state,
 unboxed helpers, recursion, scalar replacement,

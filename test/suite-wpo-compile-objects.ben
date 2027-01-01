@@ -68,6 +68,12 @@
 
 (def first-source (length prefix))
 (def archive-index (+ first-source 2))
+(def arm-plan (objects/plan [#@prefix launcher native-source archive "-lm" "-lpthread"
+                             "-latomic" "-o" target] stage))
+(assert (deep= (get-in arm-plan [:tasks 2 :argv])
+               [#@prefix "stage dir/launcher.o" "stage dir/native.o" archive
+                "-lm" "-lpthread" "-latomic" "-o" "stage dir/image"])
+        "Linux ARM runtime dependency stays in the link task")
 (each [why argv]
       [["non-indexed" {:argv stock}]
        ["non-string" (replace-arg stock 0 :cc)]
@@ -86,6 +92,9 @@
        ["foreign runtime archive" (replace-arg stock archive-index "/foreign/libbender.a")]
        ["arbitrary static library" (replace-arg stock archive-index archive "/foreign/extra.a")]
        ["arbitrary linker flags" (replace-arg stock archive-index archive "-Wl,--as-needed")]
+       ["misplaced libatomic" (replace-arg stock archive-index archive "-latomic")]
+       ["libatomic after frameworks" (replace-arg pgo (- (length pgo) 3)
+                                                  "-latomic" "-DBENDER_AOT_TRAINED=1")]
        ["solo framework" (replace-arg stock archive-index archive "-framework" "IOSurface")]
        ["arbitrary framework" (replace-arg stock archive-index archive "-framework" "AppKit")]
        ["unexpected link output" (replace-arg stock (- (length stock) 1) "different-output")]

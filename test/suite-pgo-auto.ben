@@ -223,10 +223,10 @@
 (each n (filter (fn [n] (string/has-suffix? ".workload" n)) (cache-files "apa-slow.jdn"))
   (def rec (parse (slurp (cache n))))
   (spit (cache n) (string/format "%j" (merge @{} rec {:wall-ms 1}))))
-(def t0 (os/clock))
+(def t0 (os/clock :monotonic))
 (assert (= 0 (build-with "slow.ben" "apa-slow" [] "sl2.log" {"BENDER_AUTO_PGO_REPLAY_MIN_SEC" "1"}))
         "slow: build falls back instead of hanging")
-(assert (< (- (os/clock) t0) 60) "slow: build returned promptly")
+(assert (< (- (os/clock :monotonic) t0) 60) "slow: build returned promptly")
 (assert (has "sl2.log" "timed out") "slow: reason printed")
 (assert (os/stat (path "apa-slow")) "slow: unoptimized binary installed")
 (assert (nil? (os/stat (cache "apa-slow.meta"))) "slow: nothing published")
@@ -296,8 +296,10 @@
 
 # --- 50 ms rule, without lowering the call floor --------------------------------
 (def default-env (merge @{} env))
-(defn run-default [name]
-  (os/execute [(path name)] :ep (merge @{} default-env {:out (file/open (path (string name ".d.log")) :w)})))
+(put default-env "BENDER_AUTO_PGO_MIN_MS" nil)
+(defn run-default [name &opt child-env]
+  (with [out (file/open (path (string name ".d.log")) :w)]
+    (os/execute [(path name)] :ep (merge @{} (or child-env default-env) {:out out}))))
 (spit (path "nap.ben") "(os/sleep 0.15)\n(print :done)\n")
 (assert (= 0 (build "nap.ben" "apa-nap" [] "nap1.log")) "nap: first build")
 (assert (= 0 (run-default "apa-nap")) "nap: run 1 (>50 ms, almost no calls)")
@@ -306,7 +308,8 @@
 (assert (has "nap2.log" "training from them") "nap: a slow run with few calls qualifies by elapsed time")
 (spit (path "quick.ben") "(print :hi)\n")
 (assert (= 0 (build "quick.ben" "apa-quick" [] "q1.log")) "quick: first build")
-(each _ [1 2 3 4 5] (run-default "apa-quick"))
+(def quick-env (below-pgo-floor-env default-env))
+(each _ [1 2 3 4 5] (assert (= 0 (run-default "apa-quick" quick-env)) "quick: run succeeds"))
 (assert (nil? (os/stat (cache "apa-quick.jdn"))) "quick: a trivial run writes no profile")
 (assert (= 3 (length (filter (fn [n] (string/find ".small-" n)) (cache-files "apa-quick")))) "quick: profiling stops after 3 non-qualifying runs")
 

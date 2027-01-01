@@ -72,14 +72,40 @@
   ~(try (do ,#@forms (as-macro ,assert true ,msg)) ([,e ,f] (as-macro ,assert false ,msg) (,debug/stacktrace ,f ,e "\e[31m✘\e[0m ")))
   ~(try (do ,#@forms (as-macro ,assert true ,msg)) ([_] (as-macro ,assert false ,msg)))))
 
+(defn arm-qemu-settings [platform arch command prefix]
+  "Recognize the ARM32 test runner independently of the child loader root."
+  # Adapted from the multiseed check by OpenAI GPT-6.2 Sol Fast;
+  # shared setup AI-authored by OpenAI GPT-6.3 Astra.
+  (when (and (= platform :linux) (= arch :arm))
+    (def subrun (filter next (string/split " " command)))
+    (def runner (last (string/split "/" (get subrun 0 ""))))
+    (when (has-value? ["qemu-arm" "qemu-arm-static"] runner)
+      {:prefix (or prefix (when-let [i (index-of "-L" subrun)] (get subrun (inc i))))})))
+
+(def- arm-qemu (arm-qemu-settings (os/which) (os/arch) (os/getenv "SUBRUN" "")
+                                 (os/getenv "QEMU_LD_PREFIX")))
+
 (defn start-suite [&opt x]
   (default x (dyn :current-file))
+  # QEMU's -L affects the first process. Pass it to binfmt children
+  # before suites copy the environment. Respect an explicit prefix.
+  (when (and arm-qemu (arm-qemu :prefix) (not (os/getenv "QEMU_LD_PREFIX")))
+    (os/setenv "QEMU_LD_PREFIX" (arm-qemu :prefix)))
   (set suite-name
        (cond
          (number? x) (string x)
          (string x)))
   (set start-time (os/clock))
   (eprint "Starting suite " suite-name "..."))
+
+(defn below-pgo-floor-env [env]
+  "Give a below-threshold test room for ARM emulation overhead. Keep
+   native tests on the default 50 ms rule, independent of shell overrides."
+  # Do not use this for positive wall-time tests or change the call floor.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def child (merge @{} env))
+  (put child "BENDER_AUTO_PGO_MIN_MS" (when arm-qemu "60000"))
+  child)
 
 (defn rmrf
   "rm -rf in bender"
