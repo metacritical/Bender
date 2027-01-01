@@ -149,6 +149,39 @@ def check(work):
             assert (batches == pairs == 0 if "BENDER_NATIVE_FORCE_DEOPT" in opts else 0 < batches < pairs <= 8000)
             print("carry", mode, opts, batches, pairs)
         check_batch(folder, mode)
+    # Consume the *old* cell while staging the next one, including at
+    # batch boundaries. This producer needs no terminal division.
+    previous = work / "previous.ben"
+    previous.write_text("""(var cursor 0)
+(defn advance []
+  (def old cursor)
+  (set cursor (% (+ cursor 1) 7))
+  old)
+(defn choose [limits chars]
+  (def value (advance))
+  (var i 0)
+  (def n (length limits))
+  (while (and (< i n) (not (< value (limits i)))) (++ i))
+  (if (= i n) (chars (- n 1)) (chars i)))
+(defn collect [limits chars n]
+  (def bytes (buffer/new n))
+  (for i 0 n (buffer/push-byte bytes (choose limits chars)))
+  (print bytes ":" cursor))
+(collect @[1 2 3 4 5 6 7] "abcdefg" 131)
+""")
+    image, folder, _ = compile_case("prior-value", previous, "advance",
+                                    BENDER_WPO_STATE_CHAIN="1", BENDER_WPO_STATE_REPEAT="1",
+                                    BENDER_WPO_STATE_CARRY="1")
+    assert "nx_chain_consume_" in (folder / "native.c").read_text()
+    want = b"abcdefg" * 18 + b"abcde:5\n"
+    assert run(CLI, "--no-jit", previous).stdout == want
+    for forced in ("0", "1"):
+        r = run(image, BENDER_NATIVE_FORCE_DEOPT=forced)
+        assert r.stdout == want, r.stdout
+        counts, = re.findall(rb"^state-repeat batches=(\d+) pairs=(\d+)$", r.stderr, re.M)
+        batches, pairs = map(int, counts)
+        assert (batches == pairs == 0 if forced == "1" else 2 < batches < pairs == 131), counts
+    print("PASS carried state: consume the old value and publish the new one across batches")
     # Per-definition telemetry needs the original calls and commits.
     run(*CC, *flags, "-UBENDER_NATIVE_TELEMETRY", "-DBENDER_NATIVE_TELEMETRY=1", "-E", gen / "native.c",
         "-o", work / "telemetry.i")

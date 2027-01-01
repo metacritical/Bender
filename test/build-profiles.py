@@ -34,7 +34,7 @@ def check_settings(source):
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
                    BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_RETAIN='1',
-                    BENDER_NATIVE_SYMBOL_IDENTITY='1')
+                   BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
         if name.endswith('-direct'):
