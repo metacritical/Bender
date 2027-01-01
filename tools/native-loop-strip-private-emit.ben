@@ -5,6 +5,7 @@
 (import ./native-loop-strip-int :as lsi)
 (import ./native-loop-strip-range :as lr)
 (import ./native-private-bounds :as bounds)
+(import ./native-loop-strip-pairs :as pairs)
 
 (defn- each-k [t f]
   (def ks (sort (keys t)))
@@ -390,6 +391,7 @@
               nil)))))))
 
 (defn emit-entry-decls [out p]
+  (pairs/declarations out p)
   (def cx (if p (p :calls-cx) nil))
   (def req (if cx (cx :priv-arrs) nil))
   (if (if req (not (empty? req)) false)
@@ -485,6 +487,9 @@
     (= pk :fn-loop)
     (do (out "{ int32_t nxls_lp_ = 1;")
         (def bound (if (s :bound-hid) (string "bender_unwrap_number(" (hv (s :bound-hid)) ")") "0.0"))
+        (when-let [pair (get-in p [:countdown-pairs pc])]
+          (when (= s (get-in p [:calls-cx :sites pc]))
+            (pairs/emit out pair args bound dst)))
         (out "  " dst " = " (s :priv-cname) "(" (string/join [#@args bound "&nxls_lp_"] ", ") ");")
         (out "  nxls_sp_ = nxls_lp_; }"))
     (= pk :fn-array-loop)

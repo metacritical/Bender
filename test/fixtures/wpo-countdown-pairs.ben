@@ -1,0 +1,41 @@
+# Count bounded trajectories with a variable step, drift and early exit.
+# A small destination must repeatedly grow between pairs. The caller can
+# observe the complete loop frame after the last hit. AI-authored by OpenAI GPT-6.3 Astra.
+(def args (dyn :args))
+(def limit (scan-number (args 1)))
+(defn steps [bias drift]
+  (var x 0)
+  (var i 0)
+  (while (< i limit)
+    (set x (+ (* x x) bias drift))
+    (when (> (* x x) 9) (break))
+    (++ i))
+  i)
+(defn pause [n] (yield n))
+# Pass the threshold in a slot: otherwise the source evaluator can fold
+# small limits into EQIM before compiling sample, changing its frame size.
+(defn sample [n output stride threshold]
+  (for row 0 5
+    (def drift (/ row n))
+    (var marker 0)
+    (for j 0 n
+      (def bias (- (* j stride) 1.5))
+      (set marker (blshift marker 1))
+      (when (= (steps bias drift) threshold) (set marker (bor marker 1)))
+      (buffer/push-byte output marker)))
+  (pause (length output))
+  (length output))
+(defn exercise [n capacity stride]
+  (def output (buffer/new capacity))
+  (def worker (fiber/new (fn [] (sample n output stride limit)) :ye))
+  (def result (resume worker))
+  (assert (= :pending (fiber/status worker)))
+  (gccollect)
+  (assert (= result (* 5 n)))
+  (printf "%q %q" output (get-in (debug/stack worker) [1 :slots]))
+  (assert (= result (resume worker))))
+(each n [1 2 3 4 17 127 128 129]
+  (each stride [0 -0.0 0.021 0.2 -0.1 1e200 1e-320 math/inf math/nan]
+    (exercise n 1 stride)
+    (exercise n 1024 stride)))
+(os/exit 0)

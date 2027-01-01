@@ -27,7 +27,7 @@ def check_settings(source):
         return dict(line.split('=', 1) for line in data.splitlines())
 
     captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS STATE_FIRST_MATCH'.split()
-    private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE', 'PRIVATE_UNROLL', 'PRIVATE_SQUARES',
+    private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE', 'PRIVATE_UNROLL', 'PRIVATE_SQUARES', 'PRIVATE_PAIRS',
                'BYTE_SPANS', 'MOVE_CYCLES', 'ORDERED_FOLDS', 'SLICE_BATCH']
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
               'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured + private
@@ -153,6 +153,7 @@ def check_private_loops():
                        check=True, timeout=120, stdout=subprocess.DEVNULL)
         code = (work / (name + '-native/native.c')).read_text()
         assert ('--remaining_;' in code) == count and ('vd8_ + vd8_;' in code) == double, name
+        assert ('Independent countdown pair' in code) == count, name
         for force in ('0', '1'):
             assert subprocess.check_output([exe, '200'], cwd=work, timeout=30,
                                            env={**env, 'BENDER_NATIVE_FORCE_DEOPT': force}) == expected

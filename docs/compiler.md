@@ -225,6 +225,7 @@ disable it. The generated C paths require a supported native executor.
 | Option | Eligible work |
 | --- | --- |
 | `BENDER_WPO_PRIVATE_SQUARES` | Reuse a square across countdown iterations when the slot starts at zero and the later square reaches every backedge unchanged. |
+| `BENDER_WPO_PRIVATE_PAIRS` | On ARM64 Clang, run two independent private countdowns together until the first break. Each call retains its own result, backedge charges and scalar continuation. |
 | `BENDER_WPO_PRIVATE_UNROLL` | Ask Clang to unroll small enclosing loops in private array helpers, with 2–8 trips and at most 512 bytecode instructions after expansion of that loop. |
 | `BENDER_WPO_BYTE_SPANS` | Copy runs of bytes or translate through a guarded 256-entry prefix. Stop before delimiters, counter resets and buffer growth. |
 | `BENDER_WPO_SLICE_BATCH` | Reserve consecutive [slice hits](internals/slice-hit.md) once, up to 64 updates for strings fitting a 64-byte slot and eight otherwise. |

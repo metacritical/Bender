@@ -122,7 +122,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/loop-executor-plan.ben tools/native-entry-admit.ben tools/native-exact-divide.ben tools/native-helper.ben tools/native-helper-body.ben tools/profile-divergence.ben tools/work-profile-template.c tools/jit-executor-unit.ben \
 	tools/native-loop-strip.ben tools/native-loop-strip-plan.ben tools/native-loop-strip-array.ben \
 	tools/native-loop-strip-bytes.ben tools/native-loop-strip-moves.ben \
-	tools/native-loop-strip-fold.ben \
+	tools/native-loop-strip-fold.ben tools/native-loop-strip-pairs.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
 	tools/native-loop-strip-private.ben tools/native-loop-strip-private-emit.ben tools/native-private-bounds.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \

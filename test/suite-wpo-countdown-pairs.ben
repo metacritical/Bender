@@ -1,0 +1,89 @@
+# The two evaluations may share only loop-invariant arguments. All paths
+# from the first call must reach the next one. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip :as strip)
+(start-suite)
+(def settings @{})
+(each name ["CALL_ABI" "PRIVATE_COUNTDOWN" "PRIVATE_PAIRS" "PRIVATE_DOUBLE" "PRIVATE_SQUARES"]
+  (def k (string "BENDER_WPO_" name))
+  (put settings k (os/getenv k))
+  (os/setenv k "1"))
+
+(defn steps [bias shift]
+  (var x 0) (var i 0)
+  (while (< i 21)
+    (set x (+ (* x x) bias shift))
+    (when (> (* x x) 9) (break))
+    (++ i))
+  i)
+
+(defn extra-branch [bias shift]
+  (var x 0) (var i 0)
+  (while (< i 21)
+    (when (> bias 5) (break))
+    (set x (+ (* x x) bias shift))
+    (when (> (* x x) 9) (break))
+    (++ i))
+  i)
+
+(defn independent [n]
+  (var total 0)
+  (for y 0 n
+    (def bias (/ y n))
+    (for x 0 n
+      (when (= (steps (- (/ (* 2 x) n) 1.5) bias) 21) (++ total))))
+  total)
+(defn carried [n]
+  (var total 0)
+  (for _ 0 n
+    (for x 0 n
+      (when (= (steps x total) 21) (++ total))))
+  total)
+(defn non-unit [n]
+  (var total 0)
+  (for y 0 n
+    (var x 0)
+    (while (< x n)
+      (when (= (steps x y) 21) (++ total))
+      (+= x 2)))
+  total)
+(defn moving-bound [n]
+  (var total 0)
+  (for y 0 n
+    (var end n)
+    (for x 0 end
+      (when (= (steps x y) 21) (-- end))
+      (++ total)))
+  total)
+(defn early-exit [n]
+  (var total 0)
+  (for y 0 n
+    (for x 0 n
+      (when (= (steps x y) 21) (break))
+      (++ total)))
+  total)
+(defn skipped [n]
+  (var total 0)
+  (for y 0 n
+    (for x 0 n
+      (when (> x 2)
+        (when (= (steps x y) 21) (++ total)))))
+  total)
+
+(defn paired? [caller callee]
+  (def info {:kind :fn :d (disasm callee) :code "step_code"})
+  (def plans (with-dyns [:native-strip-calls {:resolve (fn [_] info) :data (fn [_] false)}]
+               (strip/plan (disasm caller) (fn [_] true) {})))
+  (def code @"")
+  (strip/emit-functions (fn [& xs] (buffer/push-string code #@xs "\n")) plans "test" true)
+  (boolean (string/find "Independent countdown pair" code)))
+(assert (paired? independent steps))
+(assert (not (paired? independent extra-branch)))
+(each caller [carried early-exit skipped non-unit moving-bound]
+  (assert (not (paired? caller steps))))
+(each setting ["BENDER_WPO_PRIVATE_COUNTDOWN" "BENDER_WPO_PRIVATE_PAIRS"]
+  (os/setenv setting "0")
+  (assert (not (paired? independent steps)))
+  (os/setenv setting "1"))
+(eachp [setting value] settings (os/setenv setting value))
+(end-suite)

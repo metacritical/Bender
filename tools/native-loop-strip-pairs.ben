@@ -1,0 +1,206 @@
+# Run two independent private countdowns in parallel until either breaks.
+# The caller still executes both scalar continuations, including all frame
+# writes and individual poll charges. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./native-private-bounds :as bounds)
+(import ./native-loop-strip-int :as ints)
+(import ./native-loop-strip-range :as ranges)
+
+(def- guard "#if defined(__clang__) && defined(__aarch64__) && !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS && !defined(BENDER_NATIVE_RETIRE_HOOK) && !defined(BENDER_NATIVE_COMMIT_PROBE)")
+(def- math-ops '{add "+" sub "-" mul "*" div "/"})
+(def- tests '{ltim "__builtin_isless" gtim "__builtin_isgreater"})
+(defn- need [x] (unless x (error :unsupported-countdown-pair)))
+
+# Require a single conditional break immediately before the count step.
+# Both exits must return the count without any further arithmetic.
+(defn- kernel [an]
+  (def rows (an :rows))
+  (def {:step step :test test} (an :countdown))
+  (def header (+ (inc step) (get-in rows [(inc step) :args 0])))
+  (def stop (- step 3))
+  (defn op [pc] (get-in rows [pc :op]))
+  (defn args [pc] (get-in rows [pc :args]))
+  (need (and (= 2 (an :arity)) (<= ((an :d) :slotcount) 20)
+             (= (+ step 3) (length rows)) (<= 3 (- stop test) 32)
+             (or (= header test) (and (= (inc header) test) (= 'ldu (op header))))
+             (= 'ret (op (+ step 2))) (= (+ step 2) (+ test 1 ((args (inc test)) 1)))
+             (tests (op stop)) (= 'jmpno (op (inc stop)))
+             (deep= [(first (args stop)) 2] (args (inc stop)))
+             (= 'jmp (op (+ stop 2))) (deep= [3] (args (+ stop 2)))))
+  (for pc 0 header (need (has-value? '[ldi ldu] (op pc))))
+  (for pc (+ test 2) stop (need (has-value? '[ldi add sub mul] (op pc))))
+  {:rows rows :test test :stop stop :header header :slots ((an :d) :slotcount)
+   :limit ((an :countdown) :limit) :double (= "1" (os/getenv "BENDER_WPO_PRIVATE_DOUBLE"))
+   :squares (when (= "1" (os/getenv "BENDER_WPO_PRIVATE_SQUARES"))
+              (bounds/carried-squares rows (an :countdown)))})
+
+(defn- num [i] (string "nxls_d" i "_"))
+(defn- route [p h pc site]
+  (def {:rows rows :int-facts facts :calls-cx cx} p)
+  (def l ((p :inner) h))
+  (def step (dec l))
+  (def start (site :start))
+  (defn op [k] (get-in rows [k :op]))
+  (defn args [k] (get-in rows [k :args]))
+  (def [flag i n] (args h))
+  (need (and (= 'lt (op h)) (= 'jmpno (op (inc h)))
+             (deep= [flag (- l h)] (args (inc h)))
+             (= 'jmp (op l)) (deep= [(- h l)] (args l))
+             (= 'addim (op step)) (deep= [i i 1] (args step))
+             (<= (+ h 2) start (+ h 16)) (= (+ start 2) pc) (< pc step)
+             (= 'push2 (op start)) (deep= (args start) (tuple #@(site :args)))
+             (has-value? '[ldu ldc] (op (inc start))) (= 'call (op pc))
+              (= 3 (length (distinct [flag i n])))))
+  (def changed @{})
+  (for k (p :H) (+ 1 (p :L))
+    (each target ((rows k) :successors)
+      (when (< h target (+ l 1)) (need (<= h k l)))))
+  (for k h step
+    (each dst ((rows k) :defs)
+      (need (and (not= i dst) (not= n dst)))
+      (put changed dst true)))
+  # Translate only a straight-line argument computation over the next
+  # index and invariant numeric locals. Immediate shifts are allowed for
+  # unrelated output state only when they cannot take a cold exit.
+  (def expr @{i "pair_next_"})
+  (def lines @[])
+  (defn value [s]
+    (or (expr s)
+        (do (need (and (not (changed s)) (= :num (get-in p [:a :before h s]))))
+            (num s))))
+  (for k (+ h 2) start
+    (def [dst x y] (args k))
+    (def tag (op k))
+    (cond
+      (= 'ldi tag) (put expr dst (string "NXLS_OPAQUE(" x ".0)"))
+      (= 'ldc tag)
+      (do (need (and (not (get-in cx [:load k])) (has-value? (p :constants) x)))
+          (put expr dst (string "nxls_k" x "_")))
+      (math-ops tag)
+      (do
+        (def name (string "pair_d" k "_"))
+        (def rhs (value y))
+        (when (= 'div tag)
+          (array/push lines (string "double q" k " = " rhs "; __asm__ volatile(\"\" : \"+w\"(q" k "));")))
+        (array/push lines (string "double " name " = " (value x) " " (math-ops tag) " "
+                                  (if (= 'div tag) (string "q" k) rhs) ";"))
+        (put expr dst name))
+      (= 'slim tag)
+      (do (need (not (ints/cold? p k (rows k)))) (put expr dst nil))
+      (error :unsupported-prefix)))
+  (def args2 (map value (site :args)))
+  # Every path after this call must reach the unit step. At most one
+  # byte append can intervene. Check capacity before starting either lane.
+  (var buf nil)
+  (for k (inc pc) step
+    (def tag (op k))
+    (cond
+      (has-value? '[jmpno jmpif] tag) (need (< k (+ k ((args k) 1)) (inc step)))
+      (= 'borim tag) (need (not (ints/cold? p k (rows k))))
+      (= 'call tag)
+      (do
+        (def other (get-in cx [:sites k]))
+        (need (and (nil? buf) (= :push-byte (get other :priv-kind))
+                   (< pc (other :start)) (= (- k 2) (other :start))
+                   (= 'push2 (op (- k 2))) (= 'ldc (op (dec k)))
+                   (= 1 (other :maxp)) (ranges/i32? ((facts k) ((other :args) 1)))))
+        (set buf (string "nxls_buf" ((other :args) 0) "_")))
+      (need (has-value? '[ldu ldc ldi push2 eq eqim addim] tag))))
+  # Reach bounds all polls before the next latch. At the first call,
+  # two full reaches plus one crossing guarantee the second call is
+  # reached before the earliest possible publication or re-reservation.
+  (def reach ((p :reach) h))
+  (need (<= (site :maxp) reach 1024))
+  {:kernel (kernel (site :priv-an)) :i (num i) :n (num n) :buf buf
+   :room (inc (* 2 reach)) :lines lines :next args2 :pending (string "nxls_pending_" pc)})
+
+(defn declarations [out p]
+  (when (table? p) (put p :countdown-pairs nil))
+  (when (and (= "1" (os/getenv "BENDER_WPO_PRIVATE_PAIRS"))
+             (table? p) (p :inner) (p :reach) (p :int-facts) (p :calls-cx)
+             (not (or (p :side-exit) (p :vector) (p :nested-induction) (p :fmas)
+                      (p :bytes) (p :array-reuse) (p :records)))
+             (or (p :append-scratch) (not (or (dyn :native-machine-strips) (dyn :native-local-strips)))))
+    (def plans @{})
+    (each h (sort (keys (p :inner)))
+      (each pc (sort (keys ((p :calls-cx) :sites)))
+        (def s (get-in p [:calls-cx :sites pc]))
+        (when (and (< h pc ((p :inner) h)) (= :fn-loop (s :priv-kind))
+                   (get-in s [:priv-an :countdown]) (not (plans pc)))
+          (when-let [plan (try (route p h pc s) ([_] nil))]
+            (put plans pc plan)
+            (out guard "\nint " (plan :pending) " = -1;\n#endif")))))
+    (put p :countdown-pairs plans)))
+
+# The same expressions run on two binary64 lanes and on the one remaining
+# scalar lane. Never keep evaluating a lane after its break.
+(defn- reg [slot dual] (string (if dual "v" "s") slot "_"))
+(defn- square [slot dual] (string "sq" (reg slot dual)))
+(defn- operations [out k lo hi dual]
+  (defn name [s] (reg s dual))
+  (for pc lo hi
+    (def row ((k :rows) pc))
+    (def [d x y] (row :args))
+    (def op (row :op))
+    (def load (get-in k [:squares :loads pc]))
+    (def save (get-in k [:squares :saves pc]))
+    (def double-op (and (k :double) (= op 'mul) (> pc 0) (= 'ldi (get-in k [:rows (dec pc) :op]))
+                        (= 2 (get-in k [:rows (dec pc) :args 1]))
+                        (get-in k [:rows (dec pc) :args 0])))
+    (def rhs
+      (cond
+        load (square load dual)
+        (and double-op (or (= x double-op) (= y double-op)))
+        (do (def a (name (if (= x double-op) y x))) (string a " + " a))
+        (math-ops op) (string (name x) " " (math-ops op) " " (name y))
+        (do (def scalar (if (= op 'ldu) "pair_limit_d_" (string "NXLS_OPAQUE(" x ".0)")))
+             (if dual (string "(PairD){" scalar ", " scalar "}") scalar))))
+    (out (name d) " = " rhs ";")
+    (when save (out (square save dual) " = " (name d) ";"))))
+
+(defn- break-test [k lane]
+  (def row ((k :rows) (k :stop)))
+  (def [_ s imm] (row :args))
+  (string (tests (row :op)) "(" (reg s (number? lane)) (if (number? lane) (string "[" lane "]") "")
+          ", " imm ".0)"))
+
+(defn- body [out k args projected bound]
+  (out "typedef double PairD __attribute__((vector_size(16)));")
+  (out "const double pair_limit_d_ = " (if (k :limit) (string (k :limit) ".0") bound) ";")
+  (out "const int limit = (int)pair_limit_d_;")
+  (def regs (array #@(map |(reg $ true) (range (k :slots)))))
+  (each slot (sort (values (get-in k [:squares :loads] {})))
+    (array/push regs (square slot true)))
+  (each name regs (out "PairD " name " = {0, 0};"))
+  (for i 0 2 (out (reg i true) " = (PairD){" (args i) ", " (projected i) "};"))
+  (operations out k 0 (k :header) true)
+  (out "int a = limit, b = limit;")
+  (out "for (int j = 0; j < limit; ++j) {")
+  (defn step [dual]
+    (operations out k (k :header) (k :test) dual)
+    (operations out k (+ (k :test) 2) (k :stop) dual))
+  (step true)
+  (out "int e0 = !!" (break-test k 0) ", e1 = !!" (break-test k 1) ";")
+  (out "if (e0 | e1) { a = b = j;")
+  (out "if (e0 != e1) {")
+  (each name regs (out "double " (string/replace "v" "s" name) " = " name "[e0];"))
+  (out "while (++j < limit) {")
+  (step false)
+  (out "if (" (break-test k nil) ") break;")
+  (out "}\nif (e0) b = j; else a = j;\n}\nbreak;\n}\n}"))
+
+(defn emit [out plan args bound dst]
+  (def {:pending pending :i index :n n :buf buf} plan)
+  (out guard "\n/* Independent countdown pair, exact scalar tail. */")
+  # The strip already requires FPCR zero. The second prefix runs again
+  # on its own scalar path to rebuild frame slots. Repeating the identical
+  # operations cannot change the union of sticky exception flags.
+  (out "if (" pending " >= 0) {")
+  (out dst " = (double)" pending "; nxls_lp_ = 1 + " pending "; " pending " = -1;")
+  (out "} else if (nxls_done_ + " (string (plan :room)) " <= nxls_cap_ - nxls_last_ &&")
+  (when buf (out buf "->count < " buf "->capacity &&"))
+  (out "__builtin_isless(" index " + 1.0, " n ")) {")
+  (out "double pair_next_ = " index " + 1.0;")
+  (each line (plan :lines) (out line))
+  (body out (plan :kernel) args (plan :next) bound)
+  (out pending " = b; " dst " = (double)a; nxls_lp_ = 1 + a;")
+  (out "} else\n#endif"))

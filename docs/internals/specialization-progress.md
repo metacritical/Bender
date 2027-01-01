@@ -809,3 +809,42 @@ poll boundary and with one extra poll. The private loop probe also
 checks that a literal countdown bound is formatted for the same text
 buffer used by the compiler. Implementation and tests AI-authored by
 OpenAI GPT-6.3 Astra under Pankaj Doharey's direction.
+
+## Independent countdowns in a nested loop
+
+The [pair planner](../../tools/native-loop-strip-pairs.ben) and tests are
+AI-authored by OpenAI GPT-6.3 Astra. The ARM64 Clang production path can
+evaluate two calls to a bounded, two-argument countdown together. Only
+the count escapes. The body has one conditional break and uses literal
+loads, additions, subtractions and products. At divergence the surviving
+lane continues alone. This keeps a stopped lane from introducing extra
+floating-point exceptions. The enclosing strip requires a zero FPCR,
+disables contraction and guards the callee and any captured limit.
+
+The argument prefix can use the next index and unchanged numeric slots.
+All intervening paths must reach the unit step without fallback. A single
+optional byte append requires an integer proof and available capacity.
+The next header test must pass. If `reach` bounds polls from the inner
+header to its latch, `2 * reach + 1` covers both bodies and the crossing.
+Insufficient room takes the ordinary scalar call. The second argument
+prefix runs again at its original position to restore scratch slots.
+The stored result is consumed there, with each call charging one poll
+plus its own completed iterations. Telemetry and retirement census builds
+take the scalar path. Use `BENDER_WPO_PRIVATE_PAIRS=0` at build time to
+isolate the pass.
+
+After the clean native ARM64 Clang build above, run:
+
+```sh
+BENDER_NO_PROFILE=1 build/bender --no-jit test/suite-wpo-countdown-pairs.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-countdown-pairs
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-table-direct
+```
+
+The linked Python 3 probe checks vector instructions, then instruments
+the generated paired body separately. Two scalar helper calls supply
+reference counts, poll debits and floating-point flags. It compares the
+output and suspended caller frame with the VM for growing and preallocated
+buffers, exceptional operands, invalid limits, GC, timeslicing and forced
+fallback. The table probe checks the independent [slice batch](slice-hit.md)
+limits, identity of the final string and the eight-hit control.

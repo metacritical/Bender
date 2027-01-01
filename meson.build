@@ -971,6 +971,7 @@ install_data(
   'tools/native-loop-strip-bytes.ben',
   'tools/native-loop-strip-moves.ben',
   'tools/native-loop-strip-fold.ben',
+  'tools/native-loop-strip-pairs.ben',
   'tools/native-loop-strip-call.ben',
   'tools/native-loop-strip-call-emit.ben',
   'tools/native-loop-strip-private.ben',

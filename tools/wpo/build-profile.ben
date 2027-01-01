@@ -134,7 +134,7 @@ Run bender build --help for options and examples.`)
   (each pass ["TABLE_HIT" "SLICE_HIT" "I32_WRITERS" "GLOBAL_ARRAYS"
               "STATE_U32" "STATE_LITERALS" "STATE_CALL" "STATE_CHAIN" "STATE_REPEAT" "STATE_CARRY"
               "STATE_COUNTERS" "STATE_FIRST_MATCH" "PRIVATE_COUNTDOWN" "PRIVATE_DOUBLE" "PRIVATE_UNROLL"
-              "PRIVATE_SQUARES" "BYTE_SPANS" "MOVE_CYCLES" "ORDERED_FOLDS" "SLICE_BATCH"]
+              "PRIVATE_SQUARES" "PRIVATE_PAIRS" "BYTE_SPANS" "MOVE_CYCLES" "ORDERED_FOLDS" "SLICE_BATCH"]
     (def key (string "BENDER_WPO_" pass))
     (os/setenv key (if wpo (os/getenv key production-default) "0")))
   # Source and vector flow experiments remain opt-in, including in production.
