@@ -1,0 +1,49 @@
+# Compare the cached hash with the original byte-at-a-time polynomial.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+# Use exact numeric arithmetic on unsigned residues until bxor needs int32s.
+(defn- signed32 [x]
+  (if (>= x 2147483648) (- x 4294967296) x))
+
+(defn- mix-step [x extra]
+  (mod (+ extra 0x9e3779b9 (* 64 x) (div x 4)) 4294967296))
+
+(defn- scalar-hash [s]
+  (def n (length s))
+  (var h 5381)
+  (for i 0 n
+    (set h (mod (+ (* 33 h) (get s i)) 4294967296)))
+  (if (zero? n) h
+    (bxor (signed32 h) (signed32 (mix-step (mix-step h n) 0)))))
+
+(defn- check-hash [s]
+  (def expected (scalar-hash s))
+  (def actual (hash s))
+  (assert (= expected actual)
+          (string (length s) " bytes: expected " expected ", got " actual)))
+
+# BENDER_PRF has no config bit. Probe only lengths outside the block path.
+(if (or (= (hash "") 5381) (= (hash "abc") (scalar-hash "abc")))
+  (do
+    (def data (buffer/new 8192))
+    (for i 0 8192
+      (buffer/push-byte data (band (+ (* i 73) (div i 256)) 255)))
+    (check-hash "abc")
+    (each n [0 1 2 15 16 17 255 256 257 510 511 512 513 527 528 529 1023 1024 1025 8192]
+      (check-hash (string/slice data 0 n)))
+    # Every scalar tail length and every source alignment modulo 16.
+    (for offset 0 16
+      (each base [513 4096]
+        (def width (+ base offset))
+        (check-hash (string/slice data offset (+ offset width)))))
+    (check-hash (string/repeat "\x00" 2048))
+    (check-hash (string/repeat "\xff" 2049))
+    (compwhen (dyn 'peg/match)
+      (def captured (first (peg/match '(* 3 (capture 4097)) (string data))))
+      (assert (= captured (string/slice data 3 4100)))
+      (check-hash captured)))
+  (eprint "Skipping polynomial reference: both short hashes differ (expected with BENDER_PRF)."))
+
+(end-suite)

@@ -127,10 +127,27 @@ uint32_t bender_hash_mix(uint32_t input, uint32_t more) {
 
 int32_t bender_string_calchash(const uint8_t *str, int32_t len) {
     if (NULL == str || len == 0) return 5381;
-    const uint8_t *end = str + len;
+    int32_t remaining = len;
     uint32_t hash = 5381;
-    while (str < end)
-        hash = (hash << 5) + hash + *str++;
+    if (len >= 512) {
+        /* Each lane advances by 33^16 mod 2^32. Lane 15 carries the seed
+         * because it represents the hash position at a block boundary.
+         * AI-authored by OpenAI GPT-6.3 Astra. */
+        uint32_t lanes[16] = {0};
+        lanes[15] = hash;
+        for (; remaining > 16; remaining -= 16, str += 16) {
+            for (int i = 0; i < 16; i++)
+                lanes[i] = lanes[i] * UINT32_C(0x92d9e201) + str[i];
+        }
+        /* Fold in one reserved byte so all 16 lanes have a multiplier. */
+        hash = *str++;
+        remaining--;
+        uint32_t power = 33u;
+        for (int i = 15; i >= 0; i--, power *= 33u)
+            hash += lanes[i] * power;
+    }
+    for (int32_t i = 0; i < remaining; i++)
+        hash = (hash << 5) + hash + str[i];
     hash = bender_hash_mix(hash, (uint32_t) len);
     return (int32_t) hash;
 }
