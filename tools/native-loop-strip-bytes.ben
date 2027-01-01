@@ -109,6 +109,7 @@
     (when table-id
       (def base (string "nxls_e" table-id "_"))
       (out "uint8_t nxls_lookup_[256];")
+      (out "#ifdef NXLS_BYTE_LANES\nunsigned nxls_lo_ = 192, nxls_hi_ = 0;\n#endif")
       (out "nxls_span_ok_ &= " base " != NULL && nxls_n" table-id "_ >= 256;")
       (disjoint out buf base "256 * sizeof(Bender)")
       (out "if (nxls_span_ok_) for (unsigned j = 0; j < 256; ++j) {")
@@ -117,9 +118,62 @@
       (out "  int64_t k = nxls_key_(bender_unwrap_number(v));")
       (out "  if ((uint64_t)k > 255) { nxls_span_ok_ = 0; break; }")
       (out "  nxls_lookup_[j] = (uint8_t)k;")
+      (out "#ifdef NXLS_BYTE_LANES")
+      (out "  if (k != j) { if (j < nxls_lo_) nxls_lo_ = j; nxls_hi_ = j; }")
+      (out "#endif")
       (out "}"))
     (out "#endif"))
   span)
+
+(defn- scan [out stops]
+  # A comparison produces 0xff or zero per byte. Narrowing each pair
+  # by four gives a nibble per lane in little-endian input order.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def pair (= 2 (length stops)))
+  (when pair
+    (out "#ifdef NXLS_BYTE_LANES")
+    (out "  if (run >= 8) {")
+    (out "    int64_t k = 0;")
+    (out "    while (k + 16 <= run) {")
+    (out "      uint8x16_t v = vld1q_u8(from + k);")
+    (out "      uint8x16_t hit = vorrq_u8(vceqq_u8(v, vdupq_n_u8(" (string (stops 0)) ")),")
+    (out "                                vceqq_u8(v, vdupq_n_u8(" (string (stops 1)) ")));")
+    (out "      uint8x8_t bits = vshrn_n_u16(vreinterpretq_u16_u8(hit), 4);")
+    (out "      uint64_t mask = vget_lane_u64(vreinterpret_u64_u8(bits), 0);")
+    (out "      if (mask) { run = k + __builtin_ctzll(mask) / 4; k = run; break; }")
+    (out "      k += 16;")
+    (out "    }")
+    (out "    for (; k < run; ++k) if (from[k] == " (string (stops 0)) " || from[k] == "
+         (string (stops 1)) ") { run = k; break; }")
+    (out "  }\n#else"))
+  (each marker stops
+    (out "  if (run >= 8) {")
+    (out "    const uint8_t *hit = __builtin_memchr(from, " (string marker) ", (size_t)run);")
+    (out "    if (hit) run = hit - from;")
+    (out "  }"))
+  (when pair (out "#endif")))
+
+(defn- translate [out forward]
+  # The start is at most 192. Every index below it wraps to >=64
+  # after byte subtraction. TBX keeps the original byte there and
+  # above the window. A final overlapping store is identical because
+  # the buffers are disjoint. AI-authored by OpenAI GPT-6.3 Astra.
+  (out "#ifdef NXLS_BYTE_LANES")
+  (out "    if (nxls_hi_ < nxls_lo_ + 64 && run >= 16) {")
+  (out "      uint8x16x4_t table = vld1q_u8_x4(nxls_lookup_ + nxls_lo_);")
+  (out "      uint8x16_t base = vdupq_n_u8((uint8_t)nxls_lo_);")
+  (out "      for (int64_t j = 0;;) {")
+  (if forward
+    (out "        uint8x16_t x = vld1q_u8(from + j);")
+    (do
+      (out "        uint8x16_t x = vrev64q_u8(vld1q_u8(from - j - 15));")
+      (out "        x = vextq_u8(x, x, 8);")))
+  (out "        vst1q_u8(to + j, vqtbx4q_u8(x, table, vsubq_u8(x, base)));")
+  (out "        if (j + 16 >= run) break;")
+  (out "        j += 16;")
+  (out "        if (j + 16 > run) j = run - 16;")
+  (out "      }")
+  (out "    } else\n#endif"))
 
 (defn emit [out span]
   (def {:buf buf :src src :length n :index i :bound bound :counter counter :lookup lookup} span)
@@ -138,19 +192,17 @@
   (when counter
     (out "  int64_t pos = nxls_key_(" counter ");")
     (out "  if (pos < 0) run = 0;")
-    (out "  if (run >= nxls_limit_ - pos) run = nxls_limit_ - pos - 1;"))
+    # The equality iteration itself is the reserved scalar replay.
+    (out "  if (run > nxls_limit_ - pos) run = nxls_limit_ - pos;"))
   (out "  const uint8_t *from = " src " + " i "l;")
-  (each marker (span :stops)
-    (out "  if (run >= 8) {")
-    (out "    const uint8_t *hit = __builtin_memchr(from, " (string marker) ", (size_t)run);")
-    (out "    if (hit) run = hit - from;")
-    (out "  }"))
+  (scan out (span :stops))
   (out "  if (run >= 8) {")
   (out "    --run; /* Leave one proven iteration to rebuild all frame slots. */")
   (out "    uint8_t *to = " buf "->data + " buf "->count;")
   (if (and bound (not lookup))
     (out "    __builtin_memcpy(to, from, (size_t)run);")
-    (do (out "#if defined(__clang__)\n#pragma clang loop unroll_count(8)\n#endif")
+    (do (when lookup (translate out bound))
+        (out "#if defined(__clang__)\n#pragma clang loop unroll_count(8)\n#endif")
         (out "    for (int64_t j = 0; j < run; ++j) to[j] = "
              (if lookup "nxls_lookup_[" "") "from[" (if bound "j" "-j") "]" (if lookup "]" "") ";")))
   (out "    " buf "->count += (int32_t)run;")

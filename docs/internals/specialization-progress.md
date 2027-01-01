@@ -848,3 +848,30 @@ output and suspended caller frame with the VM for growing and preallocated
 buffers, exceptional operands, invalid limits, GC, timeslicing and forced
 fallback. The table probe checks the independent [slice batch](slice-hit.md)
 limits, identity of the final string and the eight-hit control.
+
+## Scanning and translating byte spans
+
+On little-endian ARM64 with Clang, the
+[byte span emitter](../../tools/native-loop-strip-bytes.ben) checks
+two delimiter bytes in one pass over complete 16-byte windows. The
+first nonzero nibble in the combined comparison identifies the first
+delimiter. The scalar loop handles a short tail and both delimiter arms.
+
+For a lookup, all 256 entries still have to decode as bytes. If the
+entries that change their index fit within one 64-byte interval, a
+four-register table translates 16 bytes at a time. Its base is at most
+192, so subtracting it from any lower byte wraps to an index of at
+least 64. `TBX` preserves the input at every index outside the interval.
+Descending walks reverse the input lanes before translation. A final
+overlapping window writes the same values to the overlap; the existing
+disjointness checks exclude any alias with input or table storage.
+Poll and capacity limits cover the whole run. One scalar iteration
+restores all temporaries and can take the counter's equality branch.
+
+Run `make CC=clang NATIVE_EXECUTORS=1 test-wpo-byte-path` on the clean
+native build above. The probe checks both delimiter orders, every byte
+value, forward and reverse translation, map changes, narrow and wide
+intervals, growth, suspension, deoptimization, GC and telemetry.
+`BENDER_BYTE_SCALAR` at C compilation keeps scalar spans, and
+`BENDER_WPO_BYTE_SPANS=0` during generation disables spans entirely.
+Implementation and probes AI-authored by OpenAI GPT-6.3 Astra.

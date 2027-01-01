@@ -84,6 +84,12 @@
                       (out "static Bender " (info :cname) "_wrapper(int32_t argc, Bender *argv);")
                       (out (info :proto) ";"))))))))))
   (out "#include <bender-native-helper.h>")
+  # Both the scanner and translator operate on complete 16-byte windows.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (when (and (= "1" (os/getenv "BENDER_WPO_BYTE_SPANS"))
+             (some |(not (empty? (get-in $ [:calls-cx :priv-bufs] {}))) (values plans)))
+    (out "#if defined(__clang__) && defined(__ARM_NEON) && defined(__AARCH64EL__) && !defined(BENDER_BYTE_SCALAR)")
+    (out "#include <arm_neon.h>\n#define NXLS_BYTE_LANES 1\n#endif"))
   (if (priv-on?) ((priv-emit-fn 'prelude-emit) out plans)))
 
 (defn emit-entry
