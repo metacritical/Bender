@@ -3,13 +3,16 @@
 # the object that uses them. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./helper :as h)
 
-(defn libraries [platform arch]
-  (if (and (= platform :linux) (= arch :arm))
-    ["-lm" "-lpthread" "-ldl" "-latomic"]
-    ["-lm" "-lpthread" "-ldl"]))
+(defn libraries [platform arch &opt ucontext]
+  (def extra
+    (cond (not= platform :linux) []
+          (= arch :arm) ["-latomic"]
+          (has-value? [:s390 :s390x] arch) (filter |(not (empty? $)) (string/split " " (or ucontext "")))
+          []))
+  ["-lm" "-lpthread" "-ldl" #@extra])
 
 (def cc (os/getenv "CC" "cc"))
-(def libs (libraries (os/which) (os/arch)))
+(def libs (libraries (os/which) (os/arch) (os/getenv "BENDER_UCONTEXT_LIBS")))
 (def runner (filter next (string/split " " (os/getenv "SUBRUN" ""))))
 
 (defn build [dir &opt runtime flags]

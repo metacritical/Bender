@@ -67,7 +67,9 @@
     (++ pos))
   (when (matches-at? argv pos ["-lm" "-lpthread"])
     (+= pos 2)
-    (if (and (not macos) (= "-latomic" (get argv pos))) (inc pos) pos)))
+    # Stock Linux ARM and s390 builds have one additional runtime library.
+    # Keep custom link options on the serial path. AI-authored by OpenAI GPT-6.3 Astra.
+    (if (and (not macos) (has-value? ["-latomic" "-lucontext"] (get argv pos))) (inc pos) pos)))
 
 (defn plan
   ``Split stock native AOT argv, or return nil to use the serial driver.
