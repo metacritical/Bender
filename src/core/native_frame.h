@@ -29,8 +29,8 @@ void bender_native_calls_code_mutated(void);
 
 /* AI-authored (P10 Phase C): boundary recorders (vm.c), also declared in
  * the public bender-native-frame.h for generated code. */
-void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc);
-void bender_profile_record_return(BenderFunction *func, Bender retval);
+BENDER_API void bender_profile_record_call(BenderFunction *func, const Bender *argv, int32_t argc);
+BENDER_API void bender_profile_record_return(BenderFunction *func, Bender retval);
 
 /* AI-authored (nursery Step 2): NfCtx.ytop for a native entry on fiber f
  * (gc_young_pages.c): f->young_top when an inline young birth in generated

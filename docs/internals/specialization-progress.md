@@ -153,6 +153,14 @@ test checks five refusals with `FE_DIVBYZERO` already set. A separate
 UBSan differential experiment checked 528,384 inputs. Timings before
 this correction remain diagnostic.
 
+2027-01-01: `55e7642e9` passed the 12 focused suites, linked table
+and byte-path tests, and all checksums in both diagnostic panels.
+`aa34055e1` addresses speculative FP status. Also aligned the two
+internal native profiling declarations with their exported definitions.
+Clang targeting Windows rejected the earlier declarations with
+`-Werror` and accepted the corrected declarations for x86, x64 and
+ARM64. This was a declaration check; MSVC CI is still needed.
+
 Next: clean qualification and fresh matched timings, including a
 second run without the baseline executable. Check the backend, actual
 entry, separate library variants and remaining performance gaps.
