@@ -8,7 +8,8 @@ This tracks compiler work alongside the frontend roadmap. It does not change def
 
 - [x] Locate the semantic SSA solver (`early-inter-flow.ben`, `early-inter-worklist.ben`)
   and separate it from the native ABI inference in `callgraph-inference.ben`.
-- [ ] Extend interprocedural facts; test recursion, mixed callers, unknown edges and budgets.
+- [x] Propagate nonnegative bitmask bounds across calls with merged numeric inputs.
+- [ ] Extend interprocedural facts further; test recursion, mixed callers, unknown edges and budgets.
 - [ ] Carry unboxed arguments, results and captures across proven calls; test invalidation.
 - [ ] Specialize by argument types with bounded variants and a generic fallback.
 
@@ -42,3 +43,12 @@ Record failures and regressions before considering default changes.
 
 2027-01-01: Started Phase 1. The existing solver already propagates facts through
 known fixed-arity calls and widens escaping parameters. Inspect transfer functions next.
+
+2027-01-01: `084009a46` extends `early-facts.ben` for `band` with a proven
+nonnegative integer constant on either side. Bounds describe normal returns only.
+The existing finite grid rounds 255 outward to 256; no change to throw behavior.
+Clean `NATIVE_EXECUTORS=1 DIRECT_JIT_LOOPS=1` build reported `1.0.0-084009a46`.
+`BENDER_NO_PROFILE=1 build/bender test/suite-wpo-inter-flow.ben`: 143/143 passed,
+including reversed graph order, two callers, forwarding, zero and negative masks.
+Full `make test` started. No timing or native entry claim. Next: examine where
+call representation selection loses integer facts at argument and result joins.
