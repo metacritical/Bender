@@ -549,8 +549,14 @@ exercises `bounds` with the interval proof; use its earlier revision
 at `629824da2` for the previous `bounds` control. This is one workload.
 All five integer array switches remain opt-in.
 
+Additional linked checks exercise the source endpoint with both arrays
+of length three. The guard leaves the frame at the comparison, and the
+VM executes two stores before reporting the invalid read. The fixture
+also interrupts at each of three reads and three backedges, verifies
+the saved slots and resume flags, mutates arrays while suspended, runs
+GC and checks that resumed execution observes the next unread value
+without repeating an earlier store.
+
 Next: carry proven ranges across more call boundaries, reduce boxed
 rotation costs and extend bounds and constant divisor proofs to direct
 AOT and JIT.
-Keep direct entry, profile-guided branch execution and JIT entry
-as separate checks. Continue the frontend roadmap independently.

@@ -269,7 +269,8 @@ static void indices(BenderTuple pair, double key, int budget, int at, int calls,
  * and one backedge. Stop after the guard or just before either poll.
  * Use distinct lengths so dst can require growth while src remains valid.
  * AI-authored by OpenAI GPT-6.3 Astra. */
-static void interval(BenderTuple pair, int limit, int budget, int at, int stores) {
+static void interval(BenderTuple pair, int limit, int budget, int at, int stores,
+                     int nsrc, int interrupt) {
     BenderFunction *caller = bender_unwrap_function(pair[0]);
     BenderFunction *leaf = bender_unwrap_function(pair[1]);
     BenderFuncDef *d = caller->def;
@@ -284,7 +285,7 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
     assert(!memcmp(d->bytecode, layout, sizeof layout));
     BenderArray *dst = bender_array(3), *src = bender_array(5);
     for (int i = 0; i < 3; ++i) bender_array_push(dst, bender_wrap_integer(-9));
-    for (int i = 0; i < 5; ++i) bender_array_push(src, bender_wrap_integer(9 + 3 * i));
+    for (int i = 0; i < nsrc; ++i) bender_array_push(src, bender_wrap_integer(9 + 3 * i));
     Bender args[] = {bender_wrap_array(dst), bender_wrap_array(src), bender_wrap_integer(limit)};
     BenderFiber *f = bender_fiber(caller, 256, 3, args);
     bender_gcroot(bender_wrap_fiber(f));
@@ -292,7 +293,8 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
     bender_gcroot(args[1]);
     Bender *s = f->data + f->frame;
     BenderStackFrame *frame = bender_fiber_frame(f);
-    s[3] = s[4] = bender_wrap_integer(0);
+    s[3] = bender_wrap_integer(0);
+    s[4] = bender_wrap_integer(interrupt ? 2 : 0);
     s[5] = bender_wrap_integer(3);
     s[6] = bender_wrap_true();
     for (int i = 7; i < 11; ++i) s[i] = bender_wrap_integer(-77);
@@ -315,8 +317,8 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
     expected[9] = bender_wrap_integer(stores);
     if (stores) expected[10] = bender_wrap_integer(9 + 3 * stores);
     assert(!memcmp(s, expected, sizeof expected));
-    assert(dst->count == 3 && src->count == 5);
-    for (int i = 0; i < 5; ++i) {
+    assert(dst->count == 3 && src->count == nsrc);
+    for (int i = 0; i < nsrc; ++i) {
         assert(src->data[i].u64 == bender_wrap_integer(9 + 3 * i).u64);
         int value = i < stores ? 12 + 3 * i : (i ? 9 + 3 * i : 10);
         if (i < 3) assert(dst->data[i].u64 == bender_wrap_integer(value).u64);
@@ -328,11 +330,38 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
     frame->pc = pc;
     d->native_code = leaf->def->native_code = NULL;
     Bender resumed;
-    assert(bender_continue(f, bender_wrap_nil(), &resumed) == BENDER_SIGNAL_OK);
-    assert(resumed.u64 == bender_wrap_integer(30).u64);
-    assert(dst->count == limit && src->count == 5);
-    for (int i = 0; i < limit; ++i)
-        assert(dst->data[i].u64 == bender_wrap_integer(12 + 3 * i).u64);
+    if (interrupt) {
+        /* Stop at the uncharged poll on the final outer pass. A later writer
+         * would hide a replayed store. AI-authored by OpenAI GPT-6.3 Astra. */
+        bender_vm.quantum = 1;
+        bender_vm.quantum_inherit = 1;
+        assert(bender_continue(f, bender_wrap_nil(), &resumed) == BENDER_SIGNAL_INTERRUPT);
+        assert(bender_vm.quantum_remaining == 0);
+        assert(bender_fiber_frame(f)->pc == pc && f->stacktop == f->stackstart);
+        const int flags = BENDER_FIBER_RESUME_NO_USEVAL | BENDER_FIBER_RESUME_NO_SKIP;
+        assert((f->flags & flags) == flags);
+        assert(!memcmp(f->data + f->frame, expected, sizeof expected));
+        bender_vm.quantum = 0;
+        if (stores) bender_putindex(args[0], stores - 1, bender_wrap_integer(-71));
+        if (stores < limit) bender_putindex(args[1], stores + 1, bender_wrap_integer(83));
+        bender_collect();
+    }
+    if (nsrc == limit) {
+        assert(bender_continue(f, bender_wrap_nil(), &resumed) == BENDER_SIGNAL_ERROR);
+        assert(bender_fiber_frame(f)->pc == d->bytecode + 13);
+        assert(dst->count == 3 && dst->data[0].u64 == bender_wrap_integer(12).u64);
+        assert(dst->data[1].u64 == bender_wrap_integer(15).u64);
+        assert(dst->data[2].u64 == bender_wrap_integer(15).u64);
+    } else {
+        assert(bender_continue(f, bender_wrap_nil(), &resumed) == BENDER_SIGNAL_OK);
+        assert(resumed.u64 == bender_wrap_integer(interrupt ? 10 : 30).u64);
+        assert(dst->count == limit && src->count == nsrc);
+        for (int i = 0; i < limit; ++i) {
+            int val = interrupt && i == stores - 1 ? -71 :
+                      interrupt && i == stores ? 83 : 12 + 3 * i;
+            assert(dst->data[i].u64 == bender_wrap_integer(val).u64);
+        }
+    }
     d->native_code = &CALLER;
     leaf->def->native_code = &LEAF;
     bender_gcunroot(args[0]);
@@ -350,11 +379,15 @@ int main(int argc, char **argv) {
     bender_gcroot(functions);
     BenderTuple pair = bender_unwrap_tuple(functions);
 #if defined(INTERVAL)
-    interval(pair, 4, 100, 10, 0);
+    interval(pair, 4, 100, 10, 0, 5, 0);
+    interval(pair, 3, 100, 10, 0, 3, 0);
     for (int i = 0; i < 3; ++i) {
-        interval(pair, 3, 10 + 2 * i, 13, i);
-        interval(pair, 3, 11 + 2 * i, 16, i + 1);
+        for (int interrupt = 0; interrupt <= 1; ++interrupt) {
+            interval(pair, 3, 10 + 2 * i, 13, i, 5, interrupt);
+            interval(pair, 3, 11 + 2 * i, 16, i + 1, 5, interrupt);
+        }
     }
+    puts("PASS retained intervals: source endpoint, six interrupts, mutation and GC");
     puts("PASS retained intervals: guard, read and backedge PCs, slots, polls and VM growth");
 #elif defined(INDICES)
     indices(pair, -0.0, 100, 5, 0, 0);
