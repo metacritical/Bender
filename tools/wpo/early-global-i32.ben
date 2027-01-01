@@ -4,6 +4,9 @@
 (import ./early-verify :as verifier)
 
 (def- checked-arithmetic {:add true :sub true})
+# Signed bitwise results stay in range, but both operands and all their
+# peers must pass the width proof. AI-authored by OpenAI GPT-6.3 Astra.
+(def- signed-ops (merge checked-arithmetic verifier/bitwise))
 
 (defn- literal? [x]
   (and (not (abstract? x)) (number? x)
@@ -61,14 +64,14 @@
             (and (= root path) guarded (guarded id)) (put specs node [:seed []])
             (closed path) (put specs node [:parameter []])))
 
-        (or (= :phi op) (proof/forward? row) (checked-arithmetic op) (verifier/comparison op))
+        (or (= :phi op) (proof/forward? row) (signed-ops op) (verifier/comparison op))
         (do
           (def inputs (map |[path $] args))
           (each input inputs (link input node))
           (cond
             (verifier/comparison op)
             (when (and visible? (numeric-ops node)) (put specs node [:all inputs]))
-            (checked-arithmetic op)
+            (signed-ops op)
             (when (and numeric-slot? (numeric-ops node)) (put specs node [:all inputs]))
             numeric-slot? (put specs node [:merge inputs])))
 
@@ -134,7 +137,7 @@
         (put counts node (if (= :all kind) (length inputs) 1))
         (each input inputs (append! users input node)))))
   # Ground a loop from an actual definition. Merge cycles may start with
-  # one grounded arm; arithmetic and comparisons need both inputs.
+  # one grounded arm; binary operations need both inputs.
   (while (not (empty? pending))
     (def dependents (get users (array/pop pending) []))
     (spend (+ 1 (length dependents)))

@@ -95,10 +95,15 @@ static inline int machine_i32_fp_ok(void) {
           :return
           (unless (= root path)
             (need (= (first inputs) (true? (results path))) :i32-return))
-          (when (or output (some identity inputs))
-            (need (and (= :numeric (ins :form)) (= [true true] (tuple #@inputs))) :i32-inputs)
+          # Bitwise sites require three raw widths even if the candidate
+          # omits the entire component. AI-authored by OpenAI GPT-6.3 Astra.
+          (when (or output (check/bitwise op) (some identity inputs))
+            (need (= :numeric (ins :form)) :i32-inputs)
+            (need (= [true true] (tuple #@inputs)) :i32-inputs)
             (def site [path ((first defs) :id)])
-            (if output
+            (cond
+              (check/bitwise op) (need output :i32-operation)
+              output
               (do
                 (need (or (= :add op) (= :sub op)) :i32-operation)
                 (put overflow site true))

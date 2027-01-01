@@ -9,6 +9,7 @@
 (def- arithmetic {:add true :sub true :mul true :div true})
 (def- comparisons {:lt true :eq true :gt true :lte true :gte true :neq true})
 (def- primitive-heads [+ - * / < = > <= >= not=])
+(def- integer-heads [#@primitive-heads band bor bxor])
 (def- forwards {:read true :bind true :move true})
 (def- terminators {:branch true :jump true :return true})
 (def- graph-fields {:path true :source true :blocks true :values true :loops true})
@@ -43,7 +44,7 @@
   (def work @[])
   (var valid true)
   (each row rows
-    (when (or (arithmetic (row :op)) (comparisons (row :op)))
+    (when (verifier/binary? (row :op))
       (array/concat work (row :args))))
   (while (not (empty? work))
     (def id (array/pop work))
@@ -54,12 +55,16 @@
       (cond
         (= :param op) (put required (row :index) true)
         (or (forwards op) (= :phi op)) (array/concat work (row :args))
-        (arithmetic op) nil
+        (or (arithmetic op) (verifier/bitwise op)) nil
         (and (= :const op) (number? (row :literal))) nil
         (do (set valid false) (break)))))
   (when valid (keys required)))
 
-(defn- leaf [graph]
+(defn- leaf [graph &opt bitwise?]
+  # A bytecode-paired machine tail may request bitwise rows for its guard
+  # summary. Ordinary inline candidates retain the original whitelist.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def heads (if bitwise? integer-heads primitive-heads))
   (def rows (graph :values))
   (def blocks (graph :blocks))
   (when (and (<= 1 (length rows) max-leaf-values) (<= 1 (length blocks) (length rows))
@@ -83,13 +88,14 @@
                             (let [literal (row :literal)]
                               (or (number? literal) (boolean? literal)
                                   (and (nil? literal) (= :nil (row :type)))
-                                  (and (has-value? primitive-heads literal)
+                                  (and (has-value? heads literal)
                                        (empty? ((checked :uses) (row :id))))))
                             (forwards op) (= 1 (length args))
                             (terminators op)
                             (do (put ends (row :block) true)
                                 (if (= :return op) (do (++ returns) (= 1 (length args))) true))
-                            (or (= :phi op) (arithmetic op) (comparisons op)))))
+                            (or (= :phi op) (if bitwise? (verifier/binary? op)
+                                              (or (arithmetic op) (comparisons op)))))))
                    rows)
               (= 1 returns) (all identity ends))
         (when-let [numbers (numeric-parameters rows)]
@@ -290,10 +296,10 @@
   contain only parameters and forwards to the tail call. Strip only the
   proved intermediate closure and its aliases. The native entry must enforce
   the call's guards and restart with the original boxed frame on any miss.`
-  [caller callee call-id closure-ids]
+  [caller callee call-id closure-ids &opt bitwise?]
   (try
     (do
-      (def body (leaf callee))
+      (def body (leaf callee bitwise?))
       (require! (and body (modeled? caller)) :inline-leaf)
       (def site [(caller :path) call-id])
       (def expanded (rewrite-graph caller {site body} {site true}))

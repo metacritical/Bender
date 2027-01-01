@@ -156,7 +156,7 @@
     (-= remaining amount)
     (need (>= remaining 0) :global-storage-budget)))
 
-(defn- guarded-boundaries [batch boundaries functions targets variant spend]
+(defn- guarded-boundaries [batch boundaries functions targets variant spend bitwise?]
   (def [path ids kind] variant)
   (def info (functions path))
   (need (nil? (get-in info [:graph :ignored-rest])) :global-storage-open-arity)
@@ -172,7 +172,7 @@
   (def entries (boundaries :entries))
   (def boxed-bindings (boundaries :boxed-bindings))
   (if (= kind :region)
-    (proof/close-guarded-region! batch functions targets path entries boxed-bindings spend)
+    (proof/close-guarded-region! batch functions targets path entries boxed-bindings spend bitwise?)
     (proof/check-guarded-leaf! info boxed-bindings spend))
   (put entries path {:open? false :opaque? false :guarded-params (table/to-struct guards)}))
 
@@ -183,12 +183,15 @@
       (def {:paths paths :functions functions :options opts :basis basis :boundaries boundaries}
         (prepare batch solution options spend variant))
       (def targets (solution :targets))
-      (when variant (guarded-boundaries batch boundaries functions targets variant spend))
+      (def flags (switches))
+      # Only the optional closed-call pass can discharge the extra signed
+      # operand obligation. AI-authored by OpenAI GPT-6.3 Astra.
+      (def bitwise? (if (= :region (get variant 2)) (if (> (length paths) 1) (flags :i32))))
+      (when variant (guarded-boundaries batch boundaries functions targets variant spend bitwise?))
       (def numbers (proof/prove paths functions targets (boundaries :entries) basis spend))
       (when variant (need (numbers [(variant 0) :result]) :global-storage-variant-result))
       (proof/audit-effects paths functions (boundaries :entries) numbers spend)
-      (def base (storage-cut/select paths functions targets boundaries numbers opts spend basis))
-      (def flags (switches))
+      (def base (storage-cut/select paths functions targets boundaries numbers opts spend basis nil bitwise?))
       # The optional proof and cut share separate fuel. A refusal keeps the
       # original cut; the switch marker stays outside the profile basis.
       # AI-authored by OpenAI GPT-6.2 Sol Fast.
@@ -324,7 +327,10 @@
    local forwards may reach capture-free lexical children, whose signatures
    follow the whole-batch cut. The same length proof and boxed builtin ABI
    as in solve-guarded apply in each member. Length sites are not lexical
-   targets. Unproved effects or a nonnumeric root result refuse the plan.
+   targets. With BENDER_WPO_GLOBAL_I32=1 a multi-body region may also
+   price numeric band/bor/bxor sites. Their normal result is numeric;
+   execution still requires signed i32 proof of both inputs at every site.
+   Unproved effects or a nonnumeric root result refuse the plan.
    Check the root guards and retain the original boxed entry for fallback.
    The plan grants no machine lowering or native admission.`
   [batch path ids &opt options]

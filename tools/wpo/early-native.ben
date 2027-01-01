@@ -76,7 +76,7 @@
 
 (defn- tail-plan [thunk batch reference feedback]
   (def machine-proof (when (= "1" (os/getenv "BENDER_WPO_MACHINE_TAIL"))
-                       (inline-tail/check batch reference true)))
+                       (inline-tail/check batch reference true (= "1" (os/getenv "BENDER_WPO_GLOBAL_I32")))))
   (def machine
     (when (get machine-proof :ok)
       (machine-tail/emit batch reference machine-proof (numeric-demands ((batch 2) :values)) feedback)))

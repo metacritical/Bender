@@ -6,6 +6,8 @@
 (def- natural? contract/natural?)
 (def arithmetic {:add "+" :sub "-" :mul "*" :div "/"})
 (def comparison {:lt "<" :eq "==" :gt ">" :lte "<=" :gte ">=" :neq "!="})
+(def- numeric (merge arithmetic comparison))
+(def bitwise {:band "&" :bor "|" :bxor "^"})
 
 (defn- plain-struct? [x] (and (struct? x) (nil? (struct/getproto x))))
 
@@ -55,7 +57,7 @@
   (when (number? value)
     (need (= (literal :number-bits) (literal-bits value)) :machine-c-literal)))
 
-(defn- check-op [ins path block index args targets]
+(defn- check-op [ins path block index args targets bitwise?]
   (def {:id id :succ successors :edge edge} block)
   (def {:op op :uses uses :defs defs} ins)
   (def from (storage uses))
@@ -115,9 +117,11 @@
     (cond
       (or (= op :move) (= op :box-number) (= op :unbox-number))
       (do (shape 1 1) (need (transfer? op (from 0) (to 0)) :machine-c-conversion))
-      (or (arithmetic op) (comparison op))
+      (or (numeric op) (if bitwise? (bitwise op)))
       (do
         (shape 2 1)
+        (when (bitwise op)
+          (need (= op (get-in ins [:origin :ssa-op])) :machine-c-bitwise))
         (need (and (= :numeric (ins :form)) (= [:number :number] from)
                    (= [(if (comparison op) :boxed :number)] to)) :machine-c-numeric))
       (error :machine-c-op))))
@@ -211,7 +215,7 @@
   (need (and (= expected (get-in maps [:recovery edge]))
              (= record (contract/recovery expected operands spend))) :machine-c-recovery))
 
-(defn- check-body [cfg args targets spend maps]
+(defn- check-body [cfg args targets spend maps bitwise?]
   (def {:path path :blocks blocks :order order :operands operands} cfg)
   (need (and (tuple? blocks) (<= 1 (length blocks) 512)
              (tuple? order) (= (length blocks) (length order)) (= 0 (first order))
@@ -259,7 +263,7 @@
           (need (= index (- (length instructions) 2)) :machine-c-copies)))
       (when (and edge (not (or (= :poll op) (= :parallel-copy op) (= :jump op))))
         (error :machine-c-edge))
-      (when-let [site (check-op ins path block index args targets)]
+      (when-let [site (check-op ins path block index args targets bitwise?)]
         (array/push sites site))
       # Capture records the resolved builtin alongside a lowered primitive.
       # No live function literal may be synthesized from its compiler object.
@@ -281,11 +285,15 @@
   (live/analyze cfg spend)
   sites)
 
-(defn check [functions root &opt maps]
+# Only the C region emitter opts into bitwise MIR shapes. It must still
+# prove all three widths before emitting each site. Physical and frame
+# consumers keep their existing opcode set. AI-authored by OpenAI GPT-6.3 Astra.
+(defn check [functions root &opt maps allow-bitwise?]
   (need (and (plain-struct? functions) (<= 1 (length functions) 64)
              (path? root) (has-key? functions root)) :machine-c-region)
   (def spend (contract/budget 1048576))
   (def paths (tuple #@(sort (keys functions))))
+  (def bitwise? (if (true? allow-bitwise?) (> (length paths) 1)))
   (def targets (table/to-struct (zipcoll paths (map |(check-abi $ (functions $)) paths))))
   (def sites @[])
   (def pending @[root])
@@ -294,7 +302,7 @@
     (def path (array/pop pending))
     (unless (seen path)
       (put seen path true)
-      (each site (check-body ((functions path) :cfg) (targets path) targets spend maps)
+      (each site (check-body ((functions path) :cfg) (targets path) targets spend maps bitwise?)
         (when (= :call (site :kind)) (array/push pending (site :target)))
         (array/push sites site))))
   (need (= (length paths) (length seen)) :machine-c-region)

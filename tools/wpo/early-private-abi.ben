@@ -51,14 +51,20 @@
    :abi (assoc entry :target target :clobbers [:volatile]
                      :args (tuple [:boxed :callee] #@(entry :args)))})
 
-(defn- numeric-op [frame id path numbers]
+(defn- numeric-op [frame id path numbers integer]
   (def row (get-in frame [:graph :values id]))
   (def op (get row :op))
   (def args (get row :args))
-  (need (and (or (verifier/arithmetic op) (verifier/comparison op))
-             (= 2 (length args))
+  # A binary64 cut alone cannot authorize a bitwise operation. The C
+  # consumer rechecks the complete machine component before emission.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (need (and (verifier/binary? op) (= 2 (length args))
              (all (fn [input] (true? (numbers [path input]))) args)) :region-numeric-op)
-  (need (= (if (verifier/arithmetic op) :number :boxed) (get-in frame [:storage id]))
+  (when (verifier/bitwise op)
+    (defn signed? [input] (true? (get-in integer [:values [path input]])))
+    (need (and (true? (get integer :ok)) (signed? id)) :region-numeric-op)
+    (need (all signed? args) :region-numeric-op))
+  (need (= (if (verifier/comparison op) :boxed :number) (get-in frame [:storage id]))
         :region-numeric-op))
 
 (defn- check-unbox [conversion frame site numbers]
@@ -162,7 +168,7 @@
     (def [path id] site)
     (when (visited path)
       (need (true? enabled) :region-numeric-op)
-      (numeric-op (members path) id path numbers)
+      (numeric-op (members path) id path numbers (selection :i32))
       (put (get-in members [path :options :numeric-ops]) id true)))
   (def seen @{})
   (def conversions (selection :conversions))

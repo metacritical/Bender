@@ -78,8 +78,9 @@
    closure is eligible. Arithmetic and loops require deferred polls and
    transactional FP recovery. The machine consumer can also admit one-block
    children and uses the original :call-id and :child-polls for its separate
-   bodies.`
-  [batch reference &opt machine]
+   bodies. Only a machine caller requesting the signed bitwise proof can
+   include band/bor/bxor in the flattened guard summary.`
+  [batch reference &opt machine bitwise?]
   (try
     (do
       (need (and (= 3 (length batch)) (= [0] ((batch 1) :path)) (= [0 0] ((batch 2) :path))
@@ -93,7 +94,7 @@
       (need (verified :ok) (verified :reason))
       (def shape (caller-shape caller reference callee child machine))
       (def call (shape :call-id))
-      (def flat (inliner/flatten-tail (shape :caller) child call (shape :closures)))
+      (def flat (inliner/flatten-tail (shape :caller) child call (shape :closures) (if machine bitwise?)))
       (need (flat :ok) (flat :reason))
       (def result (if machine (assoc flat :call-id call :child-polls (get verified :polls {})
                                           :arguments shape) flat))

@@ -272,6 +272,13 @@ static int machine_unbox(Bender box, double *out) {
     (cond
       (or (= :move op) (= :box-number op) (= :unbox-number op))
       (emit-transfer line op src dst)
+      (check/bitwise op)
+      (do
+        # Missing, disabled or stale i32 selection must refuse this region
+        # before any C escapes. AI-authored by OpenAI GPT-6.3 Astra.
+        (contract/need (= :i32 (kind (first defs)) (kind (first uses)) (kind (last uses)))
+                       :machine-c-bitwise)
+        (line dst " = " src " " (check/bitwise op) " " (inputs 1) ";"))
       (= :i32 (kind (first defs)))
       (do
         (line "{")
@@ -496,7 +503,7 @@ static int machine_unbox(Bender box, double *out) {
   (def name (or export-name "bender_ssa_machine"))
   (contract/need (and (string? name) (<= (length name) 96) (peg/match entry-name name))
                  :machine-c-symbol)
-  (def plan (check/check functions root))
+  (def plan (check/check functions root nil true))
   (def inline-polls (and (true? visible) (not (empty? (plan :sites)))))
   (table/to-struct
     (merge plan {:ok true :symbol name :root root :result :number :cflags cflags
@@ -541,7 +548,9 @@ static int machine_unbox(Bender box, double *out) {
    Only a private live adapter may pass visible=true. This borrows the
    current VM's poll view for all sites, bypasses the custom poll_room callback
    and misses if the view is unavailable. The live adapter must still do its
-   final runtime room recheck and consume exactly the returned count on hit.`
+   final runtime room recheck and consume exactly the returned count on hit.
+   Multi-body regions with band/bor/bxor require verified signed widths at
+   every such operation. A missing width proof refuses the whole artifact.`
   [region root &opt export-name visible]
   (try
     (if (true? (get region :ok))

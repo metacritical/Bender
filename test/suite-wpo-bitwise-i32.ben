@@ -1,0 +1,175 @@
+# Check exact signed widths across every private call and the VM restart path.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/early-global-storage :as global)
+(import ../tools/wpo/early-machine-region :as region)
+(import ../tools/wpo/early-machine-c-check :as check)
+(import ../tools/wpo/early-machine-c :as c)
+(import ../tools/wpo/early-machine-i32 :as integer)
+(import ../tools/wpo/early-plan :as plan)
+(import ../tools/wpo/early-tier :as tier)
+(start-suite)
+
+(def root [0])
+(def child [0 0])
+(def semantic "BENDER_WPO_GLOBAL_I32")
+(def machine "BENDER_WPO_MACHINE_I32")
+(def tail "BENDER_WPO_MACHINE_TAIL")
+(def joint "BENDER_WPO_MACHINE_GLOBAL_CALL")
+
+(defn capture [form]
+  (def env (make-env))
+  (put env :wpo-ssa @[])
+  (assert (function? (compile form env "bitwise-i32.ben")))
+  (array/slice (env :wpo-ssa) 1))
+
+(defn lower [batch guards]
+  (def calls (filter |(= :call ($ :op)) (get-in batch [0 :values])))
+  (def claims (map |[root ($ :id) ($ :pc) child] calls))
+  (region/lower-guarded-calls batch root guards claims {}))
+
+(defn checked [result]
+  (assert (result :ok) (result :reason))
+  result)
+
+(def repeated
+  (capture '(fn [x y]
+              (let [step (fn [a b] (bxor (band a 255) (bor b 4)))
+                    left (step (bxor x y) y)]
+                (band (step left x) 127)))))
+
+(def source `
+(fn [x y]
+  (let [step (fn [a b] (bxor (band (+ a 1) 255) (bor b 4)))]
+    (step x y)))`)
+
+(defn check-widths []
+  (os/setenv semantic "0")
+  (assert (= :global-storage-region-effect ((lower repeated [0 1]) :reason)))
+  (def ordinary (checked (global/solve repeated)))
+  (os/setenv semantic "1")
+  (assert (= ordinary (dissoc (checked (global/solve repeated)) :i32)))
+  (assert (not ((global/solve-guarded-region repeated root [0]) :ok)))
+  (def lowered (checked (lower repeated [0 1])))
+  (def selection (lowered :selection))
+  (def widths (checked (selection :i32)))
+  (assert (= selection (global/solve-guarded-region (reverse repeated) root [0 1])))
+  (assert (= {[root 0] true [root 1] true} (widths :guards)))
+  (assert (= {[child 0] true [child 1] true} (widths :arguments)))
+  (assert (= {child true} (widths :results)))
+  (assert (= (get-in selection [:signatures root]) (get-in widths [:signatures root])))
+  (assert (= :number (get-in widths [:signatures root :result])))
+  (assert (= [:i32 :i32] (get-in widths [:signatures child :args])))
+  (assert (= :i32 (get-in widths [:signatures child :result])))
+  (assert (= 2 (length (lowered :sites))))
+  (assert (= 5 (length (selection :numeric-ops))))
+  (each [path id] (concat (keys (lowered :sites)) (keys (selection :numeric-ops)))
+    (assert (= :number (get-in selection [:storage path id])))
+    (assert (= :i32 (get-in widths [:storage path id]))))
+  (assert (empty? (widths :overflow)))
+  (assert (nil? (widths :rounding)))
+  (assert (empty? (selection :conversions)))
+
+  # The default admission used by other backends still rejects these opcodes.
+  (assert-error-value "ordinary MIR admission" :machine-c-op
+    (check/check (lowered :functions) root))
+  (def text ((checked (c/emit lowered root)) :c))
+  (each fragment [", int32_t arg_0, int32_t arg_1, int32_t *result)"
+                  "nx_i32_arg(arg_0," "nx_i32_arg(arg_1," " & v" " | v" " ^ v"]
+    (assert (string/find fragment text) fragment))
+  (assert (not (string/find "int64_t wide =" text)))
+  (def refused {:ok false :reason :machine-c-bitwise})
+  (each flag [machine semantic]
+    (os/setenv flag "0")
+    (assert (= refused (c/emit lowered root)))
+    (os/setenv flag "1"))
+  (each field [:guards :arguments :results :values]
+    (assert (= refused (c/emit (assoc-in lowered [:selection :i32 field] {}) root))))
+  (def instructions (get-in lowered [:functions child :cfg :blocks 0 :instructions]))
+  (def index (find-index |(= :band ($ :op)) instructions))
+  (assert (= refused (c/emit (assoc-in lowered [:functions child :cfg :blocks 0 :instructions index :op]
+                                       :bor) root)))
+  # Downgrade only the mask literal, including its slot and count. The
+  # remaining raw operand and result cannot justify a mixed-width operator.
+  (def mask (get-in instructions [index :uses 1 :id]))
+  (def mixed-widths
+    (assoc-in (assoc widths :count (dec (widths :count))
+                     :values (dissoc (widths :values) [child mask]))
+              [:storage child mask] :number))
+  (assert (= :i32-inputs ((integer/plan (lowered :functions) root mixed-widths) :reason)))
+  (assert (= refused (c/emit (assoc-in lowered [:selection :i32] mixed-widths) root)))
+  # Even a consistent empty width map cannot authorize a binary64 bitwise site.
+  (def empty-widths (assoc widths :guards {} :arguments {} :results {} :values {} :count 0
+                          :storage (selection :storage) :signatures (selection :signatures)))
+  (assert (= :i32-inputs ((integer/plan (lowered :functions) root empty-widths) :reason)))
+  (assert (= refused (c/emit (assoc-in lowered [:selection :i32] empty-widths) root)))
+
+  # A single non-i32 actual at a second site blocks the entire component.
+  (each x [-0.0 0.5 2147483648 -2147483649]
+    (def mixed (capture ~(fn [flag y]
+                           (let [step (fn [a] (band a 127))]
+                             (if flag (step y) (step ,x))))))
+    (def result (checked (global/solve-guarded-region mixed root [1])))
+    (assert (= 0 (get-in result [:i32 :count])))
+    (assert (= :region-numeric-op ((lower mixed [1]) :reason))))
+  (each [form guards reason]
+    [['(fn [x] (let [step (fn [a] (band a 15) 0)] (step x))) [] :global-storage-unproved-effects]
+     ['(fn [x] (let [step (fn [a] (band (* a 2) 15))] (step x))) [0] :region-numeric-op]
+     ['(fn [x] (let [step (fn [a] (blshift a 1))] (step x))) [0] :global-storage-region-effect]]
+    (assert (= reason ((lower (capture form) guards) :reason)))))
+
+(defn warm-stack [n] (if (zero? n) 0 (inc (warm-stack (dec n)))))
+
+(defn check-live [headers timeslice reference]
+  (def scratch (fresh-root "bender-bitwise-i32"))
+  (array/push scratch-roots scratch)
+  (os/chmod scratch 8r700)
+  (def previous (timeslice))
+  (def current (tier/open-tier source [] [] 0 (os/realpath scratch) (os/realpath headers)))
+  (defer (do ((current :invalidate)) (timeslice previous))
+    (timeslice false)
+    (def invoke (current :invoke))
+    (def hits [[-2147483648 2147483647] [-1 -2147483648] [14 128]])
+    (each args hits
+      (gccollect)
+      (warm-stack 64)
+      (assert (= (apply reference args) (invoke args))))
+    (def initial ((current :stats)))
+    (assert (nil? (initial :failure)) (initial :failure))
+    (when (= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE"))
+      (assert (= (length hits) (initial :native)) (describe initial)))
+    (when (has-value? ["1" "2"] (os/getenv "BENDER_NATIVE_FORCE_DEOPT"))
+      (assert (zero? (initial :native))))
+    # The add overflows after the private call poll. Replay the original VM
+    # range error, and dispatch an overloaded operand exactly once.
+    (def misses [[-0.0 1] [0.5 0] [2147483647 0] [0 2147483648] [0 math/inf] [0 math/nan]])
+    (each args misses
+      (assert (= (protect (apply reference args)) (protect (invoke args)))))
+    (def seen @[])
+    (def receiver @{(keyword "|") (fn [_ rhs] (array/push seen rhs) 9)})
+    (assert (= 11 (invoke [1 receiver])))
+    (assert (= [4] (tuple #@seen)))
+    (assert (= (inc (length misses)) (- (((current :stats)) :misses) (initial :misses))))))
+
+(defn exercise []
+  (def switches [semantic machine tail joint])
+  (def saved (map os/getenv switches))
+  (defer (eachp [i name] switches (os/setenv name (saved i)))
+    (each name switches (os/setenv name "1"))
+    (check-widths)
+    (each name switches
+      (os/setenv name "0")
+      (assert (not ((plan/build source [] []) :ok)))
+      (os/setenv name "1"))
+    (def artifact (checked (plan/build source [] [])))
+    (assert (= :guarded-global-call (get-in artifact [:guards :inline-tail :selection :planner])))
+    (assert (= {:mode :restart :arguments :original-boxed :pc 0} (artifact :materialization)))
+    (assert (string/find "wide < INT32_MIN || wide > INT32_MAX" (artifact :c)))
+    (def headers (os/getenv "BENDER_MACHINE_BUILD"))
+    (def timeslice (get-in root-env ['ev/timeslice :value]))
+    (if (and headers timeslice (has-value? [:macos :linux] (os/which)))
+      (check-live headers timeslice ((artifact :reference)))
+      (assert (not= "1" (os/getenv "BENDER_MACHINE_EXPECT_LIVE"))))))
+
+(exercise)
+(end-suite)

@@ -186,7 +186,7 @@
    local closure construction, scalar primitives, and proved length reads
    of immutable values or length-only local pairs. The caller must prove
    the numeric operands independently before accepting the guarded plan.`
-  [batch functions targets root entries boxed-bindings spend]
+  [batch functions targets root entries boxed-bindings spend &opt bitwise?]
   (unless (= (length batch) (length functions))
     (error :global-storage-region-incomplete))
   (def called @{})
@@ -215,6 +215,9 @@
           (put calls id target))
         (control op) (put terminators (row :block) true)
         (guarded-scalar? row op) nil
+        # Numeric dispatch is audited separately; an out-of-range operand
+        # can still throw. AI-authored by OpenAI GPT-6.3 Astra.
+        (if bitwise? (verifier/bitwise op)) nil
         (error :global-storage-region-effect)))
     (spend (length blocks))
     (unless (= (length blocks) (length terminators))
