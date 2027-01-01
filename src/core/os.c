@@ -550,9 +550,9 @@ typedef struct {
 #endif
     int return_code;
 #ifdef BENDER_EV
-    BenderStream *in;
-    BenderStream *out;
-    BenderStream *err;
+    /* Windows redirections can also be borrowed core/file objects. Only
+     * owned pipes are closed as streams. AI-authored by OpenAI GPT-6.3 Astra. */
+    BenderAbstract in, out, err;
 #else
     BenderFile *in;
     BenderFile *out;
@@ -870,9 +870,9 @@ BENDER_CORE_FN(os_proc_close,
     bender_fixarity(argc, 1);
     BenderProc *proc = bender_getabstract(argv, 0, &ProcAT);
 #ifdef BENDER_EV
-    if (proc->flags & BENDER_PROC_OWNS_STDIN) bender_stream_close(proc->in);
-    if (proc->flags & BENDER_PROC_OWNS_STDOUT) bender_stream_close(proc->out);
-    if (proc->flags & BENDER_PROC_OWNS_STDERR) bender_stream_close(proc->err);
+    if (proc->flags & BENDER_PROC_OWNS_STDIN) bender_stream_close((BenderStream *) proc->in);
+    if (proc->flags & BENDER_PROC_OWNS_STDOUT) bender_stream_close((BenderStream *) proc->out);
+    if (proc->flags & BENDER_PROC_OWNS_STDERR) bender_stream_close((BenderStream *) proc->err);
 #else
     if (proc->flags & BENDER_PROC_OWNS_STDIN) bender_file_close(proc->in);
     if (proc->flags & BENDER_PROC_OWNS_STDOUT) bender_file_close(proc->out);
@@ -1146,10 +1146,15 @@ static BenderHandle bender_getjstream(Bender *argv, int32_t n, void **orig) {
 }
 
 #ifdef BENDER_EV
-static BenderStream *get_stdio_for_handle(BenderHandle handle, void *orig, int iswrite) {
+static BenderAbstract get_stdio_for_handle(BenderHandle handle, void *orig, int iswrite) {
     if (orig == NULL) {
         return bender_stream(handle, iswrite ? BENDER_STREAM_WRITABLE : BENDER_STREAM_READABLE, NULL);
-    } else if (bender_abstract_type(orig) == &bender_file_type) {
+    }
+    /* Duplicating a synchronous CRT handle cannot make it overlapped.
+     * Retain the file itself on Windows instead of registering it with
+     * the completion port. AI-authored by OpenAI GPT-6.3 Astra. */
+#ifndef BENDER_WINDOWS
+    if (bender_abstract_type(orig) == &bender_file_type) {
         BenderFile *jf = (BenderFile *)orig;
         uint32_t flags = 0;
         if (jf->flags & BENDER_FILE_WRITE) {
@@ -1158,23 +1163,14 @@ static BenderStream *get_stdio_for_handle(BenderHandle handle, void *orig, int i
         if (jf->flags & BENDER_FILE_READ) {
             flags |= BENDER_STREAM_READABLE;
         }
-        /* duplicate handle when converting file to stream */
-#ifdef BENDER_WINDOWS
-        HANDLE prochandle = GetCurrentProcess();
-        HANDLE newHandle = INVALID_HANDLE_VALUE;
-        if (!DuplicateHandle(prochandle, handle, prochandle, &newHandle, 0, FALSE, DUPLICATE_SAME_ACCESS)) {
-            return NULL;
-        }
-#else
         int newHandle = dup(handle);
         if (newHandle < 0) {
             return NULL;
         }
-#endif
         return bender_stream(newHandle, flags, NULL);
-    } else {
-        return orig;
     }
+#endif
+    return orig;
 }
 #else
 static BenderFile *get_stdio_for_handle(BenderHandle handle, void *orig, int iswrite) {
@@ -1559,6 +1555,7 @@ BENDER_CORE_FN(os_spawn,
               "the subprocess to complete. Unlike `os/execute`, the value `:pipe` can be used for "
               ":in, :out and :err keys in `env`. If used, the returned core/process will have a "
               "writable stream in the :in field and readable streams in the :out and :err fields. "
+              "On Windows, redirected files remain the caller's files in the corresponding fields. "
               "On non-Windows systems, the subprocess PID will be in the :pid field. The caller is "
               "responsible for waiting on the process (e.g. by calling `os/proc-wait` on the "
               "returned core/process value) to avoid creating zombie process. After the subprocess "

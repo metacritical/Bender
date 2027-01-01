@@ -606,6 +606,23 @@ The hybrid case uses an explicit override. The Linux host cross-links
 both images; Wine checks their output against the interpreter. This
 does not exercise Windows-hosted profile publication or MSVC linking.
 
+### Windows child file redirection
+
+The compiler probe at `0c552ac37` failed on Windows Server 2022 when
+`os/spawn` tried to register a synchronous stderr file with the I/O
+completion port. A MinGW build under Wine reproduced the failure for
+each redirected file, including the input and output used in replay.
+An ordinary pipe worked. On Windows the process now retains the
+original file in the corresponding field. `os/proc-close` closes the
+pipes it owns. The caller closes the files.
+
+Run `build/bender --no-jit test/suite-aot-file-spawn.ben` from a clean
+Make build, or `bender.exe --no-jit test/suite-aot-file-spawn.ben` from
+an MSVC build. The test checks pipe output, collection, shared handles
+and parent access after the child exits. Windows-hosted compiler and
+linker support still requires a separate test. This change and its
+tests are AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Reusing exact reads across branches and loops
 
 2027-01-01: AI-authored by OpenAI GPT-6.3 Astra. With the existing

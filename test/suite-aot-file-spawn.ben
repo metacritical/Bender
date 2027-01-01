@@ -1,0 +1,43 @@
+# Exercise the AOT capability probe and replay redirections without needing
+# a guest C compiler. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(def run (filter next (string/split " " (os/getenv "SUBRUN" ""))))
+(def exe (os/realpath (dyn :executable)))
+(def windows? (has-value? [:windows :mingw] (os/which)))
+(def dir (scratch-dir (string "build/spawn-" (os/getpid))))
+(def input (string dir "/input"))
+(def log (string dir "/log"))
+(spit input "payload")
+
+# The compiler probe reads a pipe while stderr goes to a synchronous file.
+(with [err (file/open log :w)]
+  (def p (os/spawn [#@run exe "-e" `(print 42) (eprint 17)`] :p {:out :pipe :err err}))
+  (gccollect)
+  (when windows? (assert (= err (p :err)) "the child borrows stderr"))
+  (assert (= "42" (string/trim (:read (p :out) :all))) "stdout pipe remains readable")
+  (assert (= 0 (os/proc-close p)) "close owned pipe and wait")
+  (assert (nil? (os/proc-close p)) "closing a second time is harmless")
+  (file/write err "parent"))
+(assert (= "17\nparent" (string/replace-all "\r" "" (slurp log))) "parent still owns stderr")
+
+# Replay borrows a file for stdin. Keep both output fields on the same
+# file, drop the child's local references and collect before using them.
+(defn launch []
+  (def source (file/open input :r))
+  (def sink (file/open log :w))
+  (os/spawn [#@run exe "-e" `(prin (file/read stdin :all)) (flush) (eprin "!")`]
+            :p {:in source :out sink :err sink}))
+(when windows?
+  (def p (launch))
+  (gccollect)
+  (assert (= 0 (os/proc-close p)) "replay exits successfully")
+  (assert (= (p :out) (p :err)) "both fields retain one borrowed file")
+  (file/seek (p :in) :set 0)
+  (assert (= "payload" (string (file/read (p :in) :all))) "input survives close and GC")
+  (file/write (p :out) "parent")
+  (file/close (p :in))
+  (file/close (p :out))
+  (assert (= "payload!parent" (string (slurp log))) "shared output survives close and GC"))
+(end-suite)
