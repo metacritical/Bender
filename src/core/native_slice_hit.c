@@ -15,10 +15,25 @@
 
 extern Bender cfun_string_slice(int32_t, Bender *);
 
+#if defined(BENDER_NATIVE_LINKED_PRIMS) && defined(BENDER_NANBOX_64) && \
+        !defined(BENDER_NATIVE_RETIRE_CENSUS) && !defined(BENDER_ALLOC_COUNT)
+#define BENDER_SLICE_PROBE_ENABLED 1
+/* Same domain as aj_fill_index: both zero signs and exact positive i32.
+ * The VM may reject the start without converting the end. Inspect bits
+ * so even a fractional or tagged refusal cannot change FP status. */
+static int32_t bender_slice_index(Bender value) {
+    uint64_t bits = bender_u64(value);
+    if (!(bits << 1)) return 0;
+    if (bits < UINT64_C(0x3ff0000000000000) || bits >= UINT64_C(0x41e0000000000000)) return -1;
+    unsigned shift = 1075u - (unsigned)(bits >> 52);
+    if (bits & ((UINT64_C(1) << shift) - 1)) return -1;
+    return (int32_t)(((bits & UINT64_C(0x000fffffffffffff)) | UINT64_C(0x0010000000000000)) >> shift);
+}
+#endif
+
 BENDER_API BenderKV *bender_native_slice_hit(BenderFiber *f, Bender slice, Bender table,
         Bender update, const BenderNativeCode *code, uintptr_t sp) {
-#if defined(BENDER_NATIVE_LINKED_PRIMS) && !defined(BENDER_NATIVE_RETIRE_CENSUS) && \
-        !defined(BENDER_ALLOC_COUNT)
+#ifdef BENDER_SLICE_PROBE_ENABLED
     if (!bender_checktype(slice, BENDER_CFUNCTION) ||
             bender_unwrap_cfunction(slice) != cfun_string_slice ||
             !bender_checktype(table, BENDER_TABLE) || f->stacktop - f->stackstart != 3 ||
@@ -26,13 +41,12 @@ BENDER_API BenderKV *bender_native_slice_hit(BenderFiber *f, Bender slice, Bende
     BenderTable *t = bender_unwrap_table(table);
     if (!bender_table_plain_own(t)) return NULL;
     const Bender *args = f->data + f->stackstart;
-    if (!bender_checktype(args[0], BENDER_STRING) ||
-            !bender_checkint(args[1]) || !bender_checkint(args[2])) return NULL;
+    if (!bender_checktype(args[0], BENDER_STRING)) return NULL;
     BenderString text = bender_unwrap_string(args[0]);
-    int32_t start = bender_unwrap_integer(args[1]);
-    int32_t end = bender_unwrap_integer(args[2]);
-    if (start < 0 || end <= start || end > bender_string_length(text) ||
-            end - start > 256) return NULL;
+    int32_t start = bender_slice_index(args[1]);
+    if (start < 0 || start >= bender_string_length(text)) return NULL;
+    int32_t end = bender_slice_index(args[2]);
+    if (end <= start || end > bender_string_length(text) || end - start > 256) return NULL;
 
     /* The CALL, PUSH2, CALL and frame transitions are unobservable only
      * with room for both frames and all intervening GC gates. The branch

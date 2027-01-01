@@ -17,7 +17,10 @@ phi edge, or a child capturing the caller cancels the plan.
 The [runtime](../../src/core/native_slice_hit.c) checks the actual core
 function, the live captured updater and its descriptor, stack headroom,
 observer state and the GC budget. It accepts immutable strings and
-nonnegative, in-bounds byte ranges of length 1–256. A plain strong table
+nonnegative, in-bounds byte ranges of length 1–256. The index guard
+inspects binary64 bits, accepts either sign of zero and leaves floating-point
+status untouched on refusal. For example, an invalid start can cause the VM
+to raise an error before it ever converts a fractional end. A plain strong table
 without a prototype must already contain an equal string key and a
 signed 32-bit integer value (excluding negative zero). The probe uses the
 same hash and byte comparison as `table/count-windows`. It can cross

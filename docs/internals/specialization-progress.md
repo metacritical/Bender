@@ -145,6 +145,14 @@ materializes the last string and elides only intermediate strings inside
 a bounded run with no observable exit. The planner checks passed 21/21
 and the isolated linked regression passed after the fix.
 
+2027-01-01: `55e7642e9` restored the last slice and bounded consecutive
+hits. Another review found a refusal that raised `FE_INEXACT` for a
+fractional end after an invalid start. A direct runtime probe confirmed
+the extra flag. The new index guard uses integer bits and the direct C
+test checks five refusals with `FE_DIVBYZERO` already set. A separate
+UBSan differential experiment checked 528,384 inputs. Timings before
+this correction remain diagnostic.
+
 Next: clean qualification and fresh matched timings, including a
 second run without the baseline executable. Check the backend, actual
 entry, separate library variants and remaining performance gaps.

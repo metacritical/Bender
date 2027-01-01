@@ -9,6 +9,7 @@
 #include "state.h"
 #include "fiber.h"
 #include "gc.h"
+#include "native_slice_hit.h"
 #include <assert.h>
 #include <fenv.h>
 #include <pthread.h>
@@ -245,6 +246,37 @@ static int run_case(const Site *site, const Site *other, const Case *test, int r
     return replay_flags;
 }
 
+/* The VM rejects an invalid start before reading the end index. A failed
+ * speculative probe must leave the floating-point environment untouched.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void check_slice_refusals(BenderTable *env, BenderFunction *caller) {
+    Bender slice;
+    assert(bender_resolve(env, bender_csymbol("string/slice"), &slice));
+    Bender table = bender_wrap_table(bender_table(8));
+    Bender text = bender_cstringv("a");
+    Bender args[] = {table, text, bender_wrap_integer(1)};
+    BenderFiber *f = bender_fiber(caller, 64, ARG_COUNT, args);
+    const double endpoints[][2] = {
+        {2, 0.5}, {0.5, 1}, {0, 0.5}, {-0.0, 1.5}, {0, 2147483648.0}
+    };
+    assert(f && f->stackstart + 3 + BENDER_FRAME_SIZE <= f->capacity);
+    f->stacktop = f->stackstart + 3;
+    Bender *pending = f->data + f->stackstart;
+    pending[0] = text;
+    fenv_t saved;
+    assert(!fegetenv(&saved));
+    for (size_t i = 0; i < sizeof endpoints / sizeof *endpoints; ++i) {
+        pending[1] = bender_wrap_number(endpoints[i][0]);
+        pending[2] = bender_wrap_number(endpoints[i][1]);
+        assert(!feclearexcept(FE_ALL_EXCEPT));
+        assert(!feraiseexcept(FE_DIVBYZERO));
+        assert(!bender_native_slice_hit(f, slice, table, bender_wrap_nil(), NULL, 0));
+        assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+    }
+    assert(!fesetenv(&saved));
+    puts("direct: refused slice indices preserve FP status");
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     bender_native_work_counters(1);
@@ -263,6 +295,7 @@ int main(int argc, char **argv) {
         {register_function(f[2], &SUB_CALLER), register_function(f[3], &SUB_LEAF),
          &SUB_CALLER, &SUB_PROBE, SUB_CALL_PC},
     };
+    check_slice_refusals(env, sites[0].caller);
     const Case cases[] = {
         {"add both signed maxima", 0, COMMIT, INT32_MAX, INT32_MAX, 4294967294.0, FE_TONEAREST},
         {"add both signed minima", 0, COMMIT, INT32_MIN, INT32_MIN, -4294967296.0, FE_TONEAREST},
