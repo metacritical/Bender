@@ -55,6 +55,23 @@
 (assert (deep= (mutual-report :summaries) ((analyzed (reverse mutual-batch)) :summaries))
         "batch enumeration does not change fixed-point summaries")
 
+# Merged callers must retain only the mask's normal-return bound.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(each [expr expected] [['(band x 15) [0 15]] ['(band 15 x) [0 15]]
+                       ['(band x 0) [0 0]] ['(band x 255) [0 256]]]
+  (def [run batch] (capture ~(do (def mask (fn [x] ,expr))
+                                 (def bridge (fn [v] (mask v)))
+                                 (+ (bridge -1) (bridge 32)))))
+  (def report (analyzed batch))
+  (assert (= expected ((result report [0]) :range) ((result report [1]) :range)))
+  (assert (deep= (report :summaries) ((analyzed (reverse batch)) :summaries)))
+  (def [lo hi] ((result report []) :range))
+  (assert (<= lo (run) hi)))
+(each expr ['(band x -1) '(bor x 15) '(bxor x 15)]
+  (def [run batch] (capture ~(do (def mask (fn [x] ,expr))
+                                 (+ (mask -1) (mask 32)))))
+  (assert (< (((result (analyzed batch) [0]) :range) 0) 0)))
+
 (def [chain chain-batch]
   (capture '(do (def leaf (fn [x] x))
                 (def bridge (fn [x] (leaf x)))

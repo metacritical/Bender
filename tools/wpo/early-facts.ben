@@ -391,8 +391,13 @@
     (let [x (a :literal) y (b :literal)]
       # An invalid numeric operand throws in the VM. This fact describes
       # only normal returns; the escape/effect pass still accounts for throws.
-      (if (and (a :constant) (b :constant) (int? x) (int? y))
+      (cond
+        (and (a :constant) (b :constant) (int? x) (int? y))
         (number-constant (case op :band (band x y) :bor (bor x y) :bxor (bxor x y)))
+        # A nonnegative mask clears the sign bit, even for negative inputs.
+        # Keep the existing widening grid. AI-authored by OpenAI GPT-6.3 Astra.
+        (and (= op :band) (a :constant) (int? x) (>= x 0)) (bounded-range 0 x)
+        (and (= op :band) (b :constant) (int? y) (>= y 0)) (bounded-range 0 y)
         (bounded-range -2147483648 2147483647)))
     top))
 
