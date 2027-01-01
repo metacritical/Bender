@@ -6,6 +6,38 @@
 (import ../tools/wpo/retain-i32 :as retain)
 (start-suite)
 
+# A loop reads src[i+1] and writes dst[i]. It needs an inclusive check
+# for src and an exclusive one for dst. Test the proof independently
+# of the cost model. AI-authored by OpenAI GPT-6.3 Astra.
+(def interval-rows
+  {3 {:op 'ldi :args [4 0] :defs [4] :successors [4]}
+   4 {:op 'lt :args [6 4 5] :defs [6] :successors [5]}
+   5 {:op 'jmpno :args [6 6] :defs [] :successors [6 11]}
+   6 {:op 'addim :args [7 4 1] :defs [7] :successors [7]}
+   7 {:op 'call1 :args [8 1 7] :defs [8] :successors [8]}
+   8 {:op 'put :args [0 4 8] :defs [] :successors [9]}
+   9 {:op 'addim :args [4 4 1] :defs [4] :successors [10]}
+   10 {:op 'jmp :args [-6] :defs [] :successors [4]}})
+(defn interval-test [rows &opt entry narrow]
+  (retain/intervals {:candidate {:call (or entry 2)} :rows rows}
+                    (or narrow {4 :local 5 :guard}) {6 7}))
+(def interval (interval-test interval-rows))
+(assert (deep= @{0 false 1 true} (get-in interval [:guards 3 :limits])))
+(assert (deep= @{7 true 8 true} (interval :bounded)))
+(assert (deep= @{6 true 9 true} (interval :increments)))
+(each [pc field replacement]
+      [[4 :op 'gt] [5 :args [7 6]] [5 :successors [6 8]]
+       [7 :defs [4]] [7 :defs [5]] [7 :successors [9]] [9 :args [4 4 2]]
+       [9 :op 'subim] [10 :successors [6]]]
+  (def altered (assoc interval-rows pc (assoc (interval-rows pc) field replacement)))
+  (assert (empty? ((interval-test altered) :bounded))))
+(assert (empty? ((interval-test (assoc interval-rows 11 {:op 'jmp :successors [7]})) :bounded)))
+(assert (empty? ((interval-test interval-rows 6) :bounded)))
+(assert (empty? ((interval-test interval-rows 2 {4 :local}) :bounded)))
+(def wide (interval-test (assoc interval-rows 6 (assoc (interval-rows 6) :args [7 4 2]))))
+(assert (deep= @{8 true} (wide :bounded)))
+(assert (deep= @{9 true} (wide :increments)))
+
 (def pair
   (disasm (fn []
     (defn copy [dest source]

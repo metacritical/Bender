@@ -92,7 +92,7 @@ def qualify(work):
     variant = work / "indexed.ben"
     variant.write_text(indexed)
     compile_program("indexed", variant, bounds=True)
-    for name, program, flags in (("sample", PROGRAM, []), ("indexed", indexed, ["-DINDICES"])):
+    def check_linked(name, program, flags):
         gen = work / (name + "-native")
         defs = {v[1]: v[0] for v in (s.split() for s in (gen / "native-executors.txt").read_text().splitlines())}
         run(*shlex.split(os.environ.get("CC", "cc")), "-O3", "-fwrapv", "-ffp-contract=off", *flags,
@@ -101,10 +101,12 @@ def qualify(work):
             "-I", gen, "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
             "-iquote", ROOT / "src/core", ROOT / "test/c/wpo-retain-i32.c", BUILD / "libbender.a",
             *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", work / "linked")
-        source = "(do " + program.split("(def args")[0] + "[process adjust])"
+        source = "(do " + program + "[process adjust])"
         print(run(work / "linked", source).stdout.decode(), end="")
         if not flags:
             print(run(work / "linked", source, BENDER_NATIVE_NO_CONTINUATION="1").stdout.decode(), end="")
+    check_linked("sample", PROGRAM.split("(def args")[0], [])
+    check_linked("indexed", indexed.split("(def args")[0], ["-DINDICES"])
     for n,kind,value,want in [(3,"plain","10",17), (128,"plain","-17",17), (129,"plain","3",0),
                               (5,"alias","3",0), (3,"plain","2147483647",1), (3,"plain","0.25",1)]:
         args = [str(n), kind, value]
@@ -129,12 +131,70 @@ def qualify(work):
     strict = compile_program("permutation", GAME / "fannkuch.ben", barrier=True)
     assert compare(strict,args,oracle) == (0,0)
     bounded = compile_program("bounded", GAME / "fannkuch.ben", bounds=True)
+    code = (work / "bounded-native/native.c").read_text()
+    assert code.count("/* WPO retained index interval */") == 1
+    region = code.split("/* WPO retained index interval */")[1].split("if (++edges > 4096)")[0]
+    assert region.count("->count") == 1 and " >= " in region
+    assert "__builtin_add_overflow" not in region and "poll_room_cached" in region
+    assert "WPO retained index interval" not in (work / "permutation-native/native.c").read_text()
     for n in ("3", "7", "8"):
         expected = run(CLI, "--no-jit", GAME / "fannkuch.ben", n, BENDER_NATIVE_EXECUTORS="0").stdout
         _, hits_with_bounds = compare(bounded,[n],expected)
         assert hits_with_bounds > 0, n
         assert compare(bounded,[n],expected,BENDER_NATIVE_FORCE_DEOPT="1") == (0,0)
     print("permutation: regions",regions,"commits",hits,"full-barrier fallback passed")
+
+    # At capacity, a strict i < end test protects dst[i] but not src[i+1].
+    # Preserve all earlier stores on refusal and resume at the loop header.
+    shift = work / "shift.ben"
+    shift.write_text(PROGRAM.split("(defn process")[0] + """
+(defn process [dst src limit]
+  (var sum 0)
+  (var i 0)
+  (for pass 0 3
+    (+= sum (adjust dst src))
+    (set i 0)
+    (while (< i limit)
+      (put dst i (src (+ i 1)))
+      (++ i))
+    (when (< limit 0) (put dst limit 1)))
+  sum)
+(def src @[3 4 5 6])
+(def dst @[0 0 0 0])
+(def n (scan-number (get (dyn :args) 1)))
+(print (process dst src n))
+(print (string/format "%q %q" src dst))
+""")
+    shifted = compile_program("shifted", shift, bounds=True)
+    code = (work / "shifted-native/native.c").read_text()
+    assert "WPO retained index interval" in code
+    check_linked("shifted", shift.read_text().split("(def src ")[0], ["-DINTERVAL"])
+    for n in ("0", "1", "3", "1.5"):
+        oracle = run(CLI, "--no-jit", shift, n, BENDER_NATIVE_EXECUTORS="0").stdout
+        _, done = compare(shifted, [n], oracle)
+        if n in ("0", "1", "3"):
+            assert done == 3, (n, done)
+        else:
+            assert done == 0
+        assert compare(shifted, [n], oracle, BENDER_NATIVE_FORCE_DEOPT="1") == (0, 0)
+    negative = work / "negative.ben"
+    negative.write_text(shift.read_text().replace("(set i 0)", "(set i -1)"))
+    backwards = compile_program("negative-start", negative, bounds=True)
+    assert "WPO retained index interval" in (work / "negative-start-native/native.c").read_text()
+    for fixture, image, n in [(shift, shifted, k) for k in ("-1", "4", "5", "2147483647")] + [
+            (negative, backwards, "1")]:
+        failures = []
+        for cmd, overrides, calls in [([CLI, "--no-jit", fixture], {"BENDER_NATIVE_EXECUTORS": "0"}, None),
+                                      ([image], {}, 1), ([image], {"BENDER_NATIVE_FORCE_DEOPT": "1"}, 0)]:
+            r = subprocess.run([*cmd, n], cwd=work, env={**env, **overrides}, capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=180)
+            assert r.returncode == 1 and not r.stdout and b"expected integer key" in r.stderr, (n, r)
+            failures.append(r.stderr.splitlines()[:2])
+            if calls is not None:
+                (_, seen), = COUNTS.findall(r.stderr)
+                assert int(seen) == calls, (n, seen)
+        assert failures[0] == failures[1] == failures[2], failures
+    print("retained intervals: exclusive stores, inclusive reads and recovery passed")
 
 
 if __name__ == "__main__":

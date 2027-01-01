@@ -273,6 +273,16 @@ for completed writer calls. An unproven storage separation returns to
 the original push before either writer can touch the destination. A
 direct re-entry at the call itself leaves that call to the VM.
 
+In a retained caller, `I32_BOUNDS` can also guard an ascending interval
+once before a loop. A unique entry, a strict `i < end` test, an unchanged
+limit and a single unit step must dominate the relevant accesses. For
+`a[i]` the exclusive endpoint can equal the array length. For `a[i+1]`
+it must be strictly smaller. An empty interval needs no bounds check.
+If a guard fails, publish earlier changes and resume at the comparison.
+Poll positions and boxed slots stay current, including on the backedge.
+This refinement is experimental and requires all retained-array
+prerequisites. AI-authored by OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

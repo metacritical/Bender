@@ -29,7 +29,7 @@
    ["BENDER_WPO_GLOBAL_I32" "1" "Supply whole-program integer width proofs to MACHINE_I32."]
    ["BENDER_WPO_GLOBAL_PREDICATES" "1" "Use global Boolean facts with MACHINE_PREDICATES."]
    ["BENDER_WPO_GUARDED_CALLS" "0" "Disable whole-program guarded call analysis."]
-   ["BENDER_WPO_I32_BOUNDS" "1" "Prove bounds for eligible integer array overwrite loops."]
+   ["BENDER_WPO_I32_BOUNDS" "1" "Prove bounds for eligible integer array overwrite loops and retained caller intervals."]
    ["BENDER_WPO_I32_ENTRY" "1" "Check integer writer prerequisites once when entering the helper."]
    ["BENDER_WPO_I32_EXACT" "1" "Require exact signed integer values for selected array writers."]
    ["BENDER_WPO_I32_FORWARD" "1" "Forward eligible integer array writes through checked calls."]

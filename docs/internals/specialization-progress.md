@@ -514,8 +514,43 @@ passed on macOS ARM64 (96,482 checks), and the 15 affected suites passed
 under MinGW/Wine. These checks leave open the Windows stack-switch and
 nested AOT portability issues. They do not certify a full hosted run.
 
-Next: carry proven ranges across more call boundaries, measure the
-cost of boxed rotation in Fannkuch and extend bounds and constant
-divisor proofs to direct AOT and JIT.
+## Bounds in retained callers
+
+2027-01-01: AI-authored by OpenAI GPT-6.3 Astra. The opt-in
+[retained arrays](../../bench/bytecode-coverage/README.md#retained-integer-arrays)
+experiment can check a whole interval before entering the loop.
+`tools/wpo/retain-i32.ben` requires one incoming edge, a strict ascending
+test with a stable upper bound and a single unit step. On a nonempty
+interval, the initial index must be nonnegative. The limit may equal
+the length for `a[i]`, but must be smaller for `a[i+1]`. The increment
+fits because the current index is strictly less than an int32 limit.
+If the guard fails, the completed writer publishes its bank and the VM
+resumes at the comparison. All original boxed slots and polls remain.
+
+In a preview against `629824da2` on Apple M2 Pro with Clang 21, this
+removed two per-iteration overflow checks and replaced two subscript
+checks with one entry check on Fannkuch's rotation loop. The linked
+caller helper shrank from 1,276 to 1,246 ARM64 instructions. LLDB
+confirmed entry in both retained executables. Static production WPO,
+generated C, one worker, no JIT or PGO; whole-process medians in ms
+after a warmup and 12 rounds at each size, using all six orders twice:
+
+| Fannkuch input | Production | Previous bounds | With interval | Faster than previous bounds |
+|---:|---:|---:|---:|---:|
+| 10 | 371.139 | 336.470 | 327.706 | 12/12 |
+| 9 | 42.810 | 39.651 | 38.900 | 9/12 |
+
+Run `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32` on a clean
+native-executor build. The linked cases inspect the exact VM resume
+PC, array contents, boxed slots and remaining poll budget on refusal
+at the guard, each indexed read and each backedge. They verify growth
+in the VM after the destination fills. The [transaction runner](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
+exercises `bounds` with the interval proof; use its earlier revision
+at `629824da2` for the previous `bounds` control. This is one workload.
+All five integer array switches remain opt-in.
+
+Next: carry proven ranges across more call boundaries, reduce boxed
+rotation costs and extend bounds and constant divisor proofs to direct
+AOT and JIT.
 Keep direct entry, profile-guided branch execution and JIT entry
 as separate checks. Continue the frontend roadmap independently.
