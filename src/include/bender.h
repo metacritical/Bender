@@ -462,7 +462,7 @@ typedef struct BenderChannel BenderChannel;
 
 /***** START SECTION TYPES *****/
 
-#ifdef BENDER_WINDOWS
+#if defined(BENDER_WINDOWS) && !defined(_CRT_RAND_S)
 /* Must be defined before including stdlib.h */
 #define _CRT_RAND_S
 #endif

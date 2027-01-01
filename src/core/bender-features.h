@@ -51,6 +51,11 @@
 
 #if defined(WIN32) || defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
+/* Amalgamation clients can include stdlib before bender.h. Request the
+ * rand_s declaration here too. AI-authored by OpenAI GPT-6.3 Astra. */
+#ifndef _CRT_RAND_S
+#define _CRT_RAND_S
+#endif
 #endif
 
 /* needed for inet_pton and InitializeSRWLock */

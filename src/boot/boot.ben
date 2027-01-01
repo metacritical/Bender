@@ -6683,19 +6683,24 @@
   (aot-lock-release lock)
   result)
 
+# Keep profile tools isolated while preserving the guest's loader path.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- aot-profile-tool-env []
+  (if-let [root (os/getenv "QEMU_LD_PREFIX")] {"QEMU_LD_PREFIX" root} {}))
+
 (defn- aot-merge-profiles [paths dest]
   (def exe (dyn *executable* "bender"))
   (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-merge.ben")
                              "--accumulate" "--out" dest #@(map (fn [path] (string "home=" path)) paths)]
                             (if (string/find "/" exe) :e :ep)
-                            (if-let [root (os/getenv "QEMU_LD_PREFIX")] {"QEMU_LD_PREFIX" root} {})))
+                            (aot-profile-tool-env)))
     (error "profile accumulation failed")))
 
 (defn- aot-report-divergence [paths]
   (when (> (length paths) 1)
     (def exe (dyn *executable* "bender"))
     (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-divergence.ben") #@paths]
-                           (if (string/find "/" exe) :e :ep)))
+                            (if (string/find "/" exe) :e :ep) (aot-profile-tool-env)))
       (error "profile divergence report failed"))))
 
 # v3 stores a manifest and independently replayable raw observations. v2 is
