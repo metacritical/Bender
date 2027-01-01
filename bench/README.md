@@ -101,10 +101,14 @@ optimized result with baseline data.
 
 The AI-authored [builder](optimized_build.py) trains a bytecode image
 in a fresh cache before timing. Production must accept the shared WPO
-profile. This is Bender profile ranking, distinct from Clang instrumentation.
+profile except when the compiler rejects a non-replayable stdin workload
+or reports zero native kernels. These cases retain static production WPO
+and record the reason in `build.json`. This is Bender profile ranking,
+distinct from Clang instrumentation.
 Training uses benchmark inputs (the warm panel uses `--pgo-replay`, the
 combined Ruby-workload executable uses one-thread primes and the Apple
-matrix companion uses CPU mode). This measures in-sample performance.
+matrix companion trains on a 32×32 CPU example while measuring the original
+1000×1000 inputs). This measures in-sample performance for most workloads.
 The production command disables JIT and incremental reuse. It requests
 guarded type and representation propagation, scalar replacement, numerical
 ranges, induction, exact doubling, branch simplification and recovery-aware

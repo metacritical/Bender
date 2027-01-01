@@ -68,6 +68,16 @@ class FullBench(unittest.TestCase):
             with patch('subprocess.run', side_effect=stub):
                 with self.assertRaisesRegex(RuntimeError, 'no matching profile'):
                     bench_all.optimized_build.build('c', path/'build/bender', __file__, path/'app', '')
+            def rejected(cmd, **kwargs):
+                result = stub(cmd, **kwargs)
+                if '--production' in cmd:
+                    result.stderr = b'WPO feedback rejected profile: non-replayable workload'
+                return result
+            with patch('subprocess.run', side_effect=rejected):
+                bench_all.optimized_build.build('c', path/'build/bender', __file__, path/'stdin-app', __file__)
+                info = json.loads((path/'stdin-app.optimization/build.json').read_text())
+                self.assertFalse(info['profile_accepted'])
+                self.assertEqual(info['ranking'], 'static: stdin profile rejected')
 
     def test_extended_sources_are_present(self):
         # Include module files that can be missed by broad ignore patterns.

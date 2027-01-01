@@ -84,7 +84,9 @@ def write(out, entries, arms, packet, game, stalin, blocks, stage_failures, *, w
     if wpo is not None:
         mode = 'experimental WPO requested' if wpo else 'default native passes'
         if optimized:
-            mode = f'production {optimized}, trained shared WPO, experimental numeric passes, no JIT'
+            mode = f'production {optimized}, shared WPO training requested, experimental numeric passes, no JIT'
+            lines += ['Static ranking is retained for rejected stdin profiles or zero native kernels. '
+                      'Check each `.optimization/build.json` for profile acceptance.', '']
         lines += [f'Bender native: {mode}. {blocks} blocks. See [configuration](configuration.json).', '']
     lines += [f'- {name}: {value}' for name, value in stage_failures.items()]
     if stage_failures:
