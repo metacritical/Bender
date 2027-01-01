@@ -4,9 +4,9 @@ User-directed priorities, AI-authored implementation log by OpenAI GPT-6.3 Astra
 Base: `5b392edbd` on `perf/aot-backend`. Check items only after verification.
 This tracks compiler work alongside the [frontend roadmap](wpo-future-expansions.md).
 [Production defaults](wpo-build-profiles.md#testing-byte-and-string-specialization)
-include guarded byte paths and temporary keys. Other experiments remain
-separately selectable. The PEG and long-string hash changes also run in
-ordinary interpreter builds.
+include guarded byte paths, temporary keys and [captured numeric calls](#guarded-closure-calls-and-integer-storage).
+Retained integer arrays and the additional bounds proofs remain opt-in.
+The PEG and long-string hash changes also run in ordinary interpreter builds.
 
 ## Phase 1 — P0: shared inference and representation
 
@@ -14,22 +14,28 @@ ordinary interpreter builds.
   and separate it from the native ABI inference in `callgraph-inference.ben`.
 - [x] Propagate nonnegative bitmask bounds across calls with merged numeric inputs.
 - [x] Carry guarded signed bitwise operands and results through closed private calls in C.
+- [x] Guard lexical integer constants against live closure cells and propagate them through a numeric leaf.
+- [x] Stage a numeric call and indexed consumer together; test invalidation, rebinding and rollback.
 - [ ] Extend interprocedural facts further; test recursion, mixed callers, unknown edges and budgets.
-- [ ] Carry unboxed arguments, results and captures across proven calls; test invalidation.
+- [ ] Carry unboxed arguments, results and captures through more general call graphs.
 - [ ] Specialize by argument types with bounded variants and a generic fallback.
 
 ## Phase 2 — P0: arrays and loops
 
 - [x] Retain proven full integer writes when selecting shared storage.
 - [x] Check byte sources and recover from a partial append loop at the original PC.
+- [x] Retain signed integer storage across bounded full writes with alias guards and exact publication.
+- [x] Check induction bounds for two moving endpoints and forward exact indices in retained callers.
 - [ ] Infer homogeneous element types, tracking mutation and aliases.
-- [ ] Hoist redundant guards using induction and range proofs; retain zero-trip behavior.
+- [ ] Extend induction and range proofs to shared backend plans; retain zero-trip behavior.
 - [ ] Compare Fannkuch, spectral norm and matrix loops against VM output and optimized assembly.
 
 ## Phase 3 — P1: allocation and calls
 
 - [x] Check fixed-width PEG scans and the long-string hash against independent results.
 - [x] Borrow slice bytes on plain-table hits and publish the last slice for frame inspection.
+- [x] Batch calls along a proven scalar route, preserving poll costs and the last saved call PC.
+- [ ] Share constant-divisor lowering across code generators. Retain exact binary64 division.
 - [ ] Extend escape and alias summaries through calls and mutable captures.
 - [ ] Scalar-replace eligible tuples, records and closures; preserve identity and GC roots.
 - [ ] Cost inlining using body size, loops and register pressure.
@@ -294,10 +300,147 @@ make CC=clang NATIVE_EXECUTORS=1 test-install-aot test-full-bench
 make CC=clang NATIVE_EXECUTORS=1 test
 ```
 
-Next: measure guarded propagation from lexical owners, transactional
-calls into numeric closures and retained signed storage across complete
-array overwrites. Require interpreter recovery at every refusal and
-separate held-out runs before considering any default. Continue the
-shared range and induction work, direct helper entry checks and the
-remaining frontend work independently. This verification and analysis
-were AI-authored by OpenAI GPT-6.3 Astra at Pankaj Doharey's direction.
+## Guarded closure calls and integer storage
+
+2027-01-01: AI-authored by OpenAI GPT-6.3 Astra at Pankaj Doharey's
+direction. Both backend selectors can use these generated C helpers.
+The ARM64 instructions below came from Clang.
+
+| Revision | Scope and decision |
+|---|---|
+| `848a6c459` | Use lexical initialization to suggest integer constants. Guard the live binary64 bits before substitution. |
+| `26d0face0` | Inline a zero-argument numeric closure with one staged store, checked uint32 arithmetic and optional terminal division. |
+| `cda30bb28` | Combine the producer with a read-only consumer after proving control flow and reaching definitions. Restore floating-point status on refusal. |
+| `ef0f326eb` | Keep an unboxed input and two destination banks across full array writes. Publish the last complete bank on exit. Opt-in. |
+| `0d7af28fa` | Stage a bounded sequence of calls and byte appends. Reserve all polls before publishing the cell, buffer, frame and saved PC. Preserve ordinary calls under telemetry. |
+| `2450e8368` | Enable the five capture passes in production WPO. Keep release, VM and JIT policies unchanged. Test both selectors and each opt-out. |
+
+Each switch takes the `BENDER_WPO_` prefix. Set `STATE_U32`,
+`STATE_LITERALS`, `STATE_CALL`, `STATE_CHAIN` or `STATE_REPEAT` to
+`0` when building the application to disable that pass. For example,
+`BENDER_WPO_STATE_LITERALS=0` keeps the live operands, while
+`BENDER_WPO_STATE_CALL=0` disables both nested and repeated calls.
+`--no-wpo` clears the requests. See [admission and recovery](../../bench/bytecode-coverage/README.md#captured-numeric-state).
+
+### Reproducible measurements
+
+Run the [call and array checks](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
+with a clean native-executor build. These are whole-process medians
+in milliseconds on an Apple M2 Pro, macOS ARM64, Clang, `2450e8368`.
+Each program used three generated C builds, production WPO, one worker,
+no PGO, JIT or incremental reuse. The runner captured bytecode and
+optimized SBCL assembly, checked forced fallback, discarded one warmup
+per build and size, then ran all six orders with output verification.
+
+| FASTA input | `STATE_U32=0` | Single pairs (`STATE_REPEAT=0`) | Production |
+|---:|---:|---:|---:|
+| 700000 | 778.62 | 387.32 | 150.45 |
+| 360001 | 409.24 | 205.70 | 82.25 |
+
+Production used 80.7% and 79.9% less time than the `STATE_U32=0` builds.
+LLDB stopped at `msub` and `fdiv` inside the batch helper in the
+measured executable. Clang lowered the constant remainder to a multiply,
+shift and subtraction. The later binary64 division still executes.
+In the shared-feedback build the loop backedge still passes through
+the conversion from the boxed cell to uint32. Carrying the previous
+exact residue into the next iteration is a remaining opportunity.
+
+| Fannkuch input | Production | Retained storage | Retained storage + `I32_BOUNDS` |
+|---:|---:|---:|---:|
+| 10 | 375.08 | 421.27 | 336.49 |
+| 9 | 43.85 | 50.11 | 41.25 |
+
+LLDB reached the retained helper in both experimental builds.
+The retained build took 12.3% and 14.3% more time than production.
+It enables `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD` and `I32_RETAIN`.
+With bounds and index propagation the combination used 10.3% and
+5.9% less time, winning all six rounds at each size. Keep these
+switches opt-in pending broader checks of forwarding and profitability.
+The benchmark-specific permutation executor was off.
+
+The disassembly in `c-linked.log` includes the cold exits. With
+`I32_BOUNDS`, the retained writer shrank from 608 to 584 bytes and its
+caller helper from 5,212 to 5,104 bytes. The inner swap loop has 13
+ARM64 instructions, including the latch limit and poll accounting.
+The optimized SBCL listing has 20 instructions from `L3` through the
+branch at `L4`, including two element checks. These counts cover only
+the inner loop. They exclude the copy and rotation loops, entry and
+recovery. The caller still boxes and decodes values across the rotation.
+
+### Verification and remaining work
+
+Clean `2450e8368`, macOS ARM64, Apple Clang 21, `NATIVE_EXECUTORS=1`:
+`make test` passed with 188,171 checks, zero skipped and 48 examples.
+496 of 520 suite logs reported individual check counts. The focused
+checks, build profiles, byte paths, shared arrays, table calls, length
+writes and benchmark runner passed. The first separate table-hit
+invocation inherited the preceding benchmark's `ARGS` and stopped at
+an existing output directory. The retry with isolated arguments passed,
+as did all 37 table-report checks.
+
+`test-wpo-state` checked all 139,968 generator states, closure
+rebinding, invalidation, stack limits, suspension, late failure and
+replay. At input 1000 the linked probe observed 8,000 pairs in 134
+batches with ordinary execution, GC verification and time slicing.
+Forced fallback, disabled continuations and disabled S1B each observed
+zero batches. The array probe checked 5,040 permutations, alias refusals,
+poll accounting, publication and the full-barrier fallback. Run the
+production gates above plus `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32`
+and `make CC=clang NATIVE_EXECUTORS=1 test-callgraph-golden CALLGRAPH_GOLDEN_BASE=83223b6ba`.
+All 542 golden comparisons were byte-identical.
+
+`test-wpo-closure-parity`, `test-wpo-direct` and `test-wpo-loop-parity`
+passed. The production closure fixture agreed with the interpreter
+under both selectors, with normal execution, GC verification, forced
+fallback and each of the two call guards disabled separately.
+The historical arithmetic controls reached `fmul`, `udiv` and `msub`
+in the separate generator for both selectors. All 160 source-comparison
+outputs matched across ten configurations and 16 input sizes.
+These were correctness checks only.
+
+In a separate eight-program replay, six builds accepted shared
+feedback. Reverse complement and k-nucleotide used static ranking.
+Instrumented builds retired native work in every case. Marked branches
+ran in FASTA, binary trees, N-body, spectral norm and Fannkuch on the
+training sizes, and in FASTA, binary trees and Fannkuch on the other
+sizes. Mandelbrot had five marked sites and zero hits in both runs.
+Instrumentation disables batching. The debugger checks above establish
+execution in the uninstrumented binaries.
+
+Both Make and Meson installations passed the installed AOT checks.
+The installed Meson compiler produced matching normal and forced
+outputs for FASTA under `--backend c` and `--backend direct`. Both
+executables reached `msub` and `fdiv` in the generated C helper.
+The isolated minimal runtime passed.
+
+`762d0abfb` uses enum constants in static source maps and disables
+identical function folding in the MSVC link step to preserve registry
+identity. `0f40e39a0` requests `rand_s` before the MinGW headers and
+preserves `QEMU_LD_PREFIX` for both PGO profile tools. GCC compiled
+both saved C units on Linux ARM64 and x86-64 and cross-compiled them
+for ARM32 and MinGW x86-64. The ARM32 objects omitted the two specialized
+helpers as expected. MSVC still requires a Windows run.
+
+The clean Linux ARM64 GCC build passed `test-wpo-state` and
+`test-wpo-retain-i32` with `NATIVE_EXECUTORS=1`. The linked tests
+observed 8,000 pairs in 134 batches and 5,040 calls in eight retained
+regions. To repeat, use the clean build commands above with `CC=gcc`.
+
+Clean cross-builds from the same Git archive passed two focused checks:
+
+- ARM32 Linux under QEMU: 138 planner checks and all 37 multiseed
+  checks, including profile divergence, cache rollback and release replay.
+  Run `test/suite-aot-multiseed.ben` with `CC=arm-linux-gnueabi-gcc`
+  and `SUBRUN="qemu-arm -L /usr/arm-linux-gnueabi/"` using the same
+  emulator and loader prefix for the outer process.
+- MinGW x86-64 under Wine: `sh test/wine-aot-smoke.sh x86_64-w64-mingw32-gcc`
+  verified plain and hybrid images on both inputs. The nested emission
+  and profile-merge suite passed 8/8 with `BENDER_TEST_WINE_HOST_CC=1`.
+  The Windows process needs its own callable toolchain for PGO publication
+  and release replay. The broader Wine test run remains open.
+
+Next: carry proven ranges across general call boundaries, keep
+recurrence values unboxed between iterations and extend the common
+proofs for bounds and constant divisors to direct AOT and JIT.
+Keep direct entry, profile-guided branch execution and JIT entry
+as separate checks. Continue the frontend roadmap independently.
