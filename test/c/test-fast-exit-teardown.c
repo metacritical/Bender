@@ -233,9 +233,20 @@ int main(int argc, char **argv) {
     /* Whether this run must take the exit path (free nothing). */
     int expect_fast = exit_fast || (exit_default && !BENDER_TEARDOWN_SANITIZED);
     assert(embedder || exit_fast || exit_full || exit_default);
-    if (exit_fast) setenv("BENDER_FULL_TEARDOWN", "0", 1);
-    if (exit_full) setenv("BENDER_FULL_TEARDOWN", "1", 1);
-    if (exit_default) unsetenv("BENDER_FULL_TEARDOWN");
+    /* Use the same CRT environment that getenv reads on Windows.
+     * An empty value removes the variable. AI-authored by OpenAI GPT-6.3 Astra. */
+    if (!embedder) {
+        const char *value = exit_fast ? "0" : exit_full ? "1" : "";
+#ifdef BENDER_WINDOWS
+        int status = _putenv_s("BENDER_FULL_TEARDOWN", value);
+#else
+        int status = exit_default ? unsetenv("BENDER_FULL_TEARDOWN") :
+                     setenv("BENDER_FULL_TEARDOWN", value, 1);
+#endif
+        assert(!status);
+        const char *actual = getenv("BENDER_FULL_TEARDOWN");
+        assert(exit_default ? !actual : actual && !strcmp(actual, value));
+    }
     counted_type.name = "test/fast-exit-counted";
     counted_type.gc = counted_gc;
     counted_type.gcperthread = counted_perthread;
