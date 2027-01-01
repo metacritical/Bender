@@ -1,0 +1,50 @@
+# Byte translation and incremental string-key counts. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(assert (= "baac" (string/translate "ab" "ba" "abbc")))
+(assert (= "bc" (string/translate "aab" "zb" "abc")))
+(assert (= "" (string/translate "aa" "z" "aaa")))
+(assert (= "x\x00\xff" (string/translate "\xffx" "x\xff" "\xff\x00x")))
+(assert (= "" (string/translate "" "" "")))
+(assert-error "longer target" (string/translate "a" "bc" "a"))
+(assert-error "require immutable input" (string/translate "x" "y" @"x"))
+
+(def tab @{:aa 11 "aa" 0.5})
+(assert (= tab (table/count-windows tab "aaaa" 2 0 3)))
+(assert (= 3.5 (tab "aa")))
+(assert (= 11 (tab :aa)))
+(def inherited (table/setproto @{} @{"x" 9}))
+(table/count-windows inherited "x" 1 0 1)
+(assert (= 1 (table/rawget inherited "x")))
+(def partial @{"b" :invalid})
+(assert-error "invalid counter" (table/count-windows partial "aba" 1 0 3))
+(assert (= 1 (partial "a")))
+(assert (= :invalid (partial "b")))
+(each args [[0 0 1] [257 0 0] [1 -1 0] [1 3 0] [2 0 2] [1 0 4097]
+            [1 2147483647 1] [1.5 0 1] [1 0 -1]]
+  (assert-error "bad window" (table/count-windows tab "ab" #@args)))
+(assert (= 2 (length tab)))
+(assert (= tab (table/count-windows tab "ab" 256 2 0)))
+
+# Exercise growth, binary keys, tombstones, reinsertion and old tables.
+(def data (buffer/new 5200))
+(for i 0 5200 (buffer/push-byte data (band (+ (* i i) (div i 127)) 255)))
+(def text (string data))
+(each width [1 2 7 19 256]
+  (def actual (table/new 0))
+  (def expected (table/new 0))
+  (def n (- (length text) width -1))
+  (for pass 0 2
+    (gccollect)
+    (table/count-windows actual text width 0 4096)
+    (table/count-windows actual text width 4096 (- n 4096))
+    (for i 0 n
+      (def part (string/slice text i (+ i width)))
+      (put expected part (+ 1 (get expected part 0))))
+    (assert (deep= actual expected))
+    (for j 0 128
+      (def key-to-remove (string/slice text j (+ j width)))
+      (put actual key-to-remove nil)
+      (put expected key-to-remove nil))))
+(end-suite)

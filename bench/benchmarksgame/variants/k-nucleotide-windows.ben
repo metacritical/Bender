@@ -1,0 +1,37 @@
+# Library variant. Every overlapping window updates a built-in table, in
+# ascending order for each width. AI-authored by OpenAI GPT-6.3 Astra.
+(defn counts [bases width]
+  (def tab (table/new 64))
+  (def n (inc (- (length bases) width)))
+  (var i 0)
+  (while (< i n)
+    (def chunk (min 4096 (- n i)))
+    (table/count-windows tab bases width i chunk)
+    (+= i chunk))
+  tab)
+
+(defn frequencies [bases width]
+  (def tab (counts bases width))
+  (def total (inc (- (length bases) width)))
+  (def entries (keys tab))
+  (sort entries (fn [a b] (if (= (tab a) (tab b)) (< a b) (> (tab a) (tab b)))))
+  (each key entries
+    (print (string key " " (string/format "%.3f" (* 100.0 (/ (tab key) total))))))
+  (print))
+
+(defn main [&]
+  (def input (file/read stdin :all))
+  (def n (length input))
+  (def parts @[])
+  (var header (string/find ">" input))
+  (while header
+    (def end (or (string/find "\n" input header) n))
+    (def active (string/has-prefix? ">THREE" (string/slice input header end)))
+    (set header (string/find ">" input end))
+    (when active (array/push parts (string/slice input end (or header n)))))
+  (def bases (string/ascii-upper (string/translate "\n" "" (string/join parts))))
+  (frequencies bases 1)
+  (frequencies bases 2)
+  (each pattern ["GGT" "GGTA" "GGTATT" "GGTATTTTAATT" "GGTATTTTAATTTATAGT"]
+    (print (string (get (counts bases (length pattern)) pattern 0) "\t" pattern))))
+(os/exit (do (main) 0))

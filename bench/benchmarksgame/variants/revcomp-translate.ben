@@ -1,0 +1,33 @@
+# Buffered byte-translation variant. AI-authored by OpenAI GPT-6.3 Astra.
+# Preserve the streaming program's header bytes, wrapping and unknown bytes.
+(defn emit [out input start end prefix]
+  (def bases (string/translate "ACGTUMRWSYKVHDBNacgtumrwsykvhdbn\n"
+                               "TGCAAKYWSRMBDHVNTGCAAKYWSRMBDHVN"
+                               (if prefix (string prefix (string/slice input start end))
+                                 (string/slice input start end))))
+  (def reversed (string/reverse bases))
+  (def n (length reversed))
+  (var i 0)
+  (while (< i n)
+    (def next-i (min n (+ i 60)))
+    (buffer/blit out reversed (length out) i next-i)
+    (buffer/push-byte out 10)
+    (set i next-i)))
+
+(defn main [&]
+  (def input (file/read stdin :all))
+  (def n (length input))
+  (def out (buffer/new n))
+  (var header (string/find ">" input))
+  # As in the original parser, any initial non-header text belongs to
+  # the first sequence, even when that sequence is empty.
+  (var prefix (when (and header (> header 0)) (string/slice input 0 header)))
+  (while header
+    (def end (or (string/find "\n" input header) n))
+    (def start (min n (+ end 1)))
+    (buffer/blit out input (length out) header start)
+    (set header (string/find ">" input start))
+    (emit out input start (or header n) prefix)
+    (set prefix nil))
+  (file/write stdout out))
+(os/exit (do (main) 0))

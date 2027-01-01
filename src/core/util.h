@@ -401,6 +401,7 @@ void bender_lib_struct(BenderTable *env);
 void bender_lib_fiber(BenderTable *env);
 void bender_lib_os(BenderTable *env);
 void bender_lib_string(BenderTable *env);
+void bender_lib_string_bulk(BenderTable *env);
 void bender_lib_marsh(BenderTable *env);
 void bender_lib_parse(BenderTable *env);
 #ifdef BENDER_ASSEMBLER

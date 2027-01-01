@@ -413,6 +413,7 @@ BENDER_CORE_SOURCES=src/core/abstract.c \
 				   src/core/asm.c \
 				   src/core/buffer.c \
 				   src/core/buffer_bulk.c \
+				   src/core/string_bulk.c \
 				   src/core/bytecode.c \
 				   src/core/bytecode_flow.c \
 				   src/core/bytecode_inline.c \

@@ -719,4 +719,5 @@ void bender_lib_string(BenderTable *env) {
         BENDER_REG_END
     };
     bender_core_cfuns_ext(env, NULL, string_cfuns);
+    bender_lib_string_bulk(env);
 }

@@ -69,6 +69,11 @@ def check(bender, native, work, env):
     source, image = HERE/'revcomp.ben', work/'revcomp.img'
     build_image(bender,source,image,work,env,native)
     arms = {'VM':([bender,'--no-jit',source],0), 'AOT':([image],0)}
+    variant = HERE/'variants/revcomp-translate.ben'
+    translated = work/'translate.img'
+    build_image(bender,variant,translated,work,env,native)
+    arms.update({'translate VM':([bender,'--no-jit',variant],0),
+                 'translate AOT':([translated],0)})
     if all_ports == '1':
         family = {'C':0,'Rust':0,'Julia':1,'sbcl':2,'sbcl-best':2}
         arms.update({arm:(with_argument(arm,cmd),family[arm])

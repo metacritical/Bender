@@ -66,6 +66,10 @@ def check(bender, native, work, env):
     env['BENDER_WPO_TABLE_REUSE'] = reuse
     build_image(bender,source,image,work,env,native)
     arms = {'VM':[bender,'--no-jit',source], 'AOT':[image]}
+    variant = HERE/'variants/k-nucleotide-windows.ben'
+    windows = work/'windows.img'
+    build_image(bender,variant,windows,work,env,native)
+    arms.update({'windows VM':[bender,'--no-jit',variant], 'windows AOT':[windows]})
     if want_ports == '1':
         arms.update({name:with_argument(name,cmd)
                      for name,cmd in port_commands('k-nucleotide',work,env).items()})
@@ -73,6 +77,13 @@ def check(bender, native, work, env):
     probe.write_text(instrument(source.read_text(encoding='utf-8')),encoding='utf-8')
     probe_image = probe.with_suffix('.img')
     build_image(bender,probe,probe_image,work,env,native)
+    wprobe = work/'window-histograms.ben'
+    wprobe.write_text(DUMP + replace_once(variant.read_text(encoding='utf-8'),
+                      '  tab)', '  (dump-histogram tab width)\n  tab)'), encoding='utf-8')
+    wimage = wprobe.with_suffix('.img')
+    build_image(bender,wprobe,wimage,work,env,native)
+    probes = {'VM':[bender,'--no-jit',probe], 'AOT':[probe_image],
+              'windows VM':[bender,'--no-jit',wprobe], 'windows AOT':[wimage]}
     small = (HERE/'expected/input.1000.fa').read_bytes()
     large = render(400000)
     checked_digest(400000,large)
@@ -96,12 +107,13 @@ def check(bender, native, work, env):
         for arm, argv in arms.items():
             z = run(argv,work,env,input_bytes=data,timeout=150)
             check_output(z,expected,f'{label} {arm}')
-        for mode, argv in (('VM',[bender,'--no-jit',probe]),('AOT',[probe_image])):
+        for mode, argv in probes.items():
             z = run(argv,work,env,input_bytes=data,timeout=150)
             if z.returncode or z.stdout != expected:
                 raise ValueError(f'{label} {mode} histogram probe: exit {z.returncode}, stderr tail {z.stderr[-300:]!r}')
             checked_buckets += validate_dump(z.stderr,tables,f'{label} {mode}')
-    print(f'Game k-nucleotide: {len(cases)*len(arms)} exact stock outputs, 42 Bender tables, {checked_buckets:,} exact buckets')
+    print(f'Game k-nucleotide: {len(cases)*len(arms)} exact outputs, '
+          f'{len(cases)*len(probes)*len(WIDTHS)} Bender tables, {checked_buckets:,} exact buckets')
 
 
 if __name__ == '__main__':
