@@ -129,6 +129,54 @@
         (put result pc a))))
   (table/to-struct result))
 
+# Find a single reaching definition of the stored value. Walk every
+# predecessor until a definition, treating repeated writer calls as entry.
+# A cycle with no definition contributes the same value it received.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- reaching-read [proof preds pc value]
+  (def {:candidate candidate :rows rows} proof)
+  (def entry (inc (candidate :call)))
+  (def todo @[pc])
+  (def seen @{})
+  (var source nil)
+  (var valid true)
+  (while (and valid (not (empty? todo)))
+    (def cur (array/pop todo))
+    (unless (seen cur)
+      (put seen cur true)
+      (when (or (= entry cur) (nil? (preds cur))) (set valid false) (break))
+      (each pred (preds cur)
+        (def r (rows pred))
+        (if (has-value? (r :defs) value)
+          (do
+            (unless (and (or (nil? source) (= pred source))
+                         (has-value? '[call1 calli] (r :op)) (not (r :negation))
+                         (has-value? (candidate :args) ((r :args) 1)))
+              (set valid false)
+              (break))
+            (set source pred))
+          (array/push todo pred)))))
+  (when valid source))
+
+(defn read-values [proof narrow temps]
+  "Carry exact data from a retained array read to stores across CFG edges."
+  (def rows (proof :rows))
+  (def preds @{})
+  (eachp [pc row] rows
+    (each dst (row :successors)
+      (unless (preds dst) (put preds dst @[]))
+      (array/push (preds dst) pc)))
+  (def reads @{})
+  (def stores @{})
+  (eachp [pc row] rows
+    (when (has-value? '[put puti] (row :op))
+      (def stored (last (row :uses)))
+      (unless (or (narrow stored) (= stored (temps (dec pc))))
+        (when-let [src (reaching-read proof preds pc stored)]
+          (put reads src stored)
+          (put stores pc src)))))
+  {:reads reads :stores stores})
+
 (defn- prove-interval [rows entry narrow temps h latch]
   # Only the fallthrough from h-1 can enter. The latch is reached through
   # a straight-line body with exactly one write to either endpoint: i++.
@@ -236,6 +284,8 @@ static inline double nx_retained_operand(Bender value) {
   (def narrow (if (= "1" (os/getenv "BENDER_WPO_I32_BOUNDS")) (indices proof) {}))
   (def temps (if (empty? narrow) {} (adjacent proof narrow)))
   (def ranges (intervals proof narrow temps))
+  (def flows (if (empty? narrow) {:reads {} :stores {}} (read-values proof narrow temps)))
+  (def carried (merge @{} temps (flows :reads)))
   (defn iv [s] (string "idx_" s))
   (out "NX_WPO_UNBOXED_NOINLINE static int32_t " name
        "(BenderFiber *f, BenderFuncDef *d, Bender *s, Bender callee, BenderNativePollCache *cache) {")
@@ -263,7 +313,7 @@ static inline double nx_retained_operand(Bender value) {
     (each s receivers (out "  if (!nx_retained_separate(" (array-name s) ", binding, 1)) return " start ";")))
   (out "  int32_t decoded[128], banks[2][128], active = -1, resume, ticks, index, value;")
   (out "  unsigned edges = 0, calls = 0; int dirty = 0; double result;")
-  (each pc (sort (keys temps)) (out "  int32_t temp_" pc ";"))
+  (each pc (sort (keys carried)) (out "  int32_t temp_" pc ";"))
   (each i (sort (keys narrow))
     (out "  int32_t " (iv i) ";")
     (when (= :guard (narrow i))
@@ -292,7 +342,7 @@ static inline double nx_retained_operand(Bender value) {
     (defn local [i]
       (cond (narrow i) (iv i)
             (= i (temps (dec pc))) (string "temp_" (dec pc))))
-    (def exact (cond (narrow a) (iv a) (temps pc) (string "temp_" pc)))
+    (def exact (cond (narrow a) (iv a) (carried pc) (string "temp_" pc)))
     (defn assign [& rhs] (out "  " (slot (first defs)) " = " #@rhs ";"))
     (defn integer [rhs]
       (when exact (out "  " exact " = " rhs ";"))
@@ -351,7 +401,9 @@ static inline double nx_retained_operand(Bender value) {
       (has-value? '[put puti] op)
       (do
         (subscript a)
-        (if (local (last uses))
+        (cond
+          ((flows :stores) pc) (out "  value = temp_" ((flows :stores) pc) ";")
+          (local (last uses))
           (out "  value = " (local (last uses)) ";")
           (out "  if (!nx_i32_decode(" (slot (last uses)) ".u64, &value)) goto publish;"))
         (cond

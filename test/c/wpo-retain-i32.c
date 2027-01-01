@@ -370,6 +370,75 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
 }
 #endif
 
+#ifdef READ_VALUE
+/* On the final pass, suspend after the loaded cell has changed but before
+ * either store of the saved value. The VM must see the boxed copy.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void read_value(BenderTuple pair, int key) {
+    BenderFunction *caller = bender_unwrap_function(pair[0]);
+    BenderFunction *leaf = bender_unwrap_function(pair[1]);
+    BenderFuncDef *d = caller->def;
+    assert(bender_native_register(caller, &CALLER));
+    assert(bender_native_register(leaf, &LEAF));
+    assert(d->slotcount == 10 && d->bytecode_length == 26);
+    assert((d->bytecode[5] & 255) == JOP_PUSH_2 && (d->bytecode[7] & 255) == JOP_CALL);
+    const int32_t inputs[] = {9, INT32_MIN, 6};
+    BenderArray *dst = bender_array(3), *src = bender_array(3);
+    for (int i = 0; i < 3; ++i) {
+        bender_array_push(dst, bender_wrap_nil());
+        bender_array_push(src, bender_wrap_integer(inputs[i]));
+    }
+    Bender args[] = {bender_wrap_array(dst), bender_wrap_array(src), bender_wrap_integer(key)};
+    BenderFiber *f = bender_fiber(caller, 256, 3, args);
+    bender_gcroot(bender_wrap_fiber(f));
+    bender_gcroot(args[0]);
+    bender_gcroot(args[1]);
+    Bender *s = f->data + f->frame;
+    s[3] = bender_wrap_integer(0);
+    s[4] = bender_wrap_integer(2);
+    s[5] = bender_wrap_integer(3);
+    s[6] = bender_wrap_true();
+    uint32_t *pc = bender_fiber_frame(f)->pc = d->bytecode + 5;
+    attach(f);
+    bender_vm.quantum_dormant = 0;
+    bender_vm.quantum = 1;
+    bender_vm.quantum_remaining = 11;
+    uint64_t count = nx_retained_calls;
+    assert(CALLER.execute(f, d, &pc) == BENDER_NATIVE_VM);
+    assert(nx_retained_calls == count + 1 && bender_vm.quantum_remaining == 1);
+    assert(pc == d->bytecode + 19 && f->stacktop == f->stackstart);
+    const int from_writer = READ_VALUE == 2;
+    Bender old = bender_wrap_integer(from_writer && !key ? 10 : inputs[key]);
+    assert(s[8].u64 == old.u64);
+    assert(src->data[key].u64 == bender_wrap_integer(from_writer ? inputs[key] : 71).u64);
+    if (!key) assert(dst->data[0].u64 == bender_wrap_integer(from_writer ? 71 : 10).u64);
+    assert(dst->data[1].u64 == bender_wrap_integer(key ? 88 : 60).u64);
+    f->native_stack = f->native_stack_base = NULL;
+    f->native_stack_size = 0;
+    bender_vm.fiber = NULL;
+    bender_fiber_frame(f)->pc = pc;
+    d->native_code = leaf->def->native_code = NULL;
+    bender_vm.quantum_inherit = 1;
+    Bender out;
+    assert(bender_continue(f, bender_wrap_nil(), &out) == BENDER_SIGNAL_INTERRUPT);
+    assert(bender_fiber_frame(f)->pc == pc && f->data[f->frame + 8].u64 == old.u64);
+    bender_vm.quantum = 0;
+    bender_putindex(args[0], 1, bender_wrap_integer(-97));
+    bender_putindex(args[1], key, bender_wrap_integer(-99));
+    bender_putindex(args[1], 2, bender_wrap_integer(83));
+    bender_collect();
+    assert(bender_continue(f, bender_wrap_nil(), &out) == BENDER_SIGNAL_OK);
+    assert(out.u64 == bender_wrap_integer(10).u64 && dst->data[0].u64 == bender_wrap_integer(83).u64);
+    assert(dst->data[1].u64 == bender_wrap_integer(-97).u64);
+    assert(dst->data[2].u64 == old.u64 && src->data[key].u64 == old.u64);
+    d->native_code = &CALLER;
+    leaf->def->native_code = &LEAF;
+    bender_gcunroot(args[0]);
+    bender_gcunroot(args[1]);
+    bender_gcunroot(bender_wrap_fiber(f));
+}
+#endif
+
 int main(int argc, char **argv) {
     assert(argc == 2 && !bender_init());
     BenderTable *env = bender_core_env(NULL);
@@ -378,7 +447,11 @@ int main(int argc, char **argv) {
     assert(!bender_dostring(env, argv[1], "retain", &functions));
     bender_gcroot(functions);
     BenderTuple pair = bender_unwrap_tuple(functions);
-#if defined(INTERVAL)
+#if defined(READ_VALUE)
+    read_value(pair, 0);
+    read_value(pair, 1);
+    puts("PASS retained read: both branches, two stores, mutation, interrupt and GC");
+#elif defined(INTERVAL)
     interval(pair, 4, 100, 10, 0, 5, 0);
     interval(pair, 3, 100, 10, 0, 3, 0);
     for (int i = 0; i < 3; ++i) {

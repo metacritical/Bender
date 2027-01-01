@@ -605,3 +605,40 @@ uses an absolute Windows executable path with `BENDER_TOOLS` unset.
 The hybrid case uses an explicit override. The Linux host cross-links
 both images; Wine checks their output against the interpreter. This
 does not exercise Windows-hosted profile publication or MSVC linking.
+
+## Reusing exact reads across branches and loops
+
+2027-01-01: AI-authored by OpenAI GPT-6.3 Astra. With the existing
+[retained array switches](../../bench/bytecode-coverage/README.md#retained-integer-arrays),
+`tools/wpo/retain-i32.ben` follows predecessors from each eligible store.
+It stops at the first definition on each path. All paths must reach the
+same exact array read before crossing the writer entry. This keeps the
+loaded integer available even after its array cell changes. The read
+still writes the boxed frame slot, and every poll and recovery PC stays
+in place. The proof applies to store values only.
+
+In an isolated preview against `e6c35f77e`, the Fannkuch rotation loop
+kept the pre-loop element until the final store. LLDB confirmed entry
+in both linked helpers. Calls to the integer decoder in the helper fell
+from five to four; the helper shrank from 1,246 to 1,243 instructions.
+Apple M2 Pro, Clang 21, static production WPO with the five integer
+switches, generated C, one worker, PGO and JIT disabled. Times below
+are whole-process medians in milliseconds, after a warmup for each
+configuration and size. Each order ran twelve times at each size.
+
+| Fannkuch input | Interval checks | With saved read | Time reduction | Paired wins |
+|---:|---:|---:|---:|---:|
+| 10 | 344.560 | 330.314 | 4.13% | 24/24 |
+| 9 | 40.312 | 39.036 | 3.17% | 24/24 |
+
+These are separate runs from the earlier interval comparison. This
+single workload leaves profitability on other programs open. All five
+switches remain opt-in. To compare versions use the `bounds` case in
+the [transaction runner](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
+on each revision. The earlier control is `e6c35f77e`.
+
+Run `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32` on a clean
+native-executor build. The source and destination cases both overwrite
+the loaded cell, branch, and reuse the original value in two stores.
+They check uninterrupted execution, forced fallback, a real interrupt
+at the second read, edits while suspended, GC and VM resumption.

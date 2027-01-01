@@ -283,6 +283,17 @@ Poll positions and boxed slots stay current, including on the backedge.
 This refinement is experimental and requires all retained-array
 prerequisites. AI-authored by OpenAI GPT-6.3 Astra.
 
+With the same switches, a store can reuse a saved int32 value across
+branches and loops. Every path to that store must get the value from
+the same read of the decoded source or the active destination bank.
+For example, after `(def old (src i))` and `(put src i 71)`, a later
+`(put dst j old)` still needs the original value. A different definition
+on any path, or entry from a repeated writer without a fresh read,
+prevents reuse. Each read still updates the boxed slot, so an interrupt
+can discard the temporary and resume in the VM. The linked tests cover
+both banks, changes to the loaded cell and GC during suspension.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

@@ -133,6 +133,11 @@ def qualify(work):
     bounded = compile_program("bounded", GAME / "fannkuch.ben", bounds=True)
     code = (work / "bounded-native/native.c").read_text()
     assert code.count("/* WPO retained index interval */") == 1
+    # Preserve the pre-loop value through the intervening array updates.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    assert "temp_37 = decoded[index];" in code
+    assert "s[12] = bender_wrap_integer(temp_37);" in code
+    assert "value = temp_37;" in code.split("r46: resume = 46;",1)[1].split("goto r47;",1)[0]
     region = code.split("/* WPO retained index interval */")[1].split("if (++edges > 4096)")[0]
     assert region.count("->count") == 1 and " >= " in region
     assert "__builtin_add_overflow" not in region and "poll_room_cached" in region
@@ -195,6 +200,40 @@ def qualify(work):
                 assert int(seen) == calls, (n, seen)
         assert failures[0] == failures[1] == failures[2], failures
     print("retained intervals: exclusive stores, inclusive reads and recovery passed")
+
+    # One read feeds two stores across a diamond and a second polled read.
+    # Mutating the original array must leave the loaded scalar unchanged.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    saved = work / "saved.ben"
+    saved.write_text(PROGRAM.split("(defn process")[0] + """
+(defn process [dst src n]
+  (var sum 0)
+  (for pass 0 3
+    (+= sum (adjust dst src))
+    (def old (src n))
+    (put src n 71)
+    (if (< n 1) (put dst 1 60) (put dst 1 88))
+    (put dst 0 (src 2))
+    (put dst 2 old)
+    (put src n old))
+  sum)
+(def src @[9 -2147483648 6])
+(def dst @[0 0 0])
+(print (process dst src (scan-number (get (dyn :args) 1))))
+(print (string/format "%q %q" src dst))
+""")
+    bank = work / "bank.ben"
+    bank.write_text(saved.read_text().replace("(src n)", "(dst n)").replace("(put src n 71)", "(put dst n 71)"))
+    for fixture, source, mode in [(saved, "decoded", 1), (bank, "banks[active]", 2)]:
+        image = compile_program(fixture.stem, fixture, bounds=True)
+        code = (work / (fixture.stem + "-native/native.c")).read_text()
+        assert f"temp_9 = {source}[index];" in code and code.count("value = temp_9;") == 2
+        assert "s[8] = bender_wrap_integer(temp_9);" in code
+        check_linked(fixture.stem, fixture.read_text().split("(def src ")[0], [f"-DREAD_VALUE={mode}"])
+        for key in ("0", "1", "2"):
+            oracle = run(CLI, "--no-jit", fixture, key, BENDER_NATIVE_EXECUTORS="0").stdout
+            assert compare(image, [key], oracle) == (1, 3)
+            assert compare(image, [key], oracle, BENDER_NATIVE_FORCE_DEOPT="1") == (0, 0)
 
 
 if __name__ == "__main__":

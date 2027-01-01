@@ -6,6 +6,31 @@
 (import ../tools/wpo/retain-i32 :as retain)
 (start-suite)
 
+# Independent entry, clobbers, backedges and multiple reaching loads.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def incoming
+  {3 {:op 'calli :args [6 1 0] :defs [6] :successors [4]}
+   4 {:op 'jmpno :args [7 2] :defs [] :successors [5 6]}
+   5 {:op 'jmp :args [-1] :defs [] :successors [4]}
+   6 {:op 'put :args [0 4 6] :uses [0 4 6] :defs [] :successors [0]}})
+(defn flow [rows &opt entry]
+  (retain/read-values {:candidate {:call (or entry 2) :args [0 1]} :rows rows} {4 :guard} {}))
+(assert (deep= @{6 3} ((flow incoming) :stores)))
+(assert (deep= @{3 6} ((flow incoming) :reads)))
+(assert (empty? ((flow incoming 3) :stores)))
+(assert (empty? ((flow incoming 5) :stores)))
+(each [i fields] [[3 {:args [6 2 0]}] [3 {:negation true}] [3 {:op 'ldi}]
+                  [5 {:op 'ldc :defs [6]}] [5 {:op 'calli :defs [6] :args [6 1 1]}]]
+  (assert (empty? ((flow (assoc incoming i (merge (incoming i) fields))) :stores))))
+(assert (deep= @{6 3} ((flow (assoc incoming 6 {:op 'puti :args [0 6 1] :uses [0 6]
+                                               :defs [] :successors [0]})) :stores)))
+(def saved-proof {:candidate {:call 2 :args [0 1]} :rows incoming})
+(assert (empty? ((retain/read-values saved-proof {6 :local} {}) :stores)))
+(assert (empty? ((retain/read-values saved-proof {} {5 6}) :stores)))
+(def bypass (assoc incoming 2 {:op 'jmpno :defs [] :successors [3 4]}))
+(assert (empty? ((flow bypass 1) :stores)))
+(assert (deep= @{6 3} ((flow (assoc incoming 3 (assoc (incoming 3) :args [6 0 0]))) :stores)))
+
 # A loop reads src[i+1] and writes dst[i]. It needs an inclusive check
 # for src and an exclusive one for dst. Test the proof independently
 # of the cost model. AI-authored by OpenAI GPT-6.3 Astra.
