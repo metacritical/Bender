@@ -116,14 +116,39 @@ def check(work):
     source = (GAME / "fasta.ben").read_text().split("(defn main", 1)[0]
     fixture = "(do " + source + "\n[gen-random select-char emit-random out])"
     (work / "repeat.inc").write_text(json.dumps(fixture))
-    labels = {r.split()[1]: r.split()[0] for r in (gen / "native-executors.txt").read_text().splitlines()}
-    repeat, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", (gen / "native.c").read_text())
-    run(*CC, *flags, "-UNDEBUG", "-I", gen, "-I", work, "-iquote", ROOT / "src/core",
-        f"-DSTATE_CALL=nx_state_call_{labels['gen-random']}", f"-DSTATE_CODE=nx_{labels['gen-random']}_code",
-        f"-DSTATE_CHAIN=nx_state_chain_{labels['select-char']}", f"-DCHAIN_CODE=nx_{labels['select-char']}_code",
-        f"-DREPEAT_CODE=nx_{labels['emit-random']}_code", f"-DSTATE_REPEAT={repeat}",
-        ROOT / "test/c/wpo-state-call.c", lib, *LIBS, "-o", work / "repeat-linked")
-    print(run(work / "repeat-linked").stdout.decode(), end="")
+    def check_batch(folder, carry=0):
+        labels = {r.split()[1]: r.split()[0] for r in (folder / "native-executors.txt").read_text().splitlines()}
+        code = (folder / "native.c").read_text()
+        repeat, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", code)
+        assert ("nx_chain_consume_" in code) == bool(carry)
+        if carry:
+            body = code.split(" " + repeat + "(BenderFiber", 1)[1].split("abort_batch:", 1)[0]
+            entry, loop = body.split("for (;;) {")
+            step, commit = loop.split("if (!bender_native_state_chain_commit")
+            assert entry.count("nx_state_u32(") == (1 if carry == 1 else 4)
+            assert "nx_state_u32(" not in step and "nx_chain_consume_" in step
+            assert ("UINT32_MAX" in step) == (carry == 2)
+            assert "ctx.cells[4] = bender_wrap_number((double)cx4);" in commit
+        run(*CC, *flags, "-UNDEBUG", "-I", folder, "-I", work, "-iquote", ROOT / "src/core",
+             f"-DSTATE_CALL=nx_state_call_{labels['gen-random']}", f"-DSTATE_CODE=nx_{labels['gen-random']}_code",
+             f"-DSTATE_CHAIN=nx_state_chain_{labels['select-char']}", f"-DCHAIN_CODE=nx_{labels['select-char']}_code",
+             f"-DREPEAT_CODE=nx_{labels['emit-random']}_code", f"-DSTATE_REPEAT={repeat}", f"-DTEST_CARRY={carry}",
+             ROOT / "test/c/wpo-state-call.c", lib, *LIBS, "-o", work / "repeat-linked")
+        print(run(work / "repeat-linked").stdout.decode(), end="")
+
+    check_batch(gen)
+    for mode in (1, 2):
+        exe, folder, _ = compile_case(f"carry-{mode}", GAME / "fasta.ben", "gen-random",
+                                      BENDER_WPO_STATE_CHAIN="1", BENDER_WPO_STATE_REPEAT="1",
+                                      BENDER_WPO_STATE_CARRY="1", BENDER_WPO_STATE_LITERALS=str(2 - mode))
+        for opts in ({}, {"BENDER_GC_VERIFY": "1"}, {"BENDER_TIMESLICE": "1"}, {"BENDER_NATIVE_FORCE_DEOPT": "1"}):
+            result = run(exe, "1000", **opts)
+            assert result.stdout == expected
+            counts, = re.findall(rb"^state-repeat batches=(\d+) pairs=(\d+)$", result.stderr, re.M)
+            batches, pairs = map(int, counts)
+            assert (batches == pairs == 0 if "BENDER_NATIVE_FORCE_DEOPT" in opts else 0 < batches < pairs <= 8000)
+            print("carry", mode, opts, batches, pairs)
+        check_batch(folder, mode)
     # Per-definition telemetry needs the original calls and commits.
     run(*CC, *flags, "-UBENDER_NATIVE_TELEMETRY", "-DBENDER_NATIVE_TELEMETRY=1", "-E", gen / "native.c",
         "-o", work / "telemetry.i")

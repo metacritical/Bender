@@ -1,0 +1,54 @@
+# The recurrence must establish its entry condition and preserve it on
+# every successful step. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/state-carry :as carry)
+(import ../tools/wpo/state-call :as call)
+(start-suite)
+
+(def affine (carry/plan [["*" "m" "state" 3877] ["+" "t" "m" 29573]
+                         ["%" "r" "t" 139968]] "state" "r"))
+(assert (= 139967 (affine :cap) (affine :next)))
+(assert (= 542681632 ((affine :bounds) "t")))
+(assert (empty? (affine :checked)))
+(def edge (carry/plan [["*" "exact" 65535 65537] ["+" "more" "exact" 1]
+                       ["*" "wide" 65536 65536] ["*" "dead" "wide" 0]
+                       ["+" "inc" "state" 1] ["%" "r" "inc" "unknown"]] "state" "r"))
+(assert (= 4294967295 ((edge :bounds) "exact")))
+(assert (= 4294967294 (edge :cap)))
+(assert (= ["more" "wide"] (tuple #@(sort (keys (edge :checked))))))
+(assert (= 0 ((edge :bounds) "dead")))
+(def unbounded (carry/plan [["+" "a" "state" 1]] "state" "a"))
+(assert (= 4294967295 (unbounded :cap)))
+(assert ((unbounded :checked) "a"))
+
+(def parent (disasm (fn []
+  (def modulus 65537)
+  (def bias 7)
+  (var value 1)
+  (fn [] (set value (% (+ value bias) modulus)) (/ value modulus)))))
+(def leaf (first (parent :defs)))
+(def plain (call/verify leaf [parent 0]))
+(def both (call/verify leaf [parent 0] true))
+(def p (both :carry))
+(assert (nil? (plain :carry)))
+(each k [:lines :store :result :last-slot] (assert (deep= (plain k) (both k))))
+(def init (string/join (p :init) "\n"))
+(def step (string/join (p :step) "\n"))
+(assert (= 65536 (p :cap)))
+(assert (string/find "cx2 > 65536u" init))
+(assert (= 1 (length (string/find-all "nx_state_u32(" init))))
+(assert (= 2 (length (string/find-all "bender_wrap_number(" init))))
+(assert (string/find "cx2 + 7u" step))
+(assert (string/find " % 65537u" step))
+(each text ["UINT32_MAX" "v[" "nx_state_u32" "bender_wrap_number" "goto"]
+  (assert (nil? (string/find text step))))
+(def dynamic ((call/verify leaf nil true) :carry))
+(assert (= 3 (length (string/find-all "nx_state_u32(" (string/join (dynamic :init) "\n")))))
+(assert (string/find "if (!cx0) goto abort_batch;" (string/join (dynamic :step) "\n")))
+(def overwrite (disasm (fn [source]
+  (var value 2)
+  (fn [] (set value (+ source 1)) value))))
+(def single (call/verify (first (overwrite :defs)) nil true))
+(assert single)
+(assert (nil? (single :carry)) "no read of the stored cell before SETU")
+(end-suite)

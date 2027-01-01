@@ -157,6 +157,11 @@ builds leave the five passes off. See the [limits and linked checks](../bench/by
 Run `make NATIVE_EXECUTORS=1 test-wpo-state` with Clang or GCC and
 Python 3 to check these AI-authored passes (OpenAI GPT-6.3 Astra).
 
+`BENDER_WPO_STATE_CARRY=1 bender build app.ben --production` also
+tries to keep a captured integer unboxed across a batch. This experiment
+requires `STATE_REPEAT`. A live input outside the inferred range falls
+back to single calls. Each batch still reserves its full poll cost.
+
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,
 use `--no-auto-pgo` and leave `BENDER_AUTO_PGO` unset. `--aot --release`

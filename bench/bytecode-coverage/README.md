@@ -220,6 +220,23 @@ also verify live and dead slots, the exact error PC after a late failed
 lookup, the 128-backedge limit and every poll budget for a short loop.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+`BENDER_WPO_STATE_CARRY=1` is an opt-in generated C experiment for
+`STATE_REPEAT`. A producer that reads its own single stored cell can
+decode that cell and guard other captures once per batch. The compiler
+bounds every successful store starting from an arbitrary uint32, guards
+the initial input against that bound and verifies that one more step
+preserves it. Addition and multiplication keep their overflow guards
+unless the bounds prove the result fits. A dynamic divisor still needs
+a zero check. The consumer sees the original binary64 quotient. A
+failed step discards the private integer and all bytes. Only the final
+successful commit boxes and writes the integer.
+
+Run `make CC=clang NATIVE_EXECUTORS=1 test-wpo-state` on a clean native
+build. The linked test runs every one of 139,968 starting residues for
+three steps, with and without literal substitution. It also checks
+rollback after a second-step overflow and a failed consumer lookup.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 ### Retained integer arrays
 
 `BENDER_WPO_I32_RETAIN=1` is an opt-in experiment for generated C. It

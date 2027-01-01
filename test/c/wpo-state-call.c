@@ -209,7 +209,18 @@ int main(void) {
     miss(f, all[1], seed);
     *seed = bender_wrap_integer(42);
     v[1] = bender_wrap_number(17);
+#if TEST_CARRY == 2
+    /* Without literal substitution, use the new live divisor. */
+    Bender live_result;
+    assert(STATE_CALL(f, all[1], &live_result));
+    double live_seed = fmod(42 * 3877 + 29573, 17);
+    assert(seed->u64 == bender_wrap_number(live_seed).u64);
+    assert(live_result.u64 == bender_wrap_number(live_seed / 17).u64);
+    *seed = bender_wrap_integer(42);
+    bender_vm.quantum_remaining = 2;
+#else
     miss(f, all[1], seed);
+#endif
     v[1] = args[1];
     v[2] = bender_wrap_nil();
     miss(f, all[1], seed);

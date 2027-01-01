@@ -34,7 +34,7 @@ def check_settings(source):
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
                    BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_RETAIN='1',
-                   BENDER_NATIVE_SYMBOL_IDENTITY='1')
+                    BENDER_NATIVE_SYMBOL_IDENTITY='1', BENDER_WPO_STATE_CARRY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
         if name.endswith('-direct'):
@@ -51,6 +51,7 @@ def check_settings(source):
     assert disabled['BENDER_WPO_STATE_U32'] == disabled['BENDER_WPO_STATE_LITERALS'] == '0'
     assert disabled['BENDER_WPO_STATE_CALL'] == disabled['BENDER_WPO_I32_RETAIN'] == '0'
     assert disabled['BENDER_WPO_STATE_CHAIN'] == disabled['BENDER_WPO_STATE_REPEAT'] == '0'
+    assert disabled['BENDER_WPO_STATE_CARRY'] == '0'
     promoted = {'BENDER_WPO_' + k: '1' for k in ['GLOBAL_ARRAYS', 'SLICE_HIT', *captured]}
     for args in [('--dev',), ('--release',), ('--production', '--no-native'),
                  ('--production', '--no-wpo')]:
@@ -103,6 +104,10 @@ def check_captured_calls():
                        ('STATE_REPEAT', '11110')]:
         cases.append((name, ['--production'], {'BENDER_WPO_' + name: '0'}, bits))
     cases.append(('captured-release', ['--release', '--wpo'], {}, '00000'))
+    for name, flags in production_variants('carry'):
+        cases.append((name, flags, {'BENDER_WPO_STATE_CARRY': '1'}, '11111'))
+    cases.append(('no-repeat', ['--production'], {'BENDER_WPO_STATE_CARRY': '1',
+                                                 'BENDER_WPO_STATE_REPEAT': '0'}, '11110'))
     for name, flags, switches, bits in cases:
         exe = work / name
         subprocess.run([CLI, 'build', source, *flags, '--no-pgo', '--no-jit',
@@ -111,6 +116,7 @@ def check_captured_calls():
         code = (work / (name + '-native/native.c')).read_text()
         actual = ''.join('1' if marker in code else '0' for marker in markers)
         assert actual == bits, (name, actual, bits)
+        assert ('nx_chain_consume_' in code) == name.startswith('carry-'), name
         for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
             assert subprocess.check_output([exe, '1000'], cwd=work, timeout=30,
                                            env={**env, **extra}) == expected, (name, extra)

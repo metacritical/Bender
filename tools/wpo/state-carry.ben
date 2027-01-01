@@ -1,0 +1,33 @@
+# Upper bounds for one captured uint32 recurrence. Operands are constants
+# or immutable definition names, never mutable VM slots. The input guard
+# and all remaining overflow checks are obligations of the emitter.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- maximum 4294967295)
+
+(defn- upper [op x y]
+  (case op
+    "+" (+ x y)
+    # If both factors exceed 65535 the result cannot fit. Otherwise
+    # even the largest product here is an exact binary64 integer.
+    "*" (if (and (> x 65535) (> y 65535)) (inc maximum) (* x y))
+    # Zero divisors exit before the operation, including a proven zero.
+    "%" (min x (max 0 (dec y)))
+    (error :unknown-uint32-operation)))
+
+(defn- infer-bounds [ops input cap value]
+  (def bounds (table input cap))
+  (def checked @{})
+  (defn hi [x] (if (number? x) x (get bounds x maximum)))
+  (each [op name x y] ops
+    (unless (= op "/")
+      (def limit (upper op (hi x) (hi y)))
+      (when (> limit maximum) (put checked name true))
+      (put bounds name (min limit maximum))))
+  {:cap cap :input input :next (hi value) :bounds bounds :checked checked})
+
+(defn plan [ops input value]
+  "First bound successful stores for any uint32 input. Feed that bound
+   back as an entry guard and check that the transfer preserves it."
+  (def cap ((infer-bounds ops input maximum value) :next))
+  (def p (infer-bounds ops input cap value))
+  (when (<= (p :next) cap) p))

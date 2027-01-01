@@ -69,6 +69,7 @@
     (set at next-pc))
   (assert (and (pos? backedges) (< highest 32)))
   {:name (string "nx_state_repeat_" id "_" pc) :target target :cell cell
+   :carry (spec :carry) :result (spec :result)
    :max-slot highest :slots (d :slotcount) :start start :pc pc :path path
    :left left :right right :callee callee :binding binding :dst dst
    :receiver receiver :prim prim :constant constant :ret ret :backedges backedges})
@@ -148,10 +149,16 @@ static inline int nx_repeat_number(Bender x) {
   (out "  if (!nx_repeat_room(&ctx, buf, f, sizeof v, d)) return -1;")
   (out "  memcpy(t, s, sizeof t); memcpy(v, ctx.cells, sizeof v);")
   (out "  int32_t ticks = 0, count = 0, resume = " (+ pc 4) ";")
+  (def carry (p :carry))
+  (when carry (each line (carry :init) (out line)))
   (out "  NX_CHAIN_SAVE();")
   (out "  for (;;) {")
-  (out "    int cost = nx_chain_step_" target "(&ctx, v, bytes + count);")
+  (if carry
+    (do (each line (carry :step) (out line))
+        (out "    int cost = nx_chain_consume_" target "(&ctx, " (p :result) ", bytes + count);"))
+    (out "    int cost = nx_chain_step_" target "(&ctx, v, bytes + count);"))
   (out "    if (!cost) goto abort_batch;")
+  (when carry (out "    " (carry :input) " = " (carry :value) ";"))
   (out "    ticks += cost + 1;")
   (out "    t[" dst "] = bender_wrap_integer(bytes[count++]);")
   (out "    t[" prim "] = append; t[" ret "] = t[" receiver "];")
@@ -160,7 +167,9 @@ static inline int nx_repeat_number(Bender x) {
   (out "    t[" callee "] = outer;")
   (out "  }")
   (out "  if (!bender_native_state_chain_commit(ticks, (unsigned)count)) goto abort_batch;")
-  (out "  ctx.cells[" cell "] = v[" cell "];")
+  (if carry
+    (out "  ctx.cells[" cell "] = bender_wrap_number((double)" (carry :input) ");")
+    (out "  ctx.cells[" cell "] = v[" cell "];"))
   (out "  memcpy(buf->data + buf->count, bytes, (size_t)count); buf->count += count;")
   (out "  memcpy(s, t, sizeof t);")
   # In a deferred-PC frame a later allocation can observe the last CALL.

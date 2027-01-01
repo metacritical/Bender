@@ -56,6 +56,57 @@ static void repeat_case(BenderTuple all, int n, int width, int space, int budget
     bender_vm.quantum_remaining = budget;
     uint64_t edges = bender_vm.native_continuations;
     assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
+#if TEST_CARRY
+    if (count == 3 && pc == 31) {
+        /* The fallback also accepts some out-of-range integers. Call the
+         * batch directly to distinguish refusal from successful replay. */
+        Bender saved[5];
+        memcpy(saved, cells, sizeof saved);
+        for (int i = 0; i < 5; ++i) {
+            if (i == 0) cells[4] = bender_wrap_number(-0.0);
+            if (i == 1) cells[4] = bender_wrap_number(0.5);
+            if (i == 2) cells[4].u64 = UINT64_C(0x7ff0000000000001);
+            if (i == 3) cells[1] = bender_wrap_integer(0);
+#if TEST_CARRY == 1
+            if (i == 4) cells[4] = bender_wrap_integer(139968);
+#else
+            /* First product fits; the next must fail after a division. */
+            if (i == 4) {
+                cells[2] = bender_wrap_integer(1000000);
+                assert((42029573u % 139968u) > UINT32_MAX / 1000000u);
+            }
+#endif
+            Bender live[5];
+            memcpy(live, cells, sizeof live);
+            assert(STATE_REPEAT(f, d, s, all[1]) == -1);
+            assert(!memcmp(live, cells, sizeof live) && !memcmp(s, before, sizeof before));
+            assert(buf->count == 0 && buf->data[0] == 0xab && f->stacktop == f->stackstart + 2);
+            assert(bender_vm.quantum_remaining == budget && bender_vm.native_continuations == edges);
+            assert(bender_fiber_frame(f)->pc == d->bytecode + 10);
+            assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
+            memcpy(cells, saved, sizeof saved);
+        }
+        /* Every residue, including +0 and the inclusive upper bound, must
+         * reach the commit with the same three-step result as binary64. */
+        for (int i = 0; i < 139968; ++i) {
+            double x = (double)i;
+            cells[4] = bender_wrap_number(x);
+            assert(STATE_REPEAT(f, d, s, all[1]) == 31);
+            for (int j = 0; j < 3; ++j) x = fmod(x * 3877 + 29573, 139968);
+            assert(cells[4].u64 == bender_wrap_number(x).u64 && buf->count == 3);
+            assert(bender_vm.quantum_remaining == 1 && bender_vm.native_continuations == edges + 6);
+            edges += 6;
+            bender_vm.quantum_remaining = budget;
+            bender_fiber_frame(f)->pc = d->bytecode + 10;
+            memcpy(s, before, sizeof before);
+            buf->count = 0;
+            memset(buf->data, 0xab, 3);
+        }
+        memcpy(cells, saved, sizeof saved);
+        assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
+        puts("PASS carried state: 139968 three-step batches and five transactional refusals");
+    }
+#endif
     if (count) {
         Bender append = d->constants[1];
         for (int i = 0; i < 2; i++) {

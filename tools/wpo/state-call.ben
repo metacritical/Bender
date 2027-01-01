@@ -8,14 +8,59 @@
 (import ../native-exact-divide :as exact)
 (import ../bytecode-compat :as bc)
 (import ./state-chain :as chain)
+(import ./state-carry :as carry)
 
 (def- arithmetic '{add "+" addim "+" mul "*" mulim "*" rem "%" div "/" divim "/"})
+
+(defn- operand [x] (if (number? x) (string x "u") x))
+
+# One load per live cell. A repeated call may hoist these pure bit checks
+# because the caller's verified continuation cannot observe the staged cell.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- load-lines [line slot name hint miss]
+  (line "uint64_t " name "b = v[" slot "].u64;")
+  (if hint
+    (line "if (" name "b != bender_wrap_number((double)" hint ").u64) " miss)
+    (do
+      (line "uint32_t " name " = nx_state_u32(" name "b);")
+      (line "if (!" name " && " name "b) " miss))))
+
+(defn- math-lines [line op name left right &opt proof]
+  (def x (operand left))
+  (def y (operand right))
+  (def miss (if proof "goto abort_batch;" "return 0;"))
+  (cond
+    (or (= op "%") (= op "/"))
+    (do (unless (and proof (number? right) (pos? right)) (line "if (!" y ") " miss))
+        (when (= op "%") (line "uint32_t " name " = " x " % " y ";")))
+    (and proof (not (get (proof :checked) name)))
+    (line "uint32_t " name " = " x " " op " " y ";")
+    (do (line "uint64_t " name "w = (uint64_t)" x " " op " " y ";")
+        (line "if (" name "w > UINT32_MAX) " miss)
+        (line "uint32_t " name " = (uint32_t)" name "w;"))))
+
+(defn- recurrence [loads ops store]
+  (def [cell value] store)
+  (when-let [[input hint] (loads cell)]
+    (assert (nil? hint))
+    (def p (carry/plan ops input value))
+    (when p
+      (def init @[])
+      (def step @[])
+      (defn enter [& parts] (array/push init (string "  " #@parts)))
+      (defn body [& parts] (array/push step (string "    " #@parts)))
+      (each slot (sort (keys loads))
+        (load-lines enter slot #@(loads slot) "return -1;"))
+      (when (< (p :cap) 4294967295)
+        (enter "if (" input " > " (p :cap) "u) return -1;"))
+      (each op ops (math-lines body #@op p))
+      (assoc p :init init :step step :value (operand value)))))
 
 # Expressions denote exact uint32 values. The only operation permitted to
 # change floating-point status is a single terminal division after the poll.
 # Check even dead intermediate operations: a tag, overflow or bad divisor
 # must leave the whole call to the original executor.
-(defn- prove [d owner]
+(defn- prove [d owner carry?]
   (def spec (captured/plan d))
   (assert (and spec (= 0 (d :arity))))
   (def end (spec :boundary))
@@ -28,23 +73,20 @@
   (def locals @{})
   (def cells @{})
   (def lines @[])
+  (def loads (when carry? @{}))
+  (def ops (when carry? @[]))
   (var store nil)
   (var quotient nil)
   (defn line [& parts] (array/push lines (string "  " #@parts)))
   (defn literal [x]
     (assert (and (int? x) (>= x 0)))
-    (string x "u"))
+    x)
   (defn load-cell [slot]
     (def name (string "cx" slot))
-    (line "uint64_t " name "b = v[" slot "].u64;")
-    (if-let [n (get hints slot)]
-      (do
-        (line "if (" name "b != bender_wrap_number((double)" n ").u64) return 0;")
-        (literal n))
-      (do
-        (line "uint32_t " name " = nx_state_u32(" name "b);")
-        (line "if (!" name " && " name "b) return 0;")
-        name)))
+    (def hint (get hints slot))
+    (when carry? (put loads slot [name hint]))
+    (load-lines line slot name hint "return 0;")
+    (if hint (literal hint) name))
   (for pc 0 end
     (def row (rows pc))
     (def op (bc/canonical-op (row :op)))
@@ -65,23 +107,20 @@
         (def x (locals b))
         (def y (if (= 1 (length (row :uses))) (literal c) (locals c)))
         (def name (string "t" pc))
-        (case sym
-          "/" (do (assert (and (= pc (dec end)) (= a target)))
-                  (line "if (!" y ") return 0;")
-                  (set quotient (string "NXUC_DIV((double)" x ", (double)" y ")")))
-          "%" (do (assert (not= "0u" y))
-                  (line "if (!" y ") return 0;")
-                  (line "uint32_t " name " = " x " % " y ";"))
-          (do (line "uint64_t " name "w = (uint64_t)" x " " sym " " y ";")
-              (line "if (" name "w > UINT32_MAX) return 0;")
-              (line "uint32_t " name " = (uint32_t)" name "w;")))
+        (when (= sym "/")
+          (assert (and (= pc (dec end)) (= a target)))
+          (set quotient (string "NXUC_DIV((double)" (operand x) ", (double)" (operand y) ")")))
+        (when (= sym "%") (assert (not= 0 y)))
+        (when carry? (array/push ops [sym name x y]))
+        (math-lines line sym name x y)
         (put locals a name))))
   (assert (and store (locals target)))
-  {:lines lines :store store :last-slot (spec :last-slot)
-   :result (or quotient (string "(double)" (locals target)))})
+  {:lines lines :store [(first store) (operand (last store))] :last-slot (spec :last-slot)
+   :carry (when carry? (recurrence loads ops store))
+   :result (or quotient (string "(double)" (operand (locals target))))})
 
-(defn verify [d &opt owner]
-  (try (prove d owner) ([_] nil)))
+(defn verify [d &opt owner carry?]
+  (try (prove d owner carry?) ([_] nil)))
 
 (def- support ```
 #include <bender-native-helper.h>
@@ -136,6 +175,8 @@ static void __attribute__((destructor)) nx_state_report(void) {
 
 (defn prepare [defs callers edges captured-ids sites]
   (def plans @{})
+  (def carry? (and (= "1" (os/getenv "BENDER_WPO_STATE_REPEAT"))
+                   (= "1" (os/getenv "BENDER_WPO_STATE_CARRY"))))
   (each id callers
     (def source (get-in defs [id :d :bytecode]))
     (each pc (sort (keys (get edges id {})))
@@ -144,7 +185,7 @@ static void __attribute__((destructor)) nx_state_report(void) {
                  (< pc (dec (length source))) (= 'call ((source pc) 0)))
         (when (nil? (plans rep))
           (def info (defs rep))
-          (put plans rep (or (verify (info :d) (info :state-parent)) false)))
+          (put plans rep (or (verify (info :d) (info :state-parent) carry?) false)))
         (when (plans rep)
           (unless (sites id) (put sites id @{}))
           (put (sites id) pc (call rep))))))
