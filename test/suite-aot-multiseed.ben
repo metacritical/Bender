@@ -4,7 +4,7 @@
 (def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/"))
                                "/bender-multiseed-suite-" (os/getpid))))
 (def source (string root "/app.ben"))
-(def binary (string root "/app"))
+(def binary (test-executable (string root "/app")))
 (def cache (string root "/cache"))
 (spit source (slurp "test/fixtures/aot-multiseed.ben"))
 (def env (merge @{} (os/environ)

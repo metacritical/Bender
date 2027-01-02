@@ -70,8 +70,17 @@ On Windows the CLI recognizes both separators in the path to
 above `build`, and for `lib/bender/tools` above `bin` in an installed
 tree. `BENDER_TOOLS` still takes precedence. Tool discovery supports
 emitting C with `--aot app.ben -c -o app`; linking an image also needs
-a compatible compiler, headers and runtime library. The repository's
-MSVC `.lib` alone does not supply the GCC-style AOT toolchain.
+a compatible compiler, headers and runtime library. For a `build_win`
+checkout use LLVM `clang` in the Visual Studio x64 developer prompt.
+The driver uses the MSVC dynamic C runtime, `src/conf` and the static
+`build/libbender.lib`. A MinGW checkout uses `gcc`, the `.a` archives
+and the same Winsock, PSAPI and static winpthread libraries as Make.
+`CC` overrides the driver name; it must accept the selected ABI's flags.
+Both use the serial link path. On Windows `-o app` installs `app.exe`
+and `-o app.exe` keeps that suffix. Both use the `app` PGO cache key.
+PGO replays a `.pgo-tmp.exe` candidate before replacing the executable.
+`(os/rename source target :replace)` allows replacing an existing file
+without deleting it first. Omitting `:replace` keeps the OS defaults.
 <!-- Platform notes AI-authored by OpenAI GPT-6.3 Astra. -->
 
 `--wpo` enables experimental passes on a release build: bounds

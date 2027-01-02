@@ -664,6 +664,17 @@ The hybrid case uses an explicit override. The Linux host cross-links
 both images; Wine checks their output against the interpreter. This
 does not exercise Windows-hosted profile publication or MSVC linking.
 
+The [Windows AOT options](../../tools/aot-pe.ben) match the runtime ABI
+for plain images, hybrid images and the header probe. The MinGW DLL
+import library has the same name as the MSVC static runtime; selecting
+by host avoids confusing them. The Wine smoke test now uses the emitted
+MinGW link suffix and checks replacement of staged files. On a native
+Windows build run `bender.exe --no-jit test/suite-aot-pe.ben` and
+`bender.exe --no-jit test/suite-aot-multiseed.ben` (use `build/bender.exe`
+for MinGW). The latter requires a guest compiler and checks multiple
+rounds of profile replacement, failed publication and release replay.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 On MinGW, only the CLI link writes `build/bender.lib`. The shared runtime
 owns `build/libbender.lib`. The eight allocation and sweep parity links
 formerly inherited the CLI output flag; simultaneous links could fail to

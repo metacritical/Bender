@@ -2717,12 +2717,24 @@ BENDER_CORE_FN(os_dir,
 }
 
 BENDER_CORE_FN(os_rename,
-              "(os/rename oldname newname)",
-              "Rename a file on disk to a new path. Returns nil.") {
+              "(os/rename oldname newname &opt mode)",
+              "Rename a file on disk to a new path. With :replace, allow replacing an "
+              "existing file also on Windows. Otherwise use the platform's normal "
+              "rename rules. Returns nil.") {
     bender_sandbox_assert(BENDER_SANDBOX_FS_WRITE);
-    bender_fixarity(argc, 2);
+    bender_arity(argc, 2, 3);
     const char *src = bender_getcstring(argv, 0);
     const char *dest = bender_getcstring(argv, 1);
+    /* Publish staged files in a single operation. Never unlink the old
+     * destination first. AI-authored by OpenAI GPT-6.3 Astra. */
+    if (argc == 3) {
+        if (!bender_keyeq(argv[2], "replace")) bender_panic("expected :replace");
+#ifdef BENDER_WINDOWS
+        if (!MoveFileExA(src, dest, MOVEFILE_REPLACE_EXISTING))
+            bender_panicf("file replacement failed (Windows error %d)", (int) GetLastError());
+        return bender_wrap_nil();
+#endif
+    }
     int status = rename(src, dest);
     if (status) {
         bender_panic(bender_strerror(errno));

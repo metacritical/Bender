@@ -7,7 +7,7 @@
                                "/bender-release-suite-" (os/getpid))))
 (def cache (string root "/cache"))
 (def source (string root "/app.ben"))
-(def binary (string root "/app"))
+(def binary (test-executable (string root "/app")))
 (spit source "(defn hot [x] (+ x 1))\n(print (hot 41))\n")
 (def env (merge @{} (os/environ) {"XDG_CACHE_HOME" cache
                                     "BENDER_NO_PROFILE" "1"}))

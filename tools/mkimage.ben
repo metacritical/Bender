@@ -871,6 +871,10 @@
       bn = sl ? sl + 1 : bn;
       if (bn[0] == '\0') bn = "bender-app";
       for (i = 0; bn[i] != '\0' && bi + 1 < cap; i++) {
+  #if defined(_WIN32)
+          /* Match aot-cache-key whether argv[0] contains the PE suffix or not. */
+          if (bn[i] == '.' && !_stricmp(bn + i, ".exe")) break;
+  #endif
           char ch = bn[i];
           base[bi++] = ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
                          (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.') ? ch : '_';

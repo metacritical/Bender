@@ -1,0 +1,49 @@
+# Check both Windows compiler layouts even on a POSIX host. Verify
+# staged publication separately from invoking the compiler.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/aot-pe :as pe)
+(import ../tools/aot-compile-objects :as objects)
+(start-suite)
+(def root "D:/repo with spaces")
+(def win (pe/target :windows root "app"))
+(def gnu (pe/target :mingw root "app.EXE"))
+(assert (= "clang" (win :cc)))
+(assert (= "app.exe" (win :binary)))
+(assert (= "D:/repo with spaces/build/libbender.lib" (win :archive)))
+(assert (= ["-fms-runtime-lib=dll" "-I" "D:/repo with spaces/src/conf"] (win :compile)))
+(assert (has-value? (win :libs) "-Wl,/nodefaultlib:libcmt,/defaultlib:msvcrt,/opt:noicf"))
+(each lib ["ws2_32.lib" "mswsock.lib" "psapi.lib" "advapi32.lib"]
+  (assert (has-value? (win :libs) lib)))
+(assert (= "gcc" (gnu :cc)))
+(assert (= "app.EXE" (gnu :binary)))
+(assert (nil? (gnu :archive)) "never link the MinGW DLL import library as a static archive")
+(assert (= ["-lws2_32" "-lpsapi" "-lwsock32" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic"]
+           (gnu :libs)))
+(assert-error "unexpected host" (pe/target :linux root "app"))
+(each layout [win gnu]
+  (def argv [(layout :cc) "-O3" "-fwrapv" "-fno-math-errno" "-fno-trapping-math"
+             "-ffp-contract=off" "-w" "-DBENDER_AOT_NATIVE_INIT"
+             "-I" (string root "/build") "-I" (string root "/src/include")
+             #@(layout :compile) "app.c" "app-native/native.c"
+             (get layout :archive (string root "/build/libbender.a"))
+             #@(layout :libs) "-o" (layout :binary)])
+  (assert (nil? (objects/plan argv "stage")) "PE links stay on the serial path"))
+
+(def dir (scratch-dir (string "build/pe-replace-" (os/getpid))))
+(def old (string dir "/previous file"))
+(def staged (string dir "/new file"))
+(spit old "unchanged")
+(assert-error "a missing source must preserve the destination" (os/rename staged old :replace))
+(assert (= "unchanged" (string (slurp old))))
+(spit staged "verified\x00bytes")
+(assert-error "reject other modes" (os/rename staged old :unknown))
+(when (has-value? [:windows :mingw] (os/which))
+  (assert-error "ordinary Windows rename still refuses an existing target" (os/rename staged old)))
+(assert (= "unchanged" (string (slurp old))))
+(assert (nil? (os/rename staged old :replace)))
+(assert (= "verified\x00bytes" (string (slurp old))))
+(assert (nil? (os/stat staged)))
+(assert (nil? (os/rename old staged :replace)))
+(assert (= "verified\x00bytes" (string (slurp staged))))
+(end-suite)
