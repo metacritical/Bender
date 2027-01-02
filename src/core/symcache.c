@@ -209,16 +209,13 @@ static void inc_gensym(void) {
     }
 }
 
-/* Generate a unique symbol. This is used in the library function gensym. The
- * symbol will be of the format _XXXXXX, where X is a base64 digit, and
- * prefix is the argument passed. No prefix for speed. */
+/* Generate a unique symbol of the form _XXXXXX with six base-62 digits. */
 const uint8_t *bender_symbol_gen(void) {
     const uint8_t **bucket = NULL;
     uint8_t *sym;
     int32_t hash = 0;
     int status;
-    /* Leave spaces for 6 base 64 digits and two dashes. That means 64^6 possible suffixes, which
-     * is enough for resolving collisions. */
+    /* Skip live names, including user symbols and names after wraparound. */
     do {
         hash = bender_string_calchash(
                    bender_vm.gensym_counter,
@@ -236,5 +233,9 @@ const uint8_t *bender_symbol_gen(void) {
     memcpy(sym, bender_vm.gensym_counter, sizeof(bender_vm.gensym_counter));
     sym[head->length] = 0;
     bender_symcache_put((const uint8_t *)sym, bucket);
+    /* Advance while the name is live. Otherwise collecting this weak entry
+     * before the next call can shift every later name in an AOT image.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    inc_gensym();
     return (const uint8_t *)sym;
 }

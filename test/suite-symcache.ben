@@ -39,4 +39,14 @@
 # issue #753 - a78cbd91d
 (assert (pos? (length (gensym))) "gensym not empty, regression #753")
 
+# Hold only the spelling so the weakly interned symbol can be reclaimed.
+# AI-authored by OpenAI GPT-6.3 Astra.
+((fn []
+   (def spellings @{})
+   (repeat 8
+     (put spellings (string (gensym)) true)
+     (gccollect)
+     (gccollect))
+   (assert (= 8 (length spellings)) "gensym advances across collections")))
+
 (end-suite)

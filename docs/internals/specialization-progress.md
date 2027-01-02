@@ -1197,8 +1197,8 @@ independent of the primitive registry. The Objective-C runtime stays eager.
 The [driver](../../tools/aot-compile-objects.ben) first links the actual
 runtime archive to `/dev/null` with warnings fatal. A failed probe, an
 ANE-enabled runtime, extra C inputs or custom linker flags keep the usual
-link. Loading the probe after image emission keeps the generated C
-byte-identical. Changing this setting reuses cached objects and selects
+link. Loading the probe after image emission keeps it from consuming
+generated names. In incremental builds, changing this setting reuses cached objects and selects
 a separate link result. The runtime creates bridge strings and shape
 constants during GPU calls; exception handlers check the actual class
 hierarchy and rethrow objects outside `NSException`.
@@ -1210,6 +1210,18 @@ Metal/MPS device. It verifies five delayed dependencies, rejected-linker
 fallback, parallel linking, exception routing and GPU execution through
 `-e`, including two resident training steps. This targeted test requires
 the ordinary build without ANE. AI-authored by OpenAI GPT-6.3 Astra.
+
+### Generated names and incremental builds
+
+`gensym` advances its base-62 counter when it issues a symbol. Previously,
+collecting the last symbol before the next call could cause its spelling
+to be issued again, changing later local names and invalidating the launcher
+object. The weak symbol cache still reclaims dead symbols and skips live
+names, including user-created names. `build/bender --no-jit test/suite-symcache.ben`
+checks collection between calls. The framework test above also compares
+both C files across five incremental builds of a source with generated
+locals and checks the eager and delayed link cache entries separately.
+AI-authored by OpenAI GPT-6.3 Astra.
 
 ## Whole-file reads
 
