@@ -1,0 +1,36 @@
+# Portable numeric v1 interchange. All fields are bytes, independent of
+# the machine pointer size and endianness. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./numeric :as target)
+
+(defn encode
+  "Validate a numeric v1 program and return its immutable binary encoding."
+  [program]
+  (target/load-function program)
+  (def [_ _ arity words] program)
+  (def out @"")
+  (buffer/push-string out "BNUM\x01")
+  (buffer/push-byte out arity (% (length words) 256) (math/floor (/ (length words) 256)))
+  (each word words
+    (each scale [1 256 65536 16777216]
+      (buffer/push-byte out (% (math/floor (/ word scale)) 256))))
+  (string out))
+
+(defn decode
+  "Decode one complete numeric v1 program. Reject unknown versions, invalid
+   slots and opcodes, truncated frames and trailing bytes before execution."
+  [bytes]
+  (unless (and (string? bytes) (<= 12 (length bytes) 1036)
+               (string/has-prefix? "BNUM\x01" bytes))
+    (error "invalid numeric header"))
+  (def arity (bytes 5))
+  (def count (+ (bytes 6) (* 256 (bytes 7))))
+  (unless (and (<= 1 count (- 257 arity)) (= (length bytes) (+ 8 (* 4 count))))
+    (error "invalid numeric length"))
+  (def words @[])
+  (for i 0 count
+    (def p (+ 8 (* i 4)))
+    (array/push words (+ (bytes p) (* 256 (bytes (+ p 1)))
+                         (* 65536 (bytes (+ p 2))) (* 16777216 (bytes (+ p 3))))))
+  (def program [:bender-numeric 1 arity (tuple/slice words)])
+  (target/load-function program)
+  program)

@@ -1,7 +1,7 @@
 # Targeting Bender: experimental numeric v1
 
 This source-tree prototype exercises the [retargetable VM roadmap](../../docs/internals/wpo-future-expansions.md).
-The two example languages target the same words without generating Bender
+The three example grammars target the same words without generating Bender
 source. The existing VM executes them. This AI-authored prototype requires
 a build with the assembler enabled and supplies no new runtime opcodes.
 
@@ -41,6 +41,30 @@ The loader rejects unknown versions, bad words, invalid reads and extra
 operations. It reconstructs assembly, invokes the VM assembler and verifier,
 then checks every re-encoded word before exposing the function.
 
+### Binary interchange for external producers
+
+`wire/encode` and `wire/decode` provide an experimental file format.
+Write ASCII `BNUM`, version byte `01`, an unsigned arity byte, then a
+little-endian 16-bit word count and that many little-endian 32-bit words.
+The count includes the return. The decoder accepts exactly one frame
+(12–1,036 bytes), checks it against the numeric contract and verifies
+that the VM assembler reproduces the words. Use a trusted producer.
+
+```clojure
+(import ./tools/frontend/wire :as wire)
+(import ./tools/frontend/ruby :as ruby)
+(def encoded (wire/encode (ruby/compile-lambda "->(x) { x*x + 1 }")))
+(print (= encoded (wire/encode p))) ; true
+(print ((target/load-function (wire/decode encoded)) 7)) ; 50
+```
+
+The Ruby-style example accepts lowercase ASCII names, parentheses,
+nonnegative decimal integer literals up to 32767 and binary `+`, `-`,
+`*` with conventional precedence. Its limit is 4096 bytes and 64 levels
+of parenthesis nesting. It uses the same numeric rules as the other
+examples. Ruby object dispatch, integer promotion and blocks remain open.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Phases 18–20: builder and calls
 
 ```clojure
@@ -73,6 +97,7 @@ lowering; neither implements the full language.
 make -j6 all
 BENDER_NO_PROFILE=1 build/bender --no-jit test/suite-frontend-numeric.ben
 BENDER_NO_PROFILE=1 build/bender test/suite-frontend-numeric.ben
+BENDER_NO_PROFILE=1 build/bender --no-jit test/suite-frontend-wire.ben
 ```
 
 The suite checks fixed words, malformed inputs, frame limits and 128

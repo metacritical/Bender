@@ -1,0 +1,54 @@
+# A tiny lambda grammar for testing the common numeric target. No source
+# evaluation or Bender code generation. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./numeric :as target)
+
+(defn compile-lambda
+  "Lower ->(x, y) { x * x + y } with binary64 arithmetic and no method dispatch."
+  [source]
+  (unless (and (string? source) (<= (length source) 4096)) (error "invalid lambda source"))
+  (var pos 0)
+  (defn skip [] (while (has-value? [9 10 13 32] (get source pos)) (++ pos)))
+  (defn take [token]
+    (skip)
+    (when (= token (get source pos)) (++ pos) true))
+  (defn need [token] (unless (take token) (error (string "unexpected token at byte " pos))))
+  (defn span [a b]
+    (skip)
+    (def start pos)
+    (while (and (< pos (length source)) (<= a (source pos) b)) (++ pos))
+    (when (= start pos) (error (string "missing name or number at byte " pos)))
+    (string/slice source start pos))
+  (need 45) (need 62) (need 40)
+  (def slots @{})
+  (unless (take 41)
+    (while true
+      (def name (span 97 122))
+      (when (slots name) (error "duplicate parameter"))
+      (put slots name (length slots))
+      (when (take 41) (break))
+      (need 44)))
+  (need 123)
+  (def b (target/builder (length slots)))
+  (defn expr [depth]
+    (when (> depth 64) (error "lambda nested too deeply"))
+    (defn atom []
+      (skip)
+      (cond
+        (take 40) (let [v (expr (inc depth))] (need 41) v)
+        (<= 97 (get source pos 0) 122) (or (slots (span 97 122)) (error "unknown parameter"))
+        (target/emit b :literal (scan-number (span 48 57)))))
+    (defn product []
+      (var value (atom))
+      (while (take 42) (set value (target/emit b :mul value (atom))))
+      value)
+    (var value (product))
+    (while true
+      (def op (cond (take 43) :add (take 45) :sub nil))
+      (unless op (break))
+      (set value (target/emit b op value (product))))
+    value)
+  (def result (expr 0))
+  (need 125)
+  (skip)
+  (unless (= pos (length source)) (error "trailing lambda input"))
+  (target/finish b result))
