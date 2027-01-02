@@ -6,6 +6,7 @@ bench-bytecode-layouts: $(NATIVE_TEST_RUNTIME)
 
 .PHONY: bench-bytecode-captured bench-bytecode-transactions
 bench-bytecode-transactions: $(NATIVE_TEST_RUNTIME)
+	$(PYTHON) -B bench/bytecode-coverage/transaction-tests.py
 	$(PYTHON) -B bench/bytecode-coverage/transactions.py $(ARGS)
 
 .PHONY: test-wpo-retain-i32

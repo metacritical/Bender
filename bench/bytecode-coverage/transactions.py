@@ -34,6 +34,21 @@ CASES = {
 }
 
 
+def confirmed_offset(text, label, op, candidates):
+    """Tie the actual stop to its resolved breakpoint and disassembly."""
+    symbol = re.escape(label)
+    for number, offset in enumerate(candidates, 1):
+        if not re.search(rf"stop reason = breakpoint {number}\.1\s*$", text, re.M):
+            continue
+        if not re.search(rf"^{number}: name = '{symbol}', locations = 1, resolved = 1, hit count = 1\s*$",
+                         text, re.M):
+            break
+        instruction = r"\S+" if op == "entry" else re.escape(op)
+        if re.search(rf"^c`{symbol}:\n->\s+0x[a-f0-9]+ <\+{offset}>:\s+{instruction}(?:\s|$)", text, re.M):
+            return offset
+    raise ValueError((label, op, "unconfirmed execution"))
+
+
 def check_body(folder, name, mode):
     """Stop in the timed binary at the actual operation, before measuring."""
     code = (folder / "c-native/native.c").read_text()
@@ -62,24 +77,32 @@ def check_body(folder, name, mode):
         return None
     asm = (folder / "c-linked.log").read_text()
     base, body = re.findall(rf"^([a-f0-9]+) <_{label}>:\n(.*?)(?:\n\n|\Z)", asm, re.M | re.S)[0]
-    offsets = {"entry": 0}
+    sites = {"entry": [0]}
     if name == "fasta":
         if re.search(r"\b[su]div\b", body):
             raise ValueError("unexpected variable integer division")
-        offsets = {op: int(re.search(rf"^([a-f0-9]+):\s+{op}\s", body, re.M)[1], 16) - int(base, 16)
-                   for op in ("msub", "fdiv")}
+        # Clang may duplicate the arithmetic on different control-flow paths.
+        # Stop at the first executed copy, regardless of its layout in memory.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        sites = {op: [int(addr, 16) - int(base, 16)
+                      for addr in re.findall(rf"^([a-f0-9]+):\s+{op}\s", body, re.M)]
+                 for op in ("msub", "fdiv")}
     size = "1000" if name == "fasta" else "7"
-    for op, offset in offsets.items():
+    offsets = {}
+    for op, candidates in sites.items():
+        if not candidates:
+            raise ValueError((label, op, "missing instruction"))
+        breaks = []
+        for offset in candidates:
+            breaks.extend(["-o", f"breakpoint set -n {label} -K false -R {offset:#x}"])
         text = app.capture(folder, "hit-" + op, ["lldb", "--batch", "--no-lldbinit",
             "-o", "settings set platform.plugin.darwin.ignored-exceptions EXC_BAD_ACCESS",
             "-o", "process handle SIGBUS SIGSEGV -p true -s false -n false",
-            "-o", f"breakpoint set -n {label} -K false -R {offset:#x}",
+            *breaks,
             "-o", f"process launch -i /dev/null -o /dev/null -- {size}",
-            "-o", "breakpoint list 1", folder / "c"])
-        if ("stop reason = breakpoint 1.1" not in text or "resolved = 1, hit count = 1" not in text
-                or (offset and not re.search(rf"^->.*<\+{offset}>:\s+{op}\s", text, re.M))):
-            raise ValueError((label, op, "unconfirmed execution"))
-    return dict(symbol=label, offsets=offsets)
+            "-o", "breakpoint list", folder / "c"])
+        offsets[op] = confirmed_offset(text, label, op, candidates)
+    return dict(symbol=label, offsets=offsets, candidates=sites)
 
 
 def launch(exe, size, expected, force=False):
