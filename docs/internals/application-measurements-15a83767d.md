@@ -178,6 +178,11 @@ Primes counts primes below two million; Fibonacci computes `fib(30)`
 
 ## Qualification and remaining work
 
+- The combined `9518a5b09` regression passed 190,056 checks across 516
+  reports, with 539 suite logs, 48 example logs and zero skips. Eleven
+  focused Make targets passed, as did 436 additional checks with GC and
+  heap verification. All 1,099 files in the saved build matched the
+  original. The Game measurements above remain those of `15a83767d`.
 - The `15a83767d` clean regression passed 189,850 checks across 512
   reports, with 535 suite logs, 48 example logs and zero skips.
 - On `bc655e5b1`, the [transaction check](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
