@@ -7,7 +7,7 @@ This tracks compiler work alongside the [frontend roadmap](wpo-future-expansions
 include guarded byte paths, temporary keys and [captured numeric calls](#guarded-closure-calls-and-integer-storage).
 On macOS ARM64, production also requests ordered row pairs, retained
 integer arrays and the two startup optimizations below.
-The PEG and long-string hash changes also run in ordinary interpreter builds.
+The PEG and long-string hash changes also run in ordinary interpreter builds. See the [production measurements, controls and open gaps](application-measurements-15a83767d.md).
 
 ## Combined application check
 
