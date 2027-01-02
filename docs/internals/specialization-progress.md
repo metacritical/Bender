@@ -8,6 +8,60 @@ include guarded byte paths, temporary keys and [captured numeric calls](#guarded
 Retained integer arrays and the additional bounds proofs remain opt-in.
 The PEG and long-string hash changes also run in ordinary interpreter builds.
 
+## Measurement checkpoint: 22ec26523
+
+The [short PEG scanner](peg-scan.md) passed 1,536 differential checks.
+The clean native Clang build passed 189,139 checks across 503 reports,
+526 suite logs and 48 examples, with zero skips. The integrated checkout
+also passed the scanner, PEG, bulk string and string hash suites with GC
+and heap verification. The implementation, tests and measurements are
+AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's direction.
+
+The application runs used one worker on an Apple M2 Pro. Each sample
+includes process startup, input, output and exit. Medians below are in
+milliseconds; lower is faster. All input and output digests were checked.
+The Bender build used `--production --backend c --no-jit --shared-pgo
+--no-incremental`. Six of nine applications accepted feedback. Run the
+[scanner checks](peg-scan.md#verification) and the clean native build and
+regression commands below before repeating a comparison.
+
+**Five-way session.** Ten balanced rounds per input plus warmups gave
+990 launches. On the five comparable Rust programs, Bender's geometric
+mean was 164.372 vs 189.840 ms on the main inputs and 97.622 vs 104.512 ms
+on held-out inputs. Bender led on binary trees, Mandelbrot and N-body.
+Reverse complement (24.270 vs 18.959; 19.860 vs 14.212) and spectral norm
+(1,211.973 vs 1,194.371; 528.019 vs 511.902) still trailed. On seven
+comparable Clang `-O2` programs Bender led in five at each size. Clang
+`-O3` was a separate control. The original Rust variants for the four
+programs below and both Clang variants for k-nucleotide and regex-redux
+are excluded from those comparisons.
+
+**Separate Rust comparison.** The original Rust programs, alternatives
+with the same work as Bender, and Bender ran in twelve balanced rounds
+plus warmups (312 launches). The regex engines differ. Wins count paired
+rounds against the alternative at each size.
+
+| Program | Main / held-out input | Bender | Alternative Rust | Wins |
+| --- | --- | ---: | ---: | ---: |
+| FASTA | 700000 / 360001 | 68.054 / 41.918 | 93.710 / 51.893 | 12 / 12 |
+| k-nucleotide | FASTA 400000 / 240001 | 508.152 / 335.012 | 659.623 / 402.359 | 12 / 12 |
+| regex-redux | FASTA 400000 / 240001 | 59.682 / 42.574 | 67.916 / 45.205 | 12 / 11 |
+| Fannkuch | 10 / 9 | 400.403 / 50.492 | 161.004 / 21.059 | 0 / 0 |
+
+**Attribution.** All 18 generated native C units matched `01a688d1f`
+byte for byte. Both the compiler control and production executable link
+the new PEG runtime. An independent runtime experiment on a modified
+`32060e491` amalgamation compared the preceding filter (68.068 / 45.703)
+with the full prototype (53.037 / 37.099) and the scalar build
+(91.089 / 59.114). The prototype beat the preceding filter in all twelve
+rounds at both sizes. Keep these diagnostic timings separate from the
+clean application sessions.
+
+Further work: measure startup and byte processing separately, retain
+exact recovery through integer array operations, and reduce loop overhead
+in ordered products while preserving binary64 division and summation order.
+Geometric means alone do not establish parity on every program.
+
 ## Phase 1 — P0: shared inference and representation
 
 - [x] Locate the semantic SSA solver (`early-inter-flow.ben`, `early-inter-worklist.ben`)
