@@ -21,11 +21,16 @@ def options(names, value="1"):
 
 
 ARRAYS = options("I32_EXACT I32_ENTRY I32_FORWARD I32_RETAIN")
+CELLS = options("I32_PACKED_BANKS I32_ROTATION_TRACES I32_LOOKAHEAD", "0")
 CASES = {
     "fasta": ((700000, 360001), {"prefix": options("STATE_U32", "0"),
                                   "pair": options("STATE_REPEAT", "0"), "production": {}}),
-    "fannkuch": ((10, 9), {"production": {}, "retained": ARRAYS,
-                            "bounds": {**ARRAYS, **options("I32_BOUNDS")}}),
+    "fannkuch": ((10, 9), {
+        "plain": {**CELLS, **options("I32_RETAIN I32_BOUNDS I32_FORWARD", "0")},
+        "retained": {**CELLS, **ARRAYS, **options("I32_BOUNDS", "0")},
+        "bounds": {**CELLS, **ARRAYS, **options("I32_BOUNDS")},
+        "production": {},
+    }),
 }
 
 
@@ -44,11 +49,14 @@ def check_body(folder, name, mode):
         if repeated:
             label, = re.findall(r"next = (nx_state_repeat_\d+_\d+)\(", code)
     else:
-        if ("next = nx_retain_" in code) != (mode != "production"):
+        if ("next = nx_retain_" in code) != (mode != "plain"):
             raise ValueError((mode, "retained writer"))
-        if ("int32_t idx_" in code) != (mode == "bounds"):
+        if ("int32_t idx_" in code) != (mode in ("bounds", "production")):
             raise ValueError((mode, "index propagation"))
-        if mode != "production":
+        for marker in ("Retained packed banks:", "Composed rotation paths:", "Independent packed writers:"):
+            if (marker in code) != (mode == "production"):
+                raise ValueError((mode, marker))
+        if mode != "plain":
             label, = re.findall(r"next = (nx_retain_\d+_\d+)\(", code)
     if not label:
         return None

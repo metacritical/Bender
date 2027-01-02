@@ -5,7 +5,8 @@ Base: `5b392edbd` on `perf/aot-backend`. Check items only after verification.
 This tracks compiler work alongside the [frontend roadmap](wpo-future-expansions.md).
 [Production defaults](wpo-build-profiles.md#testing-byte-and-string-specialization)
 include guarded byte paths, temporary keys and [captured numeric calls](#guarded-closure-calls-and-integer-storage).
-Retained integer arrays and the additional bounds proofs remain opt-in.
+On macOS ARM64, production also requests ordered row pairs, retained
+integer arrays and the two startup optimizations below.
 The PEG and long-string hash changes also run in ordinary interpreter builds.
 
 ## Combined application check
@@ -21,8 +22,22 @@ build/bender -v
 make CC=clang NATIVE_EXECUTORS=1 test-wpo-combined
 ```
 
-The [AI-authored integration check](../../test/wpo-combined.py) requests
-the same twelve passes for each application. It checks emitted code and
+On macOS ARM64 the [integration check](../../test/wpo-combined.py) runs
+`--production --no-pgo --no-jit --no-incremental` without any environment
+overrides for the C and direct selectors. Linux ARM64 requests the same
+passes explicitly. Each name below takes the `BENDER_WPO_` prefix:
+
+* `FOLD_DIFFERENCES`, `FOLD_ROWS`: exact polynomial divisors and independent ordered rows.
+* `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD`, `I32_RETAIN`, `I32_BOUNDS`:
+  checked integer writes, caller reuse and index propagation.
+* `I32_PACKED_BANKS`, `I32_ROTATION_TRACES`, `I32_LOOKAHEAD`:
+  packed storage, composed rotations and independent writer pairs.
+* `CLOSED_IMAGE`, `DELAY_FRAMEWORKS`: independent startup choices. Both
+  require `--no-jit`. Framework deferral is specific to macOS ARM64.
+
+Set a switch to `0` to disable it. The control sets all twelve to `0`
+while keeping the other production passes; a separate `--no-wpo` build
+must override even explicit requests. The test checks emitted code and
 compares standard output with the VM under ordinary execution, a one-poll
 timeslice, forced deoptimization and heap/GC verification. It covers both
 backend selectors and `--no-wpo`. Selecting `direct` permits C and VM
@@ -686,7 +701,7 @@ at the guard, each indexed read and each backedge. They verify growth
 in the VM after the destination fills. The [transaction runner](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
 exercises `bounds` with the interval proof; use its earlier revision
 at `629824da2` for the previous `bounds` control. This is one workload.
-All five integer array switches remain opt-in.
+All five integer array switches were opt-in at that revision.
 
 Additional linked checks exercise the source endpoint with both arrays
 of length three. The guard leaves the frame at the comparison, and the
@@ -814,7 +829,7 @@ configuration and size. Each order ran twelve times at each size.
 
 These are separate runs from the earlier interval comparison. This
 single workload leaves profitability on other programs open. All five
-switches remain opt-in. To compare versions use the `bounds` case in
+switches were opt-in in these runs. To compare versions use the `bounds` case in
 the [transaction runner](../../bench/bytecode-coverage/README.md#measuring-call-and-array-transactions)
 on each revision. The earlier control is `e6c35f77e`.
 
@@ -1208,7 +1223,7 @@ length encodings. The installation probe compares both image payloads,
 runs both binaries and resolves a core function absent from the shorter
 list. AI-authored by OpenAI GPT-6.3 Astra.
 
-### Closed primitive applications (opt-in)
+### Closed primitive applications
 
 `BENDER_WPO_CLOSED_IMAGE=1 build/bender build app.ben --production
 --backend c --no-jit --no-pgo -o app` lets [the launcher
@@ -1240,7 +1255,7 @@ deoptimization, short quanta, dynamic evaluation and refusals. The
 planner suite also runs under `make test`. AI-authored by OpenAI
 GPT-6.3 Astra.
 
-### Delayed device framework initialization (opt-in)
+### Delayed device framework initialization
 
 On macOS ARM64, `BENDER_WPO_DELAY_FRAMEWORKS=1` requests delayed
 initialization of Metal, MetalPerformanceShaders, MetalPerformanceShadersGraph,
@@ -1407,10 +1422,10 @@ unreserved polling. Compile the same generated C with
 `-DBENDER_RETAIN_CACHED_POLLS` and/or `-DBENDER_RETAIN_NO_WINDOW`
 to isolate lookup cost and reservation cost. In a development ARM64
 disassembly the caller had one possible cache fill instead of 34.
-Execution-time impact needs separate measurement. The retained path
-remains opt-in. AI-authored by OpenAI GPT-6.3 Astra.
+The timing controls below separate the costs of successive changes.
+AI-authored by OpenAI GPT-6.3 Astra.
 
-### Packed source rotations and staged writes (opt-in)
+### Packed source rotations and staged writes
 
 `BENDER_WPO_I32_PACKED_BANKS=1` with bounded retained callers enables
 [rotation analysis](../../tools/wpo/packed-banks.ben) on little-endian
@@ -1463,7 +1478,7 @@ The replay checks byte contents, return values, exact charges, rollback,
 nontermination and the 127/128/129-backedge boundaries. The switch
 remains experimental. AI-authored by OpenAI GPT-6.3 Astra.
 
-### Composed rotations in retained callers (opt-in)
+### Composed rotations in retained callers
 
 `BENDER_WPO_I32_ROTATION_TRACES=1` lets the [path planner](../../tools/wpo/rotation-traces.ben)
 combine up to three checked rotations between retained writes. It
@@ -1490,7 +1505,7 @@ cases per configuration, including short budgets, backedge exhaustion,
 short arrays, failed decodes and overflow. On x86-64 it checks fallback.
 AI-authored by OpenAI GPT-6.3 Astra.
 
-### Interleaved packed writers (opt-in)
+### Interleaved packed writers
 
 With the rotation settings above, `BENDER_WPO_I32_LOOKAHEAD=1` lets
 [the planner](../../tools/wpo/packed-lookahead.ben) issue a second
@@ -1525,3 +1540,41 @@ replays 74,016 caller states per configuration, including a deliberately
 incorrect prediction, disabled lookahead, disabled caller windows and
 address/undefined-behavior sanitizers. The probe counts matching inputs
 before the final poll check. AI-authored by OpenAI GPT-6.3 Astra.
+
+## Measurements behind the macOS ARM64 defaults
+
+These are separate AI-authored experiments by OpenAI GPT-6.3 Astra under
+Pankaj Doharey's direction. Each used one worker, a fresh process, Apple
+M2 Pro, Clang 21 and Rust 1.100.1. Generated C used production WPO with
+PGO, JIT and incremental builds disabled. Times include startup, I/O and
+exit. Cells give main / held-out median milliseconds within one session;
+all launches passed their output checks. Each configuration and input had
+one excluded warmup. See [independent rows](#independent-output-rows) for
+the numerical measurements.
+
+**Fannkuch, inputs 10 / 9.** The Rust control follows the same permutation
+order and copy/reversal algorithm. Both sessions used balanced orders.
+
+| Revision | Rounds per size | Packed banks | Composed rotations | With lookahead | Aligned Rust |
+|---|---:|---:|---:|---:|---:|
+| `c05cb9cb3` | 28 | 174.690 / 26.218 | 130.416 / 21.443 | unavailable | 155.081 / 17.550 |
+| `806a73b84` | 24 | 173.375 / 25.911 | 130.193 / 21.229 | 106.489 / 19.107 | 155.112 / 17.647 |
+
+At `c05cb9cb3`, grouping dependent reversals gave 178.795 / 26.509
+alone and 130.218 / 21.544 with rotations. Grouping stays opt-in. At
+`806a73b84`, compiling the same C with lookahead disabled and enabled
+gave 130.042 / 21.299 and 106.312 / 19.171. The compiler-selected pair
+won 24/24 main and 2/24 held-out rounds against Rust. A separate probe
+at 10 matched 1,813,012 of 1,814,400 predictions. The paired helper
+contained eight `tbx.16b` instructions. The two sessions verified 406
+and 300 launches, respectively.
+
+**Reverse complement, `ca5a88c1b`.** Regular inputs contained 4,066,745
+and 2,440,090 bytes. All four Bender builds had identical application
+bytes, native C and registry-name sets. Over 60 balanced rounds per size
+(610 launches including warmups), full startup took 16.922 / 14.294,
+framework deferral alone 15.830 / 13.267, primitive startup alone
+12.807 / 9.928 and both 11.739 / 9.109. Rust took 13.931 / 9.904.
+Both changes together led Rust in 60/60 and 57/60 rounds. These tests
+used the individual switches at the listed revisions. A full production
+comparison needs its own measurements.

@@ -30,20 +30,21 @@ def check_settings(source):
     captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS STATE_FIRST_MATCH'.split()
     private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE', 'PRIVATE_UNROLL', 'PRIVATE_SQUARES', 'PRIVATE_PAIRS',
                'BYTE_SPANS', 'MOVE_CYCLES', 'ORDERED_FOLDS', 'SLICE_BATCH']
-    if APPLE_ARM:
-        private.extend(['FOLD_DIFFERENCES', 'FOLD_ROWS'])
+    apple = ('FOLD_DIFFERENCES FOLD_ROWS I32_EXACT I32_ENTRY I32_FORWARD I32_RETAIN I32_BOUNDS '
+             'I32_PACKED_BANKS I32_ROTATION_TRACES I32_LOOKAHEAD CLOSED_IMAGE DELAY_FRAMEWORKS').split()
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
               'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured + private
     defaults = {'BENDER_WPO_' + name: '1' for name in passes}
+    requests = {'BENDER_WPO_' + name: '1' for name in apple}
+    if APPLE_ARM:
+        defaults.update(requests)
     defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
     if not APPLE_ARM:
-        changes.update(BENDER_WPO_FOLD_DIFFERENCES='1', BENDER_WPO_FOLD_ROWS='1')
+        changes.update(requests)
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
                    BENDER_WPO_FOLD_PAIRS='1',
-                   BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_RETAIN='1', BENDER_WPO_I32_PACKED_BANKS='1',
-                   BENDER_WPO_I32_REVERSE_RUNS='1', BENDER_WPO_I32_ROTATION_TRACES='1',
-                   BENDER_WPO_I32_LOOKAHEAD='1',
+                   BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_REVERSE_RUNS='1',
                    BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
@@ -57,8 +58,8 @@ def check_settings(source):
         if platform.system() in ('Linux', 'Darwin'):
             assert settings(*flags, '--shared-pgo') == dict(expected, ranking='true', shared='true')
     disabled = settings('--production', '--backend', 'c', '--no-wpo',
-                        overrides={**changes, 'BENDER_WPO_STATE_CARRY': '1',
-                                   'BENDER_WPO_FOLD_DIFFERENCES': '1', 'BENDER_WPO_FOLD_ROWS': '1'})
+                        overrides={**changes, **requests, 'BENDER_WPO_STATE_CARRY': '1'})
+    assert all(disabled[k] == '0' for k in requests)
     assert disabled['BENDER_WPO_NONNEGATIVE_RANGES'] == disabled['BENDER_WPO_UNSIGNED_REM'] == '0'
     assert disabled['BENDER_WPO_STATE_U32'] == disabled['BENDER_WPO_STATE_LITERALS'] == '0'
     assert disabled['BENDER_WPO_STATE_CALL'] == disabled['BENDER_WPO_I32_RETAIN'] == '0'
@@ -76,7 +77,8 @@ def check_settings(source):
         actual = settings(*args, overrides=promoted)
         assert all(actual[k] == '0' for k in promoted), (args, actual)
     release = settings('--release', '--wpo')
-    explicit = settings('--release', '--wpo', overrides=promoted)
+    explicit = settings('--release', '--wpo', overrides={**promoted, **requests})
+    assert all(k not in release and explicit[k] == '1' for k in requests)
     assert all(release[k] == '0' and explicit[k] == '1' for k in promoted)
 
 

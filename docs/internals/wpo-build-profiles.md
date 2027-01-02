@@ -109,7 +109,8 @@ directory takes precedence for compatibility with scripts. The usual
 | Shared array analysis and borrowed slice keys | Off | Opt-in with WPO and individual switches | Requested with WPO |
 | [Exact polynomial divisors and independent ordered rows](specialization-progress.md#independent-output-rows) | Off | Opt-in with WPO and individual switches | Requested with WPO on macOS ARM64 |
 | [Unsigned captured arithmetic, literal guards and call fusion](../../bench/bytecode-coverage/README.md#captured-numeric-state) | Off | Opt-in with WPO and individual switches | Requested with WPO |
-| [Retained signed arrays and index propagation](../../bench/bytecode-coverage/README.md#retained-integer-arrays) | Off | Opt-in with WPO and individual switches | Opt-in with WPO and individual switches |
+| [Retained signed arrays, index propagation and packed writers](../../bench/bytecode-coverage/README.md#retained-integer-arrays) | Off | Opt-in with WPO and individual switches | Requested with WPO on macOS ARM64 |
+| [Closed primitive startup and delayed frameworks](specialization-progress.md#closed-primitive-applications) | Off | Opt-in with WPO and individual switches | Requested with WPO on macOS ARM64; requires `--no-jit` |
 | Compatible observations for ranking | Off | With WPO | With WPO |
 | Automatic training or application replay during build | Off | Off | Off |
 | Incremental native reuse | Inapplicable | Opt in | Opt in |
@@ -249,7 +250,7 @@ captured-state regression. With WPO off the profile sets all of these to `0`.
 | `BENDER_WPO_CALL_ABI` | Lower eligible numeric, array and recursive bytecode patterns to guarded private calls |
 
 The ten switches above default to `1` when the build profile requests WPO.
-Production requests four more by default:
+Production also requests the following:
 
 * `BENDER_WPO_TABLE_HIT` recognizes a numeric update to the same
   string key in a plain table. `BENDER_WPO_TABLE_REUSE` stays separate.
@@ -270,7 +271,15 @@ Production requests four more by default:
   settings, `UNBOXED_LENGTH=1` or `I32_FULL_WRITE=0` bypass this preference.
   See `test/suite-wpo-shared-array-storage.ben` for complete and partial fills.
 
-Set any of these to `0` at build time to disable its production path.
+On macOS ARM64, production also requests the twelve switches listed in
+the [combined application check](specialization-progress.md#combined-application-check).
+Only proved sites use them. The C and direct selectors share this policy.
+The primitive registry and framework link probe require `--no-jit` and
+have separate fallbacks. Outside production, `--wpo` leaves those twelve
+settings unspecified unless supplied by the caller. In particular, eligible
+complete array overwrites keep their local defaults for exact entry guards.
+
+Set any of these switches to `0` at build time to disable its production path.
 On a clean macOS ARM64 build with `NATIVE_EXECUTORS=1`, check the policies with:
 
 ```sh

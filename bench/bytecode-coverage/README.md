@@ -123,14 +123,17 @@ the actual linked arithmetic or retained helper in LLDB, outside the
 timing runs. The generated C builds use production WPO with PGO, JIT and
 incremental reuse off. It verifies forced recovery at small sizes and
 checks every full process against reference output, including warmups.
-Each of the six orders runs once per input; compare `median_ms` within
+Each order runs once per input (six for FASTA and 24 for Fannkuch); compare `median_ms` within
 one input and session in `results.json`.
 
 For FASTA (700000 and 360001), `prefix` disables `STATE_U32` and its
 dependent passes; `pair` disables only `STATE_REPEAT`. For Fannkuch (10
-and 9), `retained` enables `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD` and
-`I32_RETAIN`; `bounds` also enables `I32_BOUNDS`. All names take the
-`BENDER_WPO_` prefix. `production` uses the unmodified profile.
+and 9), `plain` disables forwarding, retention and index propagation;
+`retained` enables `I32_EXACT`, `I32_ENTRY`, `I32_FORWARD` and `I32_RETAIN`;
+`bounds` also enables `I32_BOUNDS`. Those three controls disable packed
+banks, rotation traces and lookahead. All names take the `BENDER_WPO_`
+prefix. `production` uses the unmodified profile, including the same
+startup policy as the controls.
 
 To isolate the recurrence, run the last command again with
 `ARGS="--carry --out $HOME/bender-carry"`. This runs only FASTA,
@@ -254,11 +257,12 @@ AI-authored by OpenAI GPT-6.3 Astra.
 
 ### Retained integer arrays
 
-`BENDER_WPO_I32_RETAIN=1` is an opt-in experiment for generated C. It
+`BENDER_WPO_I32_RETAIN=1` is requested by production on macOS ARM64
+and available by explicit selection elsewhere. It
 requires `UNBOXED`, `I32_WRITERS` or a matching shared writer, and
 `I32_FORWARD`, `I32_ENTRY` and `I32_EXACT` (all prefixed by `BENDER_WPO_`).
 Use a native executor build without telemetry or retirement hooks.
-`--no-wpo` switches the experiment off.
+`--no-wpo` switches the entire chain off.
 
 At the original two-argument push the caller can keep a decoded source
 and two destination banks across repeated calls. Only a proven complete
@@ -289,7 +293,7 @@ limit and a single unit step must dominate the relevant accesses. For
 it must be strictly smaller. An empty interval needs no bounds check.
 If a guard fails, publish earlier changes and resume at the comparison.
 Poll positions and boxed slots stay current, including on the backedge.
-This refinement is experimental and requires all retained-array
+This refinement requires all retained-array
 prerequisites. AI-authored by OpenAI GPT-6.3 Astra.
 
 With the same switches, a store can reuse a saved int32 value across
@@ -303,7 +307,7 @@ can discard the temporary and resume in the VM. The linked tests cover
 both banks, changes to the loaded cell and GC during suspension.
 AI-authored by OpenAI GPT-6.3 Astra.
 
-Two extra cases use the same opt-in bounds proof. A straight-line
+Two extra cases use the same bounds proof. A straight-line
 `(put counts k (- (counts k) 1))` followed by a reload and immediate
 comparison can reserve the two read polls together. The live index
 must be exact, the boxed array separate from both retained banks, and
@@ -313,7 +317,7 @@ per element. This works in place because the next source element is
 still untouched. The generated code restores the last index and value
 temporaries and executes the original exit test. If either reservation
 fails, the individual instructions still run up to the next required
-poll. No new production default. AI-authored by OpenAI GPT-6.3 Astra.
+poll. AI-authored by OpenAI GPT-6.3 Astra.
 
 When the update proof succeeds, a retained caller can copy up to 64
 frame slots and decode one extra counter array (up to 128 cells). Any
@@ -370,7 +374,9 @@ proven rotations: save `src[L]`, copy `src[i+1]` to `src[i]` while
 vary. The source must have at most 16 cells, each an integer from 0
 through 255. An empty or refused rotation expands both vectors into
 the ordinary integer banks and continues there. A refused writer keeps
-the last successful destination. The switch is off by default.
+the last successful destination. On macOS ARM64, production also
+requests [composed rotations and writer lookahead](../../docs/internals/specialization-progress.md#composed-rotations-in-retained-callers).
+Use `BENDER_WPO_I32_PACKED_BANKS=0` to retain only the scalar banks.
 AI-authored by OpenAI GPT-6.3 Astra.
 
 With packed banks enabled, `BENDER_WPO_I32_REVERSE_RUNS=1` groups

@@ -40,6 +40,9 @@ def check(work):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BENDER_", "JANET_"))}
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_PATH=str(ROOT / "lib"),
                XDG_CACHE_HOME=str(work), BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_TIMESLICE="0")
+    # Isolate reversal grouping from the production rotation and writer pair.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    env.update(BENDER_WPO_I32_ROTATION_TRACES="0", BENDER_WPO_I32_LOOKAHEAD="0")
     for name in ("BOUNDS", "EXACT", "FORWARD", "ENTRY", "RETAIN", "PACKED_BANKS"):
         env["BENDER_WPO_I32_" + name] = "1"
 
@@ -67,6 +70,7 @@ def check(work):
             unit = Path(str(app) + "-native/native.c")
             code = unit.read_text()
             assert code.count("Packed reversal run:") == int(enabled)
+            assert "Composed rotation paths:" not in code and "Independent packed writers:" not in code
             assert "Packed interval reversal" in code
             for flags in ({}, dict(BENDER_TIMESLICE="1", BENDER_QUANTUM_REFILL="0"),
                           dict(BENDER_GC_VERIFY="1", BENDER_HEAP_VERIFY="1"), dict(BENDER_NATIVE_FORCE_DEOPT="1")):

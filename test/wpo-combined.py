@@ -48,15 +48,26 @@ def check(work):
             assert reference
             samples.append((args, data, reference))
 
-        for mode in ("c", "direct", "disabled"):
+        # On macOS exercise the public defaults with no pass overrides.
+        # Keep a separate control with WPO on and just these passes off.
+        # AI-authored by OpenAI GPT-6.3 Astra.
+        for mode in ("c", "direct", "control", "disabled"):
             exe = work / (name + "-" + mode)
-            enabled = mode != "disabled"
-            selector = ["--backend", mode] if enabled else ["--no-wpo"]
+            enabled = mode in ("c", "direct")
+            selector = ["--backend", mode] if enabled else ["--backend", "c"]
+            settings = {} if platform.system() == "Darwin" else options
+            if mode == "disabled":
+                selector, settings = ["--no-wpo"], options
+            elif mode == "control":
+                settings = dict.fromkeys(options, "0")
             run(CLI, "build", source, "--production", "--no-pgo", "--no-jit",
-                "--no-incremental", *selector, "-o", exe, **options)
+                "--no-incremental", *selector, "-o", exe, **settings)
             native = (work / (exe.name + "-native/native.c")).read_text()
             launcher = exe.with_suffix(".c").read_text()
-            assert (marker in native) == enabled, (name, mode, marker)
+            assert (marker in native) == (enabled or (mode == "control" and name == "revcomp")), (name, mode, marker)
+            if name == "fannkuch":
+                for label in ("next = nx_retain_", "Retained packed banks:", "Composed rotation paths:"):
+                    assert (label in native) == enabled, (mode, label)
             assert ("bender_aot_bootstrap" in launcher) == (enabled and closed), (name, mode)
             assert "Packed reversal run:" not in native
             assert "Paired polynomial products" not in native
