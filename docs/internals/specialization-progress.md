@@ -952,7 +952,7 @@ kernel timings, prototype C edits and complete application results separate.
 
 ## Exact polynomial divisors
 
-The opt-in `BENDER_WPO_FOLD_DIFFERENCES=1` pass in
+The `BENDER_WPO_FOLD_DIFFERENCES` pass in
 `tools/wpo/fold-differences.ben` analyzes decoded instructions in two-input
 inlined kernels. It requires a final division of a positive constant by
 a strictly positive polynomial. For every intermediate before division,
@@ -969,7 +969,7 @@ divisor is `(b+d*(2*j+1)+e*x)/2`, and the second is `d`. Each entry
 recomputes these from the current indices. Each product still executes
 the binary64 division, multiplication and ordered addition. The ordinary
 strip checks FPCR and reserves polls. A batch takes three polls per term
-and leaves the same scalar tail as the four-product loop. The opt-in
+and leaves the same scalar tail as the four-product loop. The recurrence
 changes neither the reservation size nor the checked path. The analyzer,
 emitter and tests are AI-authored by OpenAI GPT-6.3 Astra.
 
@@ -978,7 +978,7 @@ Use the clean native ARM64 Clang build above, then run:
 ```sh
 build/bender --no-jit test/suite-wpo-fold-differences.ben
 make CC=clang NATIVE_EXECUTORS=1 test-wpo-fold-differences
-BENDER_WPO_FOLD_DIFFERENCES=1 build/bender build bench/benchmarksgame/spectralnorm.ben --production --backend c --no-pgo --no-jit --no-incremental -o build/norm
+BENDER_WPO_FOLD_DIFFERENCES=1 BENDER_WPO_FOLD_ROWS=0 build/bender build bench/benchmarksgame/spectralnorm.ben --production --backend c --no-pgo --no-jit --no-incremental -o build/norm
 build/norm 100
 ```
 
@@ -1071,7 +1071,37 @@ exception flags, PC, frame slots and remaining quantum. It compares
 suspended application output with the interpreter, checks the assembly
 for vector arithmetic without contraction, and checks commit-probe
 exclusion in the preprocessed unit. `-DBENDER_FOLD_SCALAR` disables
-both vector paths. `--no-wpo` disables all three experiments.
+both vector paths. `--no-wpo` disables all three passes.
+
+**Production selection.** On macOS ARM64 `--production` now requests
+exact divisor differences and independent rows. `BENDER_WPO_FOLD_ROWS=0`
+keeps the scalar recurrence. `BENDER_WPO_FOLD_DIFFERENCES=0` returns
+to the ordered four-product loop. Adjacent product pairing stays opt-in.
+Other hosts retain explicit selection. The defaults apply to both backend
+selectors where a generated C strip is eligible. Verify with
+`make CC=clang NATIVE_EXECUTORS=1 test-build-profiles` after the clean
+build above. The AI-authored test checks both source markers and the VM's
+printed suspended slots and hexadecimal results.
+
+**Evidence for selection.** Two independent sessions at `273098367` on
+Apple M2 Pro, Apple Clang 21 and Rust 1.100.1. Each cell is main (5500) /
+held-out (3600) median milliseconds, one fresh process and one worker,
+including startup and exit. JIT, PGO and incremental builds were disabled.
+Each session used one warmup per arm and size and balanced timed rounds.
+
+| Session | Rounds per size | Ordered | Differences | Independent rows | Rust |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 24 | 1214.994 / 527.849 | 1198.364 / 520.489 | 628.769 / 275.765 | 1198.520 / 513.738 |
+| 2 | 16 | 1168.585 / 508.545 | 1158.351 / 500.460 | 603.471 / 265.865 | 1153.468 / 491.963 |
+
+Session 1 also measured adjacent products (1196.931 / 515.333) and both
+vector passes (632.288 / 275.914). All 300 and 136 outputs matched,
+respectively. Independent rows led Rust in every round at both sizes in
+each session. Peak one-minute loads were 17.40 and 10.94. At 5500 and
+3600 the full precision results were `0x1.46338dd804641p+0` and
+`0x1.46338dd7b3a77p+0`. The linked checks covered 20,082 comparisons
+per configuration, including 80 rollbacks. These AI-authored measurements
+by OpenAI GPT-6.3 Astra cover the generated C implementation.
 
 ## First-match threshold searches
 

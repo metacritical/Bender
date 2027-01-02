@@ -8,6 +8,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / 'build/bender'
 DIRECT = platform.system() in ('Linux', 'Darwin') and platform.machine().lower() in ('arm64', 'aarch64')
+APPLE_ARM = platform.system() == 'Darwin' and DIRECT
 
 
 def production_variants(name):
@@ -29,14 +30,17 @@ def check_settings(source):
     captured = 'STATE_U32 STATE_LITERALS STATE_CALL STATE_CHAIN STATE_REPEAT STATE_CARRY STATE_COUNTERS STATE_FIRST_MATCH'.split()
     private = ['PRIVATE_COUNTDOWN', 'PRIVATE_DOUBLE', 'PRIVATE_UNROLL', 'PRIVATE_SQUARES', 'PRIVATE_PAIRS',
                'BYTE_SPANS', 'MOVE_CYCLES', 'ORDERED_FOLDS', 'SLICE_BATCH']
+    if APPLE_ARM:
+        private.extend(['FOLD_DIFFERENCES', 'FOLD_ROWS'])
     passes = ('TVEC_BOUNDS NEST DIRECT STATE UNBOXED RECURSIVE SCALAR SPEC '
               'GUARDED_CALLS CALL_ABI TABLE_HIT I32_WRITERS GLOBAL_ARRAYS SLICE_HIT').split() + captured + private
     defaults = {'BENDER_WPO_' + name: '1' for name in passes}
     defaults.update(BENDER_WPO_BUDGET='256', BENDER_WPO_PGO='1')
     changes = {key: '0' for key in defaults if key not in ('BENDER_WPO_BUDGET', 'BENDER_WPO_PGO')}
+    if not APPLE_ARM:
+        changes.update(BENDER_WPO_FOLD_DIFFERENCES='1', BENDER_WPO_FOLD_ROWS='1')
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
-                   BENDER_WPO_FOLD_DIFFERENCES='1', BENDER_WPO_FOLD_PAIRS='1',
-                   BENDER_WPO_FOLD_ROWS='1',
+                   BENDER_WPO_FOLD_PAIRS='1',
                    BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_RETAIN='1', BENDER_WPO_I32_PACKED_BANKS='1',
                    BENDER_WPO_I32_REVERSE_RUNS='1', BENDER_WPO_I32_ROTATION_TRACES='1',
                    BENDER_WPO_I32_LOOKAHEAD='1',
@@ -53,7 +57,8 @@ def check_settings(source):
         if platform.system() in ('Linux', 'Darwin'):
             assert settings(*flags, '--shared-pgo') == dict(expected, ranking='true', shared='true')
     disabled = settings('--production', '--backend', 'c', '--no-wpo',
-                        overrides={**changes, 'BENDER_WPO_STATE_CARRY': '1'})
+                        overrides={**changes, 'BENDER_WPO_STATE_CARRY': '1',
+                                   'BENDER_WPO_FOLD_DIFFERENCES': '1', 'BENDER_WPO_FOLD_ROWS': '1'})
     assert disabled['BENDER_WPO_NONNEGATIVE_RANGES'] == disabled['BENDER_WPO_UNSIGNED_REM'] == '0'
     assert disabled['BENDER_WPO_STATE_U32'] == disabled['BENDER_WPO_STATE_LITERALS'] == '0'
     assert disabled['BENDER_WPO_STATE_CALL'] == disabled['BENDER_WPO_I32_RETAIN'] == '0'
@@ -109,6 +114,27 @@ def check_specializations():
             for extra in ({}, {'BENDER_NATIVE_FORCE_DEOPT': '1'}):
                 assert subprocess.check_output([exe], input=data, cwd=work, timeout=30,
                                                env={**env, **extra}) == expected, (name, extra)
+
+
+def check_ordered_rows():
+    """Check default selection, opt-outs and suspended state. AI-authored by OpenAI GPT-6.3 Astra."""
+    if not APPLE_ARM:
+        return
+    source = ROOT / 'test/fixtures/wpo-fold-differences.ben'
+    expected = subprocess.check_output([CLI, '--no-jit', source], cwd=work, timeout=60,
+                                       env={**env, 'BENDER_NATIVE_EXECUTORS': '0'})
+    cases = [(name, flags, {}, (2, 2)) for name, flags in production_variants('rows')]
+    cases.extend([('ordered-only', ['--production'], {'BENDER_WPO_FOLD_DIFFERENCES': '0'}, (0, 0)),
+                  ('one-row', ['--production'], {'BENDER_WPO_FOLD_ROWS': '0'}, (2, 0)),
+                  ('no-fold', ['--production'], {'BENDER_WPO_ORDERED_FOLDS': '0'}, (0, 0))])
+    for name, flags, overrides, counts in cases:
+        exe = work / name
+        subprocess.run([CLI, 'build', source, *flags, '--no-pgo', '--no-jit', '--no-incremental', '-o', exe],
+                       cwd=work, env={**env, **overrides}, check=True, timeout=120, stdout=subprocess.DEVNULL)
+        code = (work / (name + '-native/native.c')).read_text()
+        assert (code.count('Exact polynomial differences,'), code.count('Independent ordered rows:')) == counts, name
+        assert 'Paired polynomial products' not in code
+        assert subprocess.check_output([exe], cwd=work, timeout=60, env=env) == expected, name
 
 
 def check_captured_calls():
@@ -188,6 +214,7 @@ with tempfile.TemporaryDirectory(dir=ROOT / 'build') as tmp:
     assert 'build FILE.ben' in run(CLI, '--help')
     assert '--backend c|direct' in run(CLI, 'build', '--help')
     check_settings(source)
+    check_ordered_rows()
     check_specializations()
     check_captured_calls()
     check_private_loops()

@@ -107,6 +107,7 @@ directory takes precedence for compatibility with scripts. The usual
 | Scalar selection budget with WPO | Inapplicable | 64 | 256 |
 | Guarded table hits and complete signed array fills | Off | Opt-in with WPO and individual switches | Requested with WPO |
 | Shared array analysis and borrowed slice keys | Off | Opt-in with WPO and individual switches | Requested with WPO |
+| [Exact polynomial divisors and independent ordered rows](specialization-progress.md#independent-output-rows) | Off | Opt-in with WPO and individual switches | Requested with WPO on macOS ARM64 |
 | [Unsigned captured arithmetic, literal guards and call fusion](../../bench/bytecode-coverage/README.md#captured-numeric-state) | Off | Opt-in with WPO and individual switches | Requested with WPO |
 | [Retained signed arrays and index propagation](../../bench/bytecode-coverage/README.md#retained-integer-arrays) | Off | Opt-in with WPO and individual switches | Opt-in with WPO and individual switches |
 | Compatible observations for ranking | Off | With WPO | With WPO |
