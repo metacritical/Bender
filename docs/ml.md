@@ -41,6 +41,26 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Optimizer updates
+
+`bender.dl.optim` updates vectors of CPU Float64 matrices. Use `opt/init`
+with one method or a vector of methods, then `opt/step` with gradients
+and a scalar or per-matrix learning rate. Each call returns new parameters
+and moments. `:adam` uses the runtime's bias correction. `:adamw` and
+`:muon` apply decay directly to weights. `:muon` uses a quintic
+Newton–Schulz iteration on the momentum direction. `opt/train` accepts
+a function of parameters and a batch returning `[loss gradients]`.
+Schedules receive the cumulative update index starting at zero. Resuming
+from `:state` preserves moments and starts a fresh moving average.
+
+`bender.dl.transformer` builds a causal decoder from the existing
+embedding, RMS normalization, attention, residual and linear operations.
+`tr/objective` uses tensor autodiff to return a loss and gradients.
+`tr/byte-batches` samples printable ASCII; preprocess English text with
+`txt/english` to collapse line breaks. [Chapter 9](b2l-09.md) shows
+matched initializations, per-matrix learning rates, clipping and branching
+from an immutable optimizer state.
+
 ## Sequence models
 
 `bender.ml.text` learns byte pair merges, maps tokens to integer IDs

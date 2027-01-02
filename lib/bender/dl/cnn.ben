@@ -274,6 +274,18 @@
   [model [x y]]
   (cls/accuracy (mapv cls/argmax (la/to-nested (forward model x))) y))
 
+(defn objective
+  "Adapt a classifier without batch normalization to an optimizer taking
+  a parameter vector and [images labels]. Returns [mean loss gradients].
+  For batch normalization, use gradients and carry the returned statistics."
+  [model]
+  (assert (zero? (length (model :stats))) "batch normalization needs running state")
+  (fn [params [x labels]]
+    (def targets (cls/one-hot labels (last (model :output))))
+    (def result (gradients (assoc model :params params) x targets))
+    (def losses (cls/nll (la/to-nested (result :scores)) labels))
+    [(/ (reduce + 0 losses) (length labels)) (result :grads)]))
+
 (defn parameter-count
   "Number of trainable scalars, excluding running statistics."
   [model]

@@ -60,10 +60,15 @@ def notebook(body, number, filename):
     source = (assets / filename).read_text()
     requires_fashion = '"fashion.bin"' in source
     requires_wells = '"timemachine.txt"' in source
+    requires_airfoil = '"airfoil_self_noise.dat"' in source
     cells = source.strip().split("\n# %%\n")
     root = assets.parents[1]
     with tempfile.TemporaryDirectory() as directory:
         script = Path(directory) / filename
+        if requires_airfoil:
+            data = (assets / "airfoil_self_noise.dat").read_bytes()
+            (site / "airfoil_self_noise.dat").write_bytes(data)
+            (Path(directory) / "airfoil_self_noise.dat").write_bytes(data)
         if requires_wells:
             corpus = (assets / "timemachine.txt").read_bytes()
             (site / "timemachine.txt").write_bytes(corpus)
@@ -132,6 +137,13 @@ def notebook(body, number, filename):
                           'in your working directory. These CPU experiments use the public-domain text '
                           'distributed by <a href="https://d2l-data.s3-accelerate.amazonaws.com/timemachine.txt">'
                           'D2L</a>. Training windows and vocabulary sizes are specified below.</p>')
+            if requires_airfoil:
+                panel += ('<p>Download <a download href="airfoil_self_noise.dat">airfoil_self_noise.dat</a>. '
+                          'Brooks, T., Pope, D., &amp; Marcolini, M. (1989). '
+                          '<a href="https://doi.org/10.24432/C5VW2C">Airfoil Self-Noise</a>. '
+                          'UCI Machine Learning Repository. '
+                          '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. '
+                          'Line endings converted to LF.</p>')
             if number == "4.7":
                 panel += ('<p>The offline output uses generated demonstration rows. To run on the '
                           'competition data, place both D2L files in your working directory: '

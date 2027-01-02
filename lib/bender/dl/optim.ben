@@ -1,0 +1,120 @@
+# Pure optimizer steps over vectors of concrete CPU Float64 matrices.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+
+(defn norm
+  "Joint Euclidean norm of a vector of tensors."
+  [xs]
+  (math/sqrt (reduce + 0 (mapv |(la/sum (la/mul $ $)) xs))))
+
+(defn rms
+  "Root mean square of the entries of one tensor."
+  [x] (math/sqrt (la/mean (la/mul x x))))
+
+(defn orthogonalize
+  "Approximate the polar factor of a matrix by a quintic Newton-Schulz
+  iteration. Use the smaller Gram factor and normalize by Frobenius norm."
+  [matrix &opt iterations]
+  (default iterations 5)
+  (assert (and (= 2 (la/ndim matrix)) (int? iterations) (>= iterations 0)))
+  (def tall (> (first (la/shape matrix)) (last (la/shape matrix))))
+  (var x (la/div (if tall (la/t matrix) matrix) (+ (norm [matrix]) 1e-7)))
+  (repeat iterations
+    (def a (la/matmul x (la/t x)))
+    (def b (la/add (la/mul -4.775 a) (la/mul 2.0315 (la/matmul a a))))
+    (set x (la/add (la/mul 3.4445 x) (la/matmul b x))))
+  (if tall (la/t x) x))
+
+(defn init
+  "Initialize per-matrix update state. Method can be a single keyword
+  or a vector of methods. Supports :sgd, :momentum, :nesterov, :adagrad,
+  :rmsprop, :adam, :adamw and :muon."
+  [params method]
+  (def kinds (if (keyword? method) (array/new-filled (length params) method) method))
+  (assert (= (length kinds) (length params)))
+  (each m kinds
+    (assert (has-value? [:sgd :momentum :nesterov :adagrad :rmsprop :adam :adamw :muon] m)))
+  (each w params (assert (and (= :cpu (la/device w)) (= :f64 (la/dtype w)) (= 2 (la/ndim w)))))
+  (assoc (dl/adam-init params) :methods (vec kinds)))
+
+(defn- scaled [g v eps]
+  (def den (mapv |(+ eps (math/sqrt $)) (la/to-array v)))
+  (la/div g (la/from-array den #@(la/shape v))))
+
+(defn step
+  "Return new parameters and moments. Use a scalar rate or a vector of
+  per-matrix rates. Decay may also be scalar or per matrix. It is
+  coupled L2 except for AdamW and Muon.
+  :beta is the momentum coefficient, :beta2 controls second moments."
+  [state grads rate &named decay beta beta2 eps]
+  (default decay 0)
+  (default beta 0.9)
+  (default beta2 0.999)
+  (default eps 1e-8)
+  (assert (and (<= 0 beta) (< beta 1) (<= 0 beta2) (< beta2 1) (pos? eps)))
+  (def n (length (state :params)))
+  (def t (state :updates))
+  (assert (and (= n (length grads)) (or (number? rate) (= n (length rate)))
+               (or (number? decay) (= n (length decay)))))
+  (defn update-one [i]
+    (def w ((state :params) i))
+    (def m ((state :m) i))
+    (def v ((state :v) i))
+    (def kind ((state :methods) i))
+    (def lr (if (number? rate) rate (rate i)))
+    (def wd (if (number? decay) decay (decay i)))
+    (assert (<= 0 wd))
+    (assert (and (<= 0 lr) (< lr math/inf) (deep= (la/shape w) (la/shape (grads i)))))
+    (def decoupled (has-value? [:adamw :muon] kind))
+    (def g (if (or decoupled (zero? wd)) (grads i) (la/add (grads i) (la/mul wd w))))
+    (def shrink (if decoupled (* lr wd) 0))
+    (defn apply-step [direction m1 v1]
+      [(la/sub (la/mul (- 1 shrink) w) (la/mul lr direction)) m1 v1])
+    (cond
+      (= kind :sgd) (apply-step g m v)
+      (has-value? [:adam :adamw] kind)
+      (let [a (dl/adam-step {:params w :m m :v v :updates t} g
+                           {:lr lr :beta1 beta :beta2 beta2 :eps eps})]
+        [(la/sub (a :params) (la/mul shrink w)) (a :m) (a :v)])
+      (has-value? [:adagrad :rmsprop] kind)
+      (let [square (la/mul g g)
+            next-v (if (= kind :adagrad) (la/add v square)
+                     (la/add (la/mul beta2 v) (la/mul (- 1 beta2) square)))]
+        (apply-step (scaled g next-v eps) m next-v))
+      (do
+        (def velocity (la/add (la/mul beta m) g))
+        (def direction (if (= kind :momentum) velocity (la/add g (la/mul beta velocity))))
+        (if (= kind :muon)
+          (let [[h d] (la/shape w)]
+            (apply-step (la/mul (* 0.2 (math/sqrt (max h d))) (orthogonalize direction)) velocity v))
+          (apply-step direction velocity v)))))
+  (def updates (mapv update-one (range n)))
+  {:params (mapv first updates) :m (mapv |($ 1) updates) :v (mapv last updates)
+   :updates (inc t) :methods (state :methods)})
+
+(defn train
+  "Run one update per batch. Objective returns [mean loss, gradients].
+  The schedule receives the cumulative update index, including on resume.
+  Record unclipped gradient norms. Optional averaging uses weight :ema
+  on the previous average, initialized from the given state."
+  [initial objective batches schedule &named clip decay ema beta beta2]
+  (default clip math/inf)
+  (default ema 0)
+  (assert (and (pos? clip) (<= 0 ema) (< ema 1)))
+  (var state initial)
+  (var average (state :params))
+  (def losses @[])
+  (def norms @[])
+  (each batch batches
+    (def [loss grads] (objective (state :params) batch))
+    (def magnitude (norm grads))
+    (assert (and (< magnitude math/inf) (< (- math/inf) loss math/inf)) "nonfinite training step")
+    (def dx (if (> magnitude clip) (mapv |(la/mul (/ clip magnitude) $) grads) grads))
+    (set state (step state dx (schedule (state :updates)) :decay decay :beta beta :beta2 beta2))
+    (set average (if (zero? ema) (state :params)
+                   (mapv (fn [a b] (la/add (la/mul ema a) (la/mul (- 1 ema) b)))
+                         average (state :params))))
+    (array/push losses loss)
+    (array/push norms magnitude))
+  {:state state :params (state :params) :average average :losses (vec losses) :norms (vec norms)})

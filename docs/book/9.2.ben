@@ -1,0 +1,74 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.ml :as ml)
+(import bender.plot :as plot)
+(def rng (la/rng 3))
+(defn noisy-step [x h rate noise] (- x (* rate (+ (* h x) noise))))
+# %%
+(def noise (la/to-nested (la/randn 1000 2 :rng rng)))
+(def path @[[-5 -2]])
+(each e noise
+  (array/push path (mapv noisy-step (last path) [0.2 4] [0.1 0.1] e)))
+(spit "noise.svg" (plot/scatter (mapv first path) (mapv last path) :xlabel "x1" :ylabel "x2"))
+# %%
+(defn noise-ball [rate h]
+  (var x 0)
+  (def trace @[])
+  (each e noise
+    (set x (noisy-step x h rate (first e)))
+    (array/push trace (* x x)))
+  [(/ (reduce + 0 (drop 500 trace)) 500) (/ rate (* h (- 2 (* rate h))))])
+(each rate [0.01 0.1 0.3] (pp [rate (noise-ball rate 4)]))
+# %%
+# Brooks, Pope & Marcolini (1989), Airfoil Self-Noise, UCI, CC BY 4.0.
+(def lines (string/split "\n" (string/trim (slurp "airfoil_self_noise.dat"))))
+(def raw (la/tensor (mapv |(mapv scan-number (ml/tokenize $)) lines)))
+(defn standard [j]
+  (def x (la/slice raw :all j))
+  (def centered (la/sub x (la/mean x)))
+  (la/div centered (math/sqrt (la/mean (la/mul centered centered)))))
+(def data (la/t (la/tensor (mapv |(la/to-array (standard $)) (range 6)))))
+# %%
+(def X (la/hcat (la/slice data [0 1500] [0 5]) (la/ones 1500 1)))
+(def y (la/slice data [0 1500] [5 6]))
+(def optimum (reg/least-squares X y))
+(def H (la/div (la/matmul (la/t X) X) 1500))
+(def G (la/mul X (la/sub (la/matmul X optimum) y)))
+(def variance (/ (la/sum (la/mul G G)) 1500))
+(pp [variance (la/to-array optimum)])
+# %%
+(def rows (la/to-nested X))
+(def targets (la/to-nested y))
+(def stream (math/rng 7))
+(defn update [w [x t] rate]
+  (def r (la/sub (la/matmul x w) t))
+  (la/sub w (la/mul (/ rate (first (la/shape x))) (la/matmul (la/t x) r))))
+(defn excess [w]
+  (def d (la/sub w optimum))
+  (* 0.5 (la/at (la/matmul (la/t d) (la/matmul H d)) 0 0)))
+(defn run [rate]
+  (var w optimum)
+  (var total 0)
+  (for i 0 450
+    (def ids (mapv (fn [_] (math/rng-int stream 1500)) (range 10)))
+    (set w (update w [(la/tensor (mapv rows ids)) (la/tensor (mapv targets ids))] rate))
+    (when (>= i 300) (+= total (excess w))))
+  (/ total 150))
+# %%
+# Eight repetitions instead of 400.
+(each r [0.05 0.025]
+  (pp [r (/ (reduce + 0 (mapv (fn [_] (run r)) (range 8))) 8) (/ (* r variance) 40)]))
+# %%
+(defn fit [size rate]
+  (var w (la/zeros 6 1))
+  (def losses @[(excess w)])
+  (repeat 5
+    (each pair (reg/batches [X y] size stream) (set w (update w pair rate)))
+    (array/push losses (excess w)))
+  losses)
+# %%
+(def curves (mapv fit [1 10 100 1500] [0.01 0.03 0.1 0.4]))
+(pp (mapv last curves))
+# %%
+(spit "batch.svg" (plot/line (range 6) curves :legend ["1" "10" "100" "1500"]
+     :xlabel "Passes through the data" :ylabel "Excess loss"))

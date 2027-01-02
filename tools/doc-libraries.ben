@@ -26,6 +26,8 @@
    ["bender.dl.cnn" "cnn" nil "Trainable CPU convolutional blocks, branches and normalization."]
    ["bender.ml.text" "txt" nil "Byte pair encoding, vocabularies and n-gram language models."]
    ["bender.dl.rnn" "rnn" nil "Recurrent networks, backpropagation through time and text generation."]
+   ["bender.dl.transformer" "tr" nil "Causal language modeling with learned embeddings and attention."]
+   ["bender.dl.optim" "opt" nil "Functional parameter updates, schedules and training traces."]
    ["bender.ui" "ui" nil
     "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 

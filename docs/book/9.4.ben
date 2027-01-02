@@ -1,0 +1,51 @@
+(import bender.math.linalg :as la)
+(import bender.dl.optim :as opt)
+(import bender.dl.cnn :as cnn)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+# %%
+(def h [0.2 4])
+(defn trajectory [method lr beta steps]
+  (var state (opt/init [(la/tensor [[-5 -2]])] method))
+  (def path @[])
+  (repeat steps
+    (def w (first (state :params)))
+    (set state (opt/step state [(la/mul w (la/tensor h))] lr :beta beta))
+    (array/push path (la/to-array (first (state :params)))))
+  path)
+# %%
+(each beta [0 0.5 0.9 0.99]
+  (pp [beta (/ 1 (- 1 beta)) (last (trajectory :momentum 0.1 beta 20))]))
+# %%
+(defn steps-to [lr beta]
+  (def path (trajectory :momentum lr beta 400))
+  (var last-bad 0)
+  (for i 0 400
+    (def [x y] (path i))
+    (when (or (> (math/abs x) 0.05) (> (math/abs y) 0.02)) (set last-bad (inc i))))
+  (inc last-bad))
+(defn radius [lr beta curvature]
+  (def a (- (+ 1 beta) (* lr curvature)))
+  (def d (- (* a a) (* 4 beta)))
+  (if (neg? d) (math/sqrt beta) (/ (+ (math/abs a) (math/sqrt d)) 2)))
+(def [a b] (mapv math/sqrt h))
+(def lr (/ 4 (* (+ a b) (+ a b))))
+(def beta (* (/ (- b a) (+ b a)) (/ (- b a) (+ b a))))
+(pp [(steps-to lr beta) (mapv |(radius lr beta $) h)])
+# %%
+(def path (trajectory :momentum lr beta 40))
+(spit "momentum.svg" (plot/line (range 1 41) [(mapv first path) (mapv last path)]
+          :legend ["Flat axis" "Steep axis"] :xlabel "Iteration"))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 320))
+(def batches (cls/batches train 16))
+# %%
+(def model (cnn/network 7 1 [:flatten [:conv 10 1 1 0]] 4))
+(defn fit [method rate]
+  (def result (opt/train (opt/init (model :params) method) (cnn/objective model) batches (fn [_] rate)))
+  (cnn/accuracy (assoc model :params (result :params)) valid))
+# %%
+(each method [:sgd :momentum] (pp [method (mapv |(fit method $) [0.01 0.1 0.3])]))
+# %%
+(pp (last (trajectory :nesterov 0.1 0.9 40)))
+(pp (fit :nesterov 0.1))

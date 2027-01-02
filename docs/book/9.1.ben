@@ -1,0 +1,68 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+# %%
+(def h [0.2 4])
+(defn valley [[a b]] (+ (* 0.1 a a) (* 2 b b)))
+(defn trace [rates]
+  (def path @[[ -5 -2]])
+  (repeat 20
+    (def x (last path))
+    (array/push path (mapv - x (mapv * rates (mapv * h x)))))
+  path)
+# %%
+(defn factors [rate] (mapv |(- 1 (* rate $)) h))
+(def rates [0.1 0.4 0.5 0.6])
+(spit "valley.svg" (plot/line (range 21)
+  (mapv (fn [r] (mapv |(math/log (valley $)) (trace [r r]))) rates)
+  :legend (mapv string rates) :xlabel "Step" :ylabel "Log objective"))
+# %%
+(each r rates (pp [r (factors r) (last (trace [r r]))]))
+# %%
+(defn gd [x grad rate steps]
+  (def xs @[x])
+  (repeat steps (def z (last xs)) (array/push xs (- z (* rate (grad z)))))
+  xs)
+(pp (last (gd 10 |(* 2 $) 0.2 10)))
+# %%
+(def c (* 0.15 math/pi))
+(defn f [x] (* x (math/cos (* c x))))
+(defn grad [x] (- (math/cos (* c x)) (* c x (math/sin (* c x)))))
+(defn curvature [x] (- (* -2 c (math/sin (* c x))) (* c c x (math/cos (* c x)))))
+# %%
+(each x [10 0]
+  (def m (last (gd x grad 0.5 50)))
+  (pp [m (f m) (curvature m)]))
+(each r [0.5 2] (def path (gd 10 grad r 100)) (pp [r (/ 2 r) (path 10) (last path)]))
+# %%
+# Use two hidden units and a numerical Hessian to inspect curvature.
+(def inputs (mapv |(- (/ (* 4 $) 15) 2) (range 16)))
+(defn loss [[a b c d u v bias]]
+  (defn err [x]
+    (def y (+ (* u (math/tanh (+ (* x a) c))) (* v (math/tanh (+ (* x b) d))) bias))
+    (def r (- y (math/sin (* 3 x))))
+    (* r r))
+  (/ (reduce + 0 (mapv err inputs)) 32))
+(defn partials [fnc p]
+  (defn partial-at [i]
+    (defn shift [d] (fnc (assoc p i (+ (p i) d))))
+    (/ (- (shift 1e-4) (shift -1e-4)) 2e-4))
+  (mapv partial-at (range 7)))
+(defn sharpness [p]
+  (defn row [i] (partials |((partials loss $) i) p))
+  (last (first (reg/principal-directions (la/tensor (mapv row (range 7)))))))
+(defn run [rate]
+  (var p [1 -0.8 -0.2 0.3 0.4 0.6 0])
+  (def curve @[])
+  (for i 0 201
+    (when (zero? (mod i 10)) (array/push curve [(sharpness p) (loss p)]))
+    (set p (mapv - p (mapv |(* rate $) (partials loss p)))))
+  curve)
+# %%
+(def results (mapv run [0.4 0.25]))
+(each curve results (pp [(first curve) (last curve)]))
+# %%
+(spit "curvature.svg" (plot/line (range 0 201 10) (mapv |(mapv first $) results)
+     :legend ["0.4" "0.25"] :xlabel "Step" :ylabel "Largest Hessian eigenvalue"))
+# %%
+(pp (take 2 (trace (mapv |(/ 1 $) h))))

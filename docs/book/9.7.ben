@@ -1,0 +1,41 @@
+(import bender.dl.optim :as opt)
+(import bender.dl.transformer :as tr)
+(import bender.dl.cnn :as cnn)
+(import bender.ml.text :as txt)
+(import bender.math.linalg :as la)
+# %%
+(defn valley [schedule]
+  (var x [-5 -2])
+  (for i 0 80
+    (def grad (mapv * x [0.2 4]))
+    (set x (mapv - x (mapv |(* (schedule i) $) grad))))
+  x)
+(pp [(valley (fn [_] 0.2)) (valley (cnn/cosine 0.4 80 5))])
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def batches (tr/byte-batches (string/slice text 0 140000) 4 8 40 7))
+(def valid (tr/byte-batches (string/slice text 140000) 4 8 6 9))
+(def init (opt/init (tr/network 96 8 12 1 7) :adamw))
+# %%
+(defn constant [_] 0.01)
+(def cosine (cnn/cosine 0.01 40 4))
+(defn stable [i] (* 0.01 (min 1 (/ i 4) (/ (- 40 i) 10))))
+# %%
+(defn train [state data schedule]
+  (opt/train state (tr/objective 2) data schedule :decay 0.1))
+(defn score [params]
+  (/ (reduce + 0 (mapv |(tr/loss params 2 $) valid)) (length valid)))
+(each f [constant cosine stable]
+  (pp (mapv (fn [n] (score ((train init (take n batches) f) :params))) [30 40])))
+# %%
+(defn matrices [params] (tuple/slice params 2 6))
+# %%
+(defn change [a b] (/ (opt/norm (mapv la/sub (matrices b) (matrices a))) (opt/norm (matrices a))))
+# %%
+# Functional updates leave the shared warm-start parameters and moments intact.
+(def state ((train init (take 30 batches) stable) :state))
+(defn branch [schedule] ((train state (tuple/slice batches 30) schedule) :params))
+# %%
+(each f [constant cosine stable]
+  (def p (branch f))
+  (pp [(score p) (change (state :params) p)]))

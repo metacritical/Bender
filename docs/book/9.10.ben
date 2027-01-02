@@ -1,0 +1,62 @@
+(import bender.dl.optim :as opt)
+(import bender.dl.transformer :as tr)
+(import bender.dl.cnn :as cnn)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+# %%
+# The trainer records the joint gradient norm before clipping.
+(defn report [result threshold]
+  (def norms (result :norms))
+  (def median ((sorted norms) (div (length norms) 2)))
+  [(last (result :losses)) (length (filterv |(> $ threshold) norms))
+   median (/ (reduce max 0 norms) median)])
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn batches [size n seed] (tr/byte-batches (string/slice text 0 140000) size 8 n seed))
+(def valid (tr/byte-batches (string/slice text 140000) 8 8 4 17))
+# %%
+(defn lm [seed] (tr/network 96 8 12 1 seed))
+(defn run [seed rate threshold]
+  (opt/train (opt/init (lm seed) :sgd) (tr/objective 2) (batches 4 24 seed)
+             (fn [_] rate) :clip threshold))
+# %%
+(each seed [7 13]
+  (each [r limit] [[1 math/inf] [1 1] [0.3 math/inf] [3 1]]
+    (pp [seed r limit (report (run seed r limit) limit)])))
+# %%
+(def [images test] (cls/fashion-small "fashion.bin" 320))
+(def net (cnn/network 7 1 [[:conv 6 3 2 1] :relu :flatten [:conv 10 1 1 0]] 1))
+# %%
+(defn constant [_] 0.01)
+(def decay (cnn/cosine 0.01 40 4))
+# %%
+(defn fashion [seed schedule]
+  (def rng (math/rng seed))
+  (def epoch (fn [] (cls/batches images 16 rng)))
+  (def result (opt/train (opt/init (net :params) :adamw) (cnn/objective net)
+                [#@(epoch) #@(epoch)] schedule :decay 0.01 :ema 0.9))
+  (mapv |(cnn/accuracy (assoc net :params (result $)) test) [:params :average]))
+# %%
+(each schedule [constant decay] (pp (mapv |(fashion $ schedule) [2 7])))
+# %%
+(def [live average] (fashion 2 constant))
+(pp {:ema-gain (- average live) :decay-gain (- (first (fashion 2 decay)) live)})
+# %%
+(defn score [p] (/ (reduce + 0 (mapv |(tr/loss p 2 $) valid)) (length valid)))
+# %%
+(defn train [seed size schedule limit]
+  (opt/train (opt/init (lm seed) :adamw) (tr/objective 2) (batches size 40 seed) schedule
+             :decay [0 0 0.1 0.1 0.1 0.1 0.1] :beta2 0.95 :clip limit :ema 0.9))
+# %%
+(each size [4 8 16]
+  (def result (train 5 size decay 1))
+  (pp [size (report result 1) (score (result :params))]))
+# %%
+(each seed [5 7]
+  (def configured (train seed 8 decay 1))
+  (def clipped (train seed 8 constant 1))
+  (def baseline (train seed 8 constant math/inf))
+  (def losses (mapv score [(configured :params) (configured :average)
+                           (clipped :params) (baseline :params)]))
+  (pp [seed losses (- (last losses) (first losses))]))

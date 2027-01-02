@@ -1,0 +1,82 @@
+(import bender.dl.optim :as opt)
+(import bender.dl.transformer :as tr)
+(import bender.dl.cnn :as cnn)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn language [b] (tr/byte-batches (string/slice text 0 140000) b 8 32 9))
+(def [train valid] (cls/fashion-small "fashion.bin" 320))
+(defn images [b] (cls/batches train b (math/rng 9)))
+# %%
+(defn noise-scale [p f data]
+  (defn avg-square [size]
+    (defn square [batch] (def n (opt/norm (last (f p batch)))) (* n n))
+    (/ (reduce + 0 (mapv square (take 10 (data size)))) 10))
+  (def a (avg-square 4))
+  (def b (avg-square 32))
+  (def signal (/ (- (* 32 b) (* 4 a)) 28))
+  (if (pos? signal) (/ (- a b) (* signal (- 0.25 (/ 1 32)))) :uncertain))
+(defn adam [p f batches]
+  ((opt/train (opt/init p :adam) f batches (fn [_] 0.01)) :params))
+# %%
+(def lm (tr/network 96 8 12 1 3))
+(def objective (tr/objective 2))
+(each p [lm (adam lm objective (language 8))] (pp (noise-scale p objective language)))
+# %%
+(def m (cnn/network 7 1 [[:conv 4 3 2 1] :relu :flatten [:conv 10 1 1 0]] 3))
+(def conv (cnn/objective m))
+(def p (m :params))
+(each weights [p (adam p conv (images 8))] (pp (noise-scale weights conv images)))
+# %%
+(def held (first (tr/byte-batches (string/slice text 140000) 16 8 1 4)))
+(defn lm-loss [p] (tr/loss p 2 held))
+(defn image-loss [p]
+  (def logits (cnn/forward (assoc m :params p) (first valid)))
+  (/ (reduce + 0 (cls/nll (la/to-nested logits) (last valid))) (length (last valid))))
+# %%
+(defn steps-to [p f data score goal]
+  (var state (opt/init p :adam))
+  (var i 0)
+  (while (and (< i 32) (> (score (state :params)) goal))
+    (def batch (data (mod i (length data))))
+    (set state (opt/step state (last (f (state :params) batch)) 0.01))
+    (++ i))
+  (if (<= (score (state :params)) goal) i math/inf))
+# %%
+(def sizes [2 4 8 16 32])
+(def lm-steps (mapv |(steps-to lm objective (language $) lm-loss 4.2) sizes))
+(pp lm-steps)
+# %%
+(def image-steps (mapv |(steps-to p conv (images $) image-loss 2.1) sizes))
+(pp image-steps)
+# %%
+# Weighted fit of step count S = floor + slope/b, weighting by 1/S.
+(defn fit [steps]
+  (def keep (filterv |(< 0 (steps $) math/inf) (range (length steps))))
+  (when (< (length keep) 2) (break nil))
+  (def x (la/tensor (mapv |[(/ 1 (steps $)) (/ 1 (* (sizes $) (steps $)))] keep)))
+  (def [floor slope] (la/to-array (reg/least-squares x (la/ones (length keep) 1))))
+  (when (pos? floor) [floor (/ slope floor)]))
+(def fits (mapv fit [lm-steps image-steps]))
+(pp fits)
+# %%
+(defn predict [[floor critical]] (mapv |(* floor (+ 1 (/ critical $))) sizes))
+(def curves (mapv predict (filterv identity fits)))
+(when (pos? (length curves))
+  (spit "critical.svg" (plot/line sizes curves :xlabel "Batch size" :ylabel "Fitted steps")))
+# %%
+(defn evaluate [method b rate]
+  (def result (opt/train (opt/init lm method) objective (take 12 (language b)) (fn [_] rate)))
+  (lm-loss (result :params)))
+# %%
+(defn sweep [method rates]
+  (each b [2 8 32]
+    (def pairs (mapv |[$ (evaluate method b $)] rates))
+    (pp [b (first (sort-by last pairs))])))
+(sweep :sgd [0.01 0.05 0.1])
+# %%
+(sweep :adam [0.001 0.003 0.01])

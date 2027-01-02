@@ -21,7 +21,8 @@ equations, figures and exercises. In each **Try it** example, switch between
 In the preface, [Preliminaries](b2l-01.md), [Linear Regression](b2l-02.md),
 [Classification](b2l-03.md), [Multilayer Perceptrons](b2l-04.md),
 [Computation](b2l-05.md), [Convolutional Neural Networks](b2l-06.md),
-[Modern Convolutional Neural Networks](b2l-07.md) and [Sequence Models](b2l-08.md) the
+[Modern Convolutional Neural Networks](b2l-07.md), [Sequence Models](b2l-08.md)
+and [Optimization Algorithms](b2l-09.md) the
 notebook cells also have Bender tabs. Download the program from the first
 cell of each section. Run it in a fresh directory: the programs write
 their own CSV or SVG files. Each section shares definitions across cells.
@@ -50,6 +51,12 @@ Machine* from [D2L](https://d2l-data.s3-accelerate.amazonaws.com/timemachine.txt
 It trains local byte pair vocabularies and character-level recurrent
 models on excerpts. The Python panel includes the comparisons with
 external tokenizers. See [sequence models](ml.md#sequence-models).
+Chapter 9 compares [optimizer updates](ml.md#optimizer-updates) on small
+causal Transformers and convolutional classifiers. The language experiments
+use Wells in place of WikiText-103. The Airfoil Self-Noise data are from
+Brooks, T., Pope, D., & Marcolini, M. (1989), [UCI Machine Learning
+Repository](https://doi.org/10.24432/C5VW2C), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The offline copy uses LF line endings.
 The original framework notebooks follow their own sequence and include
 larger training runs, datasets and hardware requirements. The graphs in
 [Calculus](b2l-01.md#1-4-calculus), [Positional Information](b2l-10.md#10-4-positional-information),

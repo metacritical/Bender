@@ -1,0 +1,58 @@
+(import bender.dl.optim :as opt)
+(import bender.dl.transformer :as tr)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+(import bender.plot :as plot)
+# %%
+(defn valley [method rate]
+  (var s (opt/init [(la/tensor [[-5 -2]])] method))
+  (repeat 40
+    (def g (la/mul (first (s :params)) (la/tensor [0.2 4])))
+    (set s (opt/step s [g] rate :beta2 0.9)))
+  (la/to-array (first (s :params))))
+(pp (valley :adagrad 0.8))
+# %%
+(pp (valley :rmsprop 0.1))
+# %%
+(pp (valley :adam 0.2))
+# %%
+# The existing bias-corrected Adam primitive stores both moments.
+(def initial (opt/init [(la/ones 1 1)] :adam))
+(def updated (opt/step initial [(la/fill 2 1 1)] 0.1))
+(pp (mapv |(la/at (first (updated $)) 0 0) [:m :v :params]))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def train (tr/byte-batches (string/slice text 0 140000) 4 8 32 5))
+(def valid (tr/byte-batches (string/slice text 140000) 4 8 4 6))
+# %%
+(def p (tr/network 96 8 12 1 3))
+(def objective (tr/objective 2))
+(def grads (last (objective p (first train))))
+# %%
+(def names [:token :position :qkv :projection :expand :contract :head])
+(pp (mapv tuple names (mapv opt/rms grads)))
+# %%
+(defn run [method rate decay]
+  (opt/train (opt/init p method) objective train (fn [_] rate) :decay decay))
+# %%
+(defn score [result]
+  (/ (reduce + 0 (mapv |(tr/loss (result :params) 2 $) valid)) (length valid)))
+(defn sweep [method rates] (mapv |[$ (score (run method $ 0))] rates))
+(def adam (sweep :adam [0.001 0.003 0.01 0.03]))
+(def sgd (sweep :sgd [0.01 0.03 0.1 0.3]))
+# %%
+(defn best [rows] (first (sort-by last rows)))
+(pp [(best adam) (best sgd)])
+# %%
+# With AdamW the decay term bypasses both moments.
+(def rate (first (best adam)))
+(def runs [(run :adam rate 0) (run :adam rate 0.1) (run :adamw rate 0.1)])
+# %%
+(defn sizes [result] (mapv opt/rms (result :params)))
+(pp (mapv sizes runs))
+# %%
+(spit "decay.svg" (plot/line (range 1 33) (mapv |($ :losses) runs)
+         :legend ["Adam" "Adam + L2" "AdamW"] :xlabel "Update" :ylabel "Training loss"))
+# %%
+(def penalties [0 0 0.1 0.1 0.1 0.1 0.1])
+(pp (score (run :adamw rate penalties)))

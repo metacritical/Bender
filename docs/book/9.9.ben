@@ -1,0 +1,63 @@
+(import bender.dl.optim :as opt)
+(import bender.dl.cnn :as cnn)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# %%
+(def [train held] (cls/fashion-small "fashion.bin" 128))
+(def batches (cls/batches train 16))
+# %%
+# A 1x1 convolution after flattening is a dense layer.
+(defn network [width scale]
+  (def layer [:conv width 1 1 0])
+  (cnn/network 7 1 [:flatten layer :relu layer :relu layer :relu
+                    [:scale scale] [:conv 10 1 1 0]] 7))
+# %%
+(defn fit [model rates]
+  (def start (opt/init (model :params) :adam))
+  (def result (opt/train start (cnn/objective model) batches (fn [_] rates)))
+  (assoc model :params (result :params)))
+(defn loss [model]
+  (def logits (cnn/forward model (first held)))
+  (/ (reduce + 0 (cls/nll (la/to-nested logits) (last held))) 128))
+# %%
+(def rates [0.001 0.003 0.01 0.03])
+(defn sweep [make schedule widths]
+  (mapv (fn [w] (mapv |(loss (fit (make w) (schedule w $))) rates)) widths))
+# %%
+(def widths [8 16 32 64])
+(defn plain [w] (network w 1))
+(def standard (sweep plain (fn [_ r] r) widths))
+(pp standard)
+# %%
+(def base 16)
+(defn mup [w]
+  (def m (/ w base))
+  (def net (network w (/ 1 m)))
+  (def p (net :params))
+  (assoc net :params (assoc p 6 (la/mul (math/sqrt m) (p 6)))))
+(defn schedule [w lr]
+  (def r (* lr (/ base w)))
+  [lr lr r lr r lr lr lr])
+# %%
+(defn activations [net]
+  (defn magnitude [stop]
+    (def model (assoc net :ops (tuple/slice (net :ops) 0 stop)))
+    (def x (cnn/forward model (train 0)))
+    (/ (reduce + 0 (mapv math/abs (la/to-array x))) (la/numel x)))
+  (mapv magnitude [3 5 7 9]))
+# %%
+(defn inspect [make schedule lr]
+  (mapv |(activations (fit (make $) (schedule $ lr))) widths))
+(pp (inspect plain (fn [_ r] r) 0.01))
+# %%
+(defn best [losses] (rates (index-of (reduce min math/inf losses) losses)))
+(def rate (best (standard 1)))
+(pp (inspect mup schedule rate))
+# %%
+(def scaled (sweep mup schedule widths))
+(pp scaled)
+# %%
+(each series [standard scaled] (pp (mapv best series)))
+(spit "width.svg" (plot/line widths [(mapv best standard) (mapv best scaled)]
+                 :legend ["Standard" "muP"] :xlabel "Width" :ylabel "Best rate in sweep"))

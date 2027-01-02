@@ -1,0 +1,55 @@
+(import bender.dl.transformer :as tr)
+(import bender.dl.cnn :as cnn)
+(import bender.dl.optim :as opt)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+# %%
+# Use printable characters from Wells instead of downloading WikiText-103.
+(def text (txt/english (slurp "timemachine.txt")))
+(defn batches [s n] (tr/byte-batches s 4 8 n 7))
+# %%
+(def train (batches (string/slice text 0 140000) 24))
+(def valid (batches (string/slice text 140000) 5))
+(pp ((first train) :tokens))
+# %%
+# Two Transformer blocks with two heads and a width of twelve.
+(def lm (tr/network 96 8 12 2 8))
+(def objective (tr/objective 2))
+# %%
+(pp (mapv la/shape lm))
+(pp (la/shape (tr/forward lm 2 (first train))))
+# %%
+(def model (cnn/network 7 1 [[:conv 4 3 1 1] :relu [:max 2 2]
+    [:conv 8 3 1 1] :relu :flatten [:conv 10 1 1 0]] 3))
+# %%
+(def image-loss (cnn/objective model))
+(pp (cnn/parameter-count model))
+# %%
+(def [images held] (cls/fashion-small "fashion.bin" 256))
+(def image-batches (cls/batches images 16))
+(pp (la/shape (cnn/forward model (first images))))
+# %%
+(defn run [params f data method rate]
+  (opt/train (opt/init params method) f data (fn [_] rate)))
+# %%
+(defn perplexity [p]
+  (math/exp (/ (reduce + 0 (mapv |(tr/loss p 2 $) valid)) (length valid))))
+# %%
+(defn tail-mean [result]
+  (def losses (result :losses))
+  (/ (reduce + 0 (drop (- (length losses) 5) losses)) 5))
+# %%
+(defn sweep [params f data score method rates]
+  (mapv (fn [lr]
+          (def result (run params f data method lr))
+          [lr (tail-mean result) (score (result :params))]) rates))
+# %%
+(defn study [method rates] (sweep lm objective train perplexity method rates))
+# %%
+(pp (study :sgd [0.01 0.1 0.3]))
+(pp (study :adam [0.001 0.01 0.03]))
+# %%
+(defn accuracy [params] (cnn/accuracy (assoc model :params params) held))
+(pp (sweep (model :params) image-loss image-batches accuracy :sgd [0.01 0.1 0.3]))
+(pp (sweep (model :params) image-loss image-batches accuracy :adam [0.001 0.01 0.03]))

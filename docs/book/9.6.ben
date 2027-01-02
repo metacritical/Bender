@@ -1,0 +1,40 @@
+(import bender.dl.optim :as opt)
+(import bender.dl.transformer :as tr)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+(import bender.ml.regression :as reg)
+# %%
+# The iteration forms A = XXᵀ and evaluates aX + (bA + cA²)X.
+(defn polar [matrix] (opt/orthogonalize matrix 5))
+# %%
+(def G (la/randn 96 64 :rng (la/rng 7)))
+(defn spectrum [x]
+  (def values (first (reg/principal-directions (la/matmul (la/t x) x))))
+  (mapv |(math/sqrt (max 0 $)) [(first values) (last values)]))
+(pp [(spectrum G) (spectrum (polar G))])
+# %%
+(defn muon [g]
+  (def state (opt/init [(la/zeros #@(la/shape g))] :muon))
+  (first ((opt/step state [g] 0.01 :beta 0.95) :params)))
+# %%
+# Check the first Nesterov update independently.
+(def expected (la/mul (* -0.01 0.2 (math/sqrt 96)) (polar (la/mul 1.95 G))))
+(pp [(opt/rms (muon G)) (opt/rms (la/sub expected (muon G)))])
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def batches (tr/byte-batches (string/slice text 0 140000) 4 8 30 6))
+(def valid (tr/byte-batches (string/slice text 140000) 4 8 4 5))
+(def p (tr/network 96 8 12 1 7))
+# %%
+(def methods [:adamw :adamw :muon :muon :muon :muon :adamw])
+(defn rates [lr] [0.01 0.01 lr lr lr lr 0.01])
+# %%
+(defn run [method rate]
+  (def fit (opt/train (opt/init p method) (tr/objective 2) batches (fn [_] rate) :decay 0.01))
+  (/ (reduce + 0 (mapv |(tr/loss (fit :params) 2 $) valid)) (length valid)))
+# %%
+(def mixed (mapv |(run methods (rates $)) [0.01 0.03 0.1]))
+(pp mixed)
+# %%
+(def adam (mapv |(run :adamw $) [0.001 0.003 0.01]))
+(pp [(reduce min math/inf adam) (reduce min math/inf mixed)])

@@ -1,0 +1,58 @@
+# Small pre-norm decoder using the runtime MicroGPT training primitives.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+
+(defn network
+  "Return a vector of CPU Float64 matrices: token and position tables,
+  four projections per decoder block (QKV, output, expansion, contraction),
+  then the vocabulary head. The head count is supplied to forward."
+  [vocab context width depth seed]
+  (each n [vocab context width depth] (assert (and (int? n) (pos? n))))
+  (def rng (la/rng seed))
+  (defn weight [d h] (la/div (la/randn d h :rng rng) (math/sqrt d)))
+  (def params @[(weight vocab width) (weight context width)])
+  (repeat depth
+    (array/push params (weight width (* 3 width)) (weight width width)
+                       (weight width (* 4 width)) (weight (* 4 width) width)))
+  (array/push params (weight width vocab))
+  (vec params))
+
+(defn block
+  "Apply causal multi-head attention and a ReLU feed-forward residual
+  to [batch time width] activations. Pass a dl/causal-mask."
+  [x [qkv out up down] heads mask]
+  (def packed (dl/linear (dl/rmsnorm x) qkv))
+  (def [q k v] (dl/split-heads packed 3 :heads heads))
+  (def attended (dl/merge-heads (dl/attention q k v :mask mask)))
+  (def h (dl/residual x (dl/linear attended out)))
+  (dl/residual h (dl/linear (dl/relu (dl/linear (dl/rmsnorm h) up)) down)))
+
+(defn forward
+  "Produce raw logits from a batch with :tokens and :valid rows.
+  Heads must divide the embedding width. Uses the existing CPU graph."
+  [params heads batch]
+  (def n (length params))
+  (assert (and (>= n 7) (zero? (mod (- n 3) 4))))
+  (def mask (dl/causal-mask (batch :valid)))
+  (var x (dl/embed {:token (params 0) :position (params 1)} (batch :tokens)))
+  (for i 0 (div (- n 3) 4)
+    (def start (+ 2 (* 4 i)))
+    (set x (block x (tuple/slice params start (+ start 4)) heads mask)))
+  (dl/linear (dl/rmsnorm x) (last params)))
+
+(defn loss
+  "Mean negative log probability per valid target, in nats."
+  [params heads batch]
+  (dl/cross-entropy (forward params heads batch) (batch :targets) :valid (batch :valid)))
+
+(defn objective
+  "Return a training function of [parameters batch] producing [loss gradients]."
+  [heads]
+  (fn [params batch] (dl/value-and-grad params |(loss $ heads batch))))
+
+(defn byte-batches
+  "Draw a reusable vector of random printable ASCII windows from text.
+  The runtime uses 96 IDs, including a shared boundary/padding token."
+  [text size context steps seed]
+  (vec (dl/data/byte-batches [text] :batch-size size :context context :steps steps :seed seed)))

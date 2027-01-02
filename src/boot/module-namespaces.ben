@@ -25,6 +25,8 @@
    "bender.dl.vision" "bender/dl/vision"
    "bender.dl.cnn" "bender/dl/cnn"
    "bender.dl.rnn" "bender/dl/rnn"
+   "bender.dl.transformer" "bender/dl/transformer"
+   "bender.dl.optim" "bender/dl/optim"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})
 
