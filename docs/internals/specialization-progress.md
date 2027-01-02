@@ -790,6 +790,44 @@ errors, bitwise results, forced fallback and quantum expiry. Independent
 measurements must include startup and I/O for applications. Keep scalar
 kernel timings, prototype C edits and complete application results separate.
 
+## Exact polynomial divisors
+
+The opt-in `BENDER_WPO_FOLD_DIFFERENCES=1` pass in
+`tools/wpo/fold-differences.ben` analyzes decoded instructions in two-input
+inlined kernels. It requires a final division of a positive constant by
+a strictly positive polynomial. For every intermediate before division,
+it tracks twice the coefficients of `1, j, x, j², j*x, x²`. Coefficients
+must be nonnegative integers with sum at most 65,536. Products above
+degree two, unsupported branches, unknown inputs and inexact coefficient
+division all reject the proof. On the guarded interval `0..32767` every
+scaled value, including evaluation one step ahead at 32,768, is bounded
+by 2^46. All inputs have established integer shadows; negative zero
+refuses the shortcut.
+
+For scaled coefficients `a,b,c,d,e,f`, the first difference of the
+divisor is `(b+d*(2*j+1)+e*x)/2`, and the second is `d`. Each entry
+recomputes these from the current indices. Each product still executes
+the binary64 division, multiplication and ordered addition. The ordinary
+strip checks FPCR and reserves polls. A batch takes three polls per term
+and leaves the same scalar tail as the four-product loop. The opt-in
+changes neither the reservation size nor the checked path. The analyzer,
+emitter and tests are AI-authored by OpenAI GPT-6.3 Astra.
+
+Use the clean native ARM64 Clang build above, then run:
+
+```sh
+build/bender --no-jit test/suite-wpo-fold-differences.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-fold-differences
+BENDER_WPO_FOLD_DIFFERENCES=1 build/bender build bench/benchmarksgame/spectralnorm.ben --production --backend c --no-pgo --no-jit --no-incremental -o build/norm
+build/norm 100
+```
+
+The linked probe requires Python 3. It compares both argument orders,
+floating-point bits and exception flags, every remaining budget from
+0 through 384, bounds, suspended frames, GC, forced fallback, telemetry
+and retirement census. The example prints `1.274219991`. Keep larger
+poll-window and vector scheduling experiments separate from this proof.
+
 ## First-match threshold searches
 
 The AI-authored `tools/wpo/state-first-match.ben` pass verifies the

@@ -1,0 +1,43 @@
+# Ordered sums with different polynomial weights and a visible suspended
+# frame after the final store. AI-authored by OpenAI GPT-6.3 Astra.
+(defn curve {:hint {:params [:double :double] :returns :double}} [r k]
+  (def t (+ r k))
+  (/ 1.0 (+ (/ (* t (+ t 1)) 2) r 1)))
+(defn weight {:hint {:params [:double :double] :returns :double}} [k r]
+  (/ 3.0 (+ (* k k) (* k r) r 5)))
+(defn pause [] (yield true))
+(defn rows [n v w]
+  (for r 0 n
+    (var sum 0.0)
+    (for k 0 n (+= sum (* (curve r k) (v k))))
+    (put w r sum))
+  (pause)
+  w)
+(defn cols [n v w]
+  (for r 0 n
+    (var sum 0.0)
+    (for k 0 n (+= sum (* (weight k r) (v k))))
+    (put w r sum))
+  (pause)
+  w)
+(defn exercise [f n mode]
+  (def v (array/new-filled n 1.0))
+  (for j 0 n
+    (put v j (case mode
+               :tiny (if (even? j) -1e-310 1e-320)
+               :large (if (even? j) 1.5e308 -1e307)
+               :zero -0.0
+               (/ (if (even? j) -1 1) (+ j 1)))))
+  (def w (if (= mode :alias) v (array/new-filled n 0)))
+  (def worker (fiber/new (fn [] (f n v w)) :ye))
+  (assert (resume worker))
+  (assert (= :pending (fiber/status worker)))
+  (gccollect)
+  (printf "%q" (get-in (debug/stack worker) [1 :slots]))
+  (assert (= w (resume worker)))
+  (each x w (printf "%a" x)))
+(each f [rows cols]
+  (each n [0 1 2 4 5 7 8 9 17 125 126 127 128 129 257]
+    (exercise f n :ordinary))
+  (each mode [:tiny :large :zero :alias] (exercise f 17 mode)))
+(os/exit 0)

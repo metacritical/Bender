@@ -241,6 +241,14 @@ representable. Compile the emitted C with
 These optimizations and differential tests are AI-authored by OpenAI
 GPT-6.3 Astra under Pankaj Doharey's direction.
 
+`BENDER_WPO_FOLD_DIFFERENCES=1` optionally derives the first and second
+differences of an exact polynomial divisor inside `ORDERED_FOLDS`. For
+example, a kernel returning `(/ 3 (+ (* k k) (* k r) r 5))` can update
+its divisor by `2*k + 1 + r` as `k` increases. The division and ordered
+binary64 products and additions still execute. The [proof and test
+commands](internals/specialization-progress.md#exact-polynomial-divisors)
+describe the bounds and fallback. This experiment is disabled by default.
+
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,
 use `--no-auto-pgo` and leave `BENDER_AUTO_PGO` unset. `--aot --release`

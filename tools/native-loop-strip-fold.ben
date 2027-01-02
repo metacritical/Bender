@@ -2,6 +2,7 @@
 # binary64 sum and the existing kernel, entry checks and poll reservation.
 # The final scalar iteration restores all scratch slots and the original PC.
 # AI-authored by OpenAI GPT-6.3 Astra.
+(import ./wpo/fold-differences :as differences)
 
 (defn emit [out p h local]
   (def rows (p :rows))
@@ -54,6 +55,9 @@
   (def polls (* 3 width))
   (out "#if !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS")
   (out "/* Ordered numeric fold: reserve the scalar tail. */")
+  (when (and (get facts fixed) (= "1" (os/getenv "BENDER_WPO_FOLD_DIFFERENCES")))
+    (when-let [proof (differences/plan (site :priv-an) (= i x))]
+      (differences/emit out proof ix (local fixed :num) bound (local sum :num) recv ((p :reach) h))))
   (out "while (nxls_done_ + " (string (+ polls ((p :reach) h))) " <= nxls_cap_ - nxls_last_ &&")
   (out "       " ix "l >= 0 && " ix "l + " (string width) " < " bound "l && !__builtin_signbit(" ix ")) {")
   (out "#if defined(__clang__)\n#pragma clang loop unroll(full)\n#endif")
