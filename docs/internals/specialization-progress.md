@@ -984,6 +984,18 @@ for MinGW). The latter requires a guest compiler and checks multiple
 rounds of profile replacement, failed publication and release replay.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+Clang's MSVC driver adds `-defaultlib:libcmt` even when generated objects
+request the dynamic CRT. With that request present, the Windows sanitizer
+job at `c34a846e7` linked the static ASan thunk and reported duplicate
+`calloc`, `free`, `malloc` and `realloc` symbols from the dynamic UCRT.
+`-nostartfiles` removes the driver's extra defaults. The `/MD` objects
+retain their `msvcrt` and `oldnames` directives. ASan inference stays on.
+On a POSIX host with Python 3 and Clang targeting x86-64 MSVC, run
+`make test-aot-pe-driver` (override `CLANG` to select a Clang binary).
+This inspects COFF objects and both link plans without a Windows SDK.
+Native Windows runs still need `build_win test` on both a normal build
+and a clean `SANITIZE=1` build. AI-authored by OpenAI GPT-6.3 Astra.
+
 On MinGW, only the CLI link writes `build/bender.lib`. The shared runtime
 owns `build/libbender.lib`. The eight allocation and sweep parity links
 formerly inherited the CLI output flag; simultaneous links could fail to

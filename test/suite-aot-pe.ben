@@ -12,7 +12,10 @@
 (assert (= "app.exe" (win :binary)))
 (assert (= "D:/repo with spaces/build/libbender.lib" (win :archive)))
 (assert (= ["-fms-runtime-lib=dll" "-I" "D:/repo with spaces/src/conf"] (win :compile)))
-(assert (has-value? (win :libs) "-Wl,/nodefaultlib:libcmt,/defaultlib:msvcrt,/opt:noicf"))
+(assert (has-value? (win :libs) "-nostartfiles") "suppress Clang's extra static CRT default")
+(assert (has-value? (win :libs) "-Wl,/opt:noicf") "retain distinct function identities")
+(each opt (win :libs)
+  (assert (nil? (string/find "libcmt" (string/ascii-lower opt))) "only /MD objects select the CRT"))
 (each lib ["ws2_32" "mswsock" "psapi" "advapi32"]
   (assert (has-value? (win :libs) (string "-l" lib)) "forward SDK library search to link.exe")
   (assert (not (has-value? (win :libs) (string lib ".lib"))) "no local SDK file required"))

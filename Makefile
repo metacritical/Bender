@@ -1451,9 +1451,7 @@ test-array-inline-promotion: build/c/bender.c
 	done; done; done
 endif
 
-.PHONY: test-mingw-import-libs
-test-mingw-import-libs:
-	MAKE='$(MAKE)' sh test/mingw-import-libs.sh
+include test/aot-pe.mk
 
 # AI-authored: exercise OS trim acceptance/refusal without a runtime fault flag.
 .PHONY: test-arena-trim-accounting
