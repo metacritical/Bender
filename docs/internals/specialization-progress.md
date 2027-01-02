@@ -664,6 +664,16 @@ The hybrid case uses an explicit override. The Linux host cross-links
 both images; Wine checks their output against the interpreter. This
 does not exercise Windows-hosted profile publication or MSVC linking.
 
+On MinGW, only the CLI link writes `build/bender.lib`. The shared runtime
+owns `build/libbender.lib`. The eight allocation and sweep parity links
+formerly inherited the CLI output flag; simultaneous links could fail to
+open the file or replace its contents. Run `make test-mingw-import-libs`
+on a POSIX host with GNU Make, a C compiler and awk. It checks the actual
+dry-run commands for both imports and all nine test links, including the
+arena trim test. For a MinGW build, compare `build/bender.lib` before and
+after `make -j4 test-gc-alloc-fast-parity test-gc-sweep-page-cache-parity`.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 ### Windows child file redirection
 
 The compiler probe at `0c552ac37` failed on Windows Server 2022 when

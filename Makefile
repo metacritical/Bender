@@ -324,7 +324,10 @@ ifeq ($(findstring MINGW,$(UNAME)), MINGW)
 	# proc.c uses POSIX locks and worker threads. Keep the bootstrap and
 	# installed CLI independent of a separately distributed pthread DLL.
 	CLIBS:=-lws2_32 -lpsapi -lwsock32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
-	LDFLAGS:=-Wl,--out-implib,$(BENDER_IMPORT_LIB)
+	# The CLI owns its import library. Parallel test links must never
+	# open that same output. AI-authored by OpenAI GPT-6.3 Astra.
+	LDFLAGS:=
+	BENDER_CLI_IMPORT_FLAG:=-Wl,--out-implib,$(BENDER_IMPORT_LIB)
 	LIBBENDER_LDFLAGS:=-Wl,--out-implib,$(BENDER_LIBRARY_IMPORT_LIB)
 	BENDER_TARGET:=$(BENDER_TARGET).exe
 	BENDER_BOOT:=$(BENDER_BOOT).exe
@@ -802,7 +805,7 @@ build/shell.o: build/c/shell.c $(BENDERCONF_HEADER) src/include/bender.h $(BENDE
 	$(HOSTCC) $(BUILD_CFLAGS) -c $< -o $@
 
 $(BENDER_TARGET): $(BENDER_CLI_OBJECTS)
-	$(HOSTCC) $(LDFLAGS) $(BUILD_CFLAGS) -o $@ $^ $(CLIBS)
+	$(HOSTCC) $(BENDER_CLI_IMPORT_FLAG) $(LDFLAGS) $(BUILD_CFLAGS) -o $@ $^ $(CLIBS)
 
 $(BENDER_LIBRARY): $(BENDER_TARGET_OBJECTS)
 	$(HOSTCC) $(LIBBENDER_LDFLAGS) $(BUILD_CFLAGS) $(SONAME_SETTER)$(SONAME) -shared -o $@ $^ $(CLIBS)
@@ -1444,12 +1447,15 @@ test-array-inline-promotion: build/c/bender.c
 	done; done; done
 endif
 
+.PHONY: test-mingw-import-libs
+test-mingw-import-libs:
+	MAKE='$(MAKE)' sh test/mingw-import-libs.sh
+
 # AI-authored: exercise OS trim acceptance/refusal without a runtime fault flag.
-ARENA_TRIM_CLI_IMPORT_FLAG = -Wl,--out-implib,$(BENDER_IMPORT_LIB)
 .PHONY: test-arena-trim-accounting
 test-arena-trim-accounting: $(BENDERCONF_HEADER)
 	@mkdir -p build
-	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG test/c/test-arena-trim-accounting.c $(filter-out $(ARENA_TRIM_CLI_IMPORT_FLAG),$(LDFLAGS)) $(CLIBS) -o build/test-arena-trim-accounting
+	$(HOSTCC) $(BUILD_CFLAGS) -UNDEBUG test/c/test-arena-trim-accounting.c $(LDFLAGS) $(CLIBS) -o build/test-arena-trim-accounting
 	$(RUN) ./build/test-arena-trim-accounting
 
 # AI-authored C4 parity gate: the same amalgamation built with the inline bump
