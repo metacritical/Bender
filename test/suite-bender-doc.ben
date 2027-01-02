@@ -268,6 +268,12 @@
 (def string-page (string (slurp (string core-dir "/m-string.html"))))
 (assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
+(def getting-started (string (slurp (string core-dir "/g-getting-started.html"))))
+(each marker ["began as a fork of" "href=\"https://janet-lang.org\">Janet</a>"
+              "Calvin Rose" "Clojure dialect" "more closely resemble those of Clojure than those of Janet"
+              "href=\"g-clojure-style.html#destructuring\"" "href=\"g-bender-thread.html\""
+              "href=\"g-clj-core.html\""]
+  (assert (contains? getting-started marker) (string "language origins and idioms: " marker)))
 (def ways (string (slurp (string core-dir "/g-ways-of-the-bender.html"))))
 (each marker ["Ways of the Bender" "readings.ben" "report.ben" "g-module-namespaces.html"
               "g-clj-spec.html" "g-architecture.html" "g-compiler.html"]
@@ -705,7 +711,7 @@
   (each number ["27.55%" "24.23%" "49.05%" "41.22%"]
     (each text [home applications (string (slurp "README.md"))]
       (assert (contains? text number) (string "current application comparison: " number))))
-  (each marker ["Rust for breakfast. Tensors for lunch." "Clojure-inspired Lisp"
+  (each marker ["Rust for breakfast. Tensors for lunch." "Clojure dialect"
                 "href=\"g-benchmarks.html#main-inputs\">all five comparable main inputs</a>"
                 "href=\"g-ml-tutorials.html\">Train models</a>" "native tensor kernels and automatic differentiation"
                 "href=\"g-benchmarks.html#million-hop-trampoline-wave\"" "648.1 ms" "2,046.0 ms"

@@ -137,7 +137,7 @@
             "<p class=\"lead\">"
             (if core?
               (string "<strong>Rust for breakfast. Tensors for lunch.</strong> "
-                      "Bender is a Clojure-inspired Lisp that beat Rust on "
+                      "Bender is a Clojure dialect that beat Rust on "
                       (if (guide? site "benchmarks")
                         "<a href=\"g-benchmarks.html#main-inputs\">all five comparable main inputs</a>"
                         "all five comparable main inputs")

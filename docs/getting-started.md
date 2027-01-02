@@ -1,7 +1,20 @@
 # Getting started
 
-This guide takes you from a Bender installation to a compiled executable.
-For a longer project with exercises, follow [Ways of the Bender](ways-of-the-bender.md).
+Bender began as a fork of [Janet](https://janet-lang.org), a Lisp created by
+Calvin Rose. It has since evolved into a Clojure dialect with its own
+compiler and virtual machine. Today, Bender’s syntax and core library
+more closely resemble those of Clojure than those of Janet.
+
+If you know Clojure, you’ll recognize [destructuring](clojure-style.md#destructuring),
+[threading macros](bender-thread.md) and [transducers](clj-core.md).
+Some operations behave differently in Bender. For example, `map`
+processes an array eagerly. Use `clj/map` from `bender.clj.core` when
+you want a lazy sequence.
+
+This guide walks you through installing Bender, trying expressions in
+the REPL and compiling your first program. For a longer project with
+exercises, follow [Ways of the Bender](ways-of-the-bender.md).
+<!-- Language positioning directed by Pankaj Doharey. Text AI-authored by OpenAI GPT-6.3 Astra. -->
 
 ## Install
 

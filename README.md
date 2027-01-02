@@ -4,7 +4,7 @@
 
 **Rust for breakfast. Tensors for lunch.**
 
-Bender is a Clojure-inspired dynamic Lisp built on Janet. On an Apple
+Bender is a [Clojure dialect](docs/getting-started.md) that began as a fork of Janet. On an Apple
 M2 Pro it beat Rust on [five of five comparable main inputs](docs/benchmarks.md#main-inputs).
 Explore an idea in the REPL, check it against an executable specification,
 or [train a model](docs/ml-tutorials.md) with the bundled tensor kernels
