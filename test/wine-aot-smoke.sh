@@ -8,6 +8,14 @@ src=test/fixtures/aot-multiseed.ben
 root=$(mktemp -d build/wine-aot.XXXXXXXX)
 trap 'rm -rf "$root"' EXIT
 export BENDER_TOOLS=./tools BENDER_NATIVE_EXECUTORS=0 BENDER_NO_PROFILE=1
+sh test/run-wine.sh ./build/bender.exe --no-jit test/suite-aot-pe.ben
+# Exercise the driver's own MinGW suffix on the Linux-hosted cross-link.
+# Keep all sources and output names quoted. AI-authored by OpenAI GPT-6.3 Astra.
+sh test/run-wine.sh ./build/bender.exe --no-jit -e '
+    (import ./tools/aot-pe :as pe)
+    (each flag ((pe/target (os/which) "." "app") :libs) (print flag))' >"$root/link.flags"
+libs=$(tr -d '\r' <"$root/link.flags")
+test -n "$libs"
 
 # Force the nested CLI to locate tools from a Windows absolute argv[0].
 # Exercise the explicit override independently for the hybrid build.
@@ -30,8 +38,7 @@ link() {
     shift
     "$cc" -Werror=implicit-function-declaration \
         -O3 -fwrapv -fno-math-errno -fno-trapping-math -ffp-contract=off \
-        -Ibuild -Isrc/include "$@" -lws2_32 -lpsapi -lwsock32 \
-        -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -o "$output"
+        -Ibuild -Isrc/include "$@" $libs -o "$output"
 }
 link "$root/plain.exe" "$root/plain.c" build/libbender-vm.a
 link "$root/hybrid.exe" -DBENDER_AOT_NATIVE_INIT -DBENDER_AOT_TRAINED=1 \

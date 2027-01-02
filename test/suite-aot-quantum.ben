@@ -3,7 +3,7 @@
 (start-suite)
 (def root (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/")) "/bender-aot-quantum-" (os/getpid))))
 (def source (string root "/app.ben"))
-(def binary (string root "/app"))
+(def binary (test-executable (string root "/app")))
 (spit source `(defn loop-sum [n]
   (var s 0) (var i 0)
   (while (< i n) (+= s i) (++ i)) s)

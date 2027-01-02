@@ -1,0 +1,21 @@
+# Match the archive, C runtime and system libraries to the toolchain
+# that built the CLI. AI-authored by OpenAI GPT-6.3 Astra.
+(defn target
+  "Options for compiling generated C from a Windows source build.
+   A MinGW import library can have the same filename as the MSVC
+   static archive. Select by host ABI, never by file presence."
+  [host root out]
+  (def binary (if (string/has-suffix? ".exe" (string/ascii-lower out)) out (string out ".exe")))
+  (def settings (case host
+    :mingw
+    {:cc "gcc" :compile []
+     :libs ["-lws2_32" "-lpsapi" "-lwsock32" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic"]}
+    :windows
+    {:cc "clang" :archive (string root "/build/libbender.lib")
+     :compile ["-fms-runtime-lib=dll" "-I" (string root "/src/conf")]
+     # The clang driver can still pass -defaultlib:libcmt despite
+     # emitting /MD objects. Preserve function identities like build_win.
+     :libs ["-Wl,/nodefaultlib:libcmt,/defaultlib:msvcrt,/opt:noicf"
+            "ws2_32.lib" "mswsock.lib" "psapi.lib" "advapi32.lib"]}
+    (error "expected a Windows AOT host")))
+  (assoc settings :binary binary))

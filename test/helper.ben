@@ -172,6 +172,9 @@
 # import this module with an empty prefix, so these shadow the core
 # functions of the same name.
 (def- windows-child? (has-value? [:windows :mingw] (os/which)))
+(defn test-executable [stem]
+  "Path installed by the AOT linker for an extensionless fixture stem."
+  (if windows-child? (string stem ".exe") stem))
 (def- null-stdin (file/open (if windows-child? "NUL" "/dev/null") :r))
 (def- core-execute os/execute)
 (def- core-spawn os/spawn)

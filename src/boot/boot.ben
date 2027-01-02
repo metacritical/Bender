@@ -6554,8 +6554,10 @@
 (defn- aot-cache-key [out]
   # basename sanitized exactly like the binary's bender_aot_key:
   # [A-Za-z0-9._-] kept, rest '_', 63 chars max, never empty.
-  (def parts (string/split "/" out))
-  (def base (last parts))
+  (def pe? (has-value? [:windows :mingw] (os/which)))
+  (def name (last (string/split "/" (if pe? (string/replace-all "\\" "/" out) out))))
+  (def base (if (and pe? (string/has-suffix? ".exe" (string/ascii-lower name)))
+              (string/slice name 0 (- (length name) 4)) name))
   (def clean
     (string/join
       (map (fn [b] (if (or (and (>= b 65) (<= b 90))
@@ -7006,7 +7008,7 @@
                                            :aggregate aggregate :workloads records}))
         (when (os/getenv "BENDER_PGO_FAIL_BEFORE_MANIFEST")
           (error "injected pre-manifest PGO cache failure"))
-        (os/rename metatmp meta)
+        (os/rename metatmp meta :replace)
         (aot-cache-gc cdir key [aggregate #@(map (fn [r] (string (get r :profile))) records)
                                 #@(map (fn [r] (string (get r :oracle))) records)])
         (eprint "bender --aot: cached PGO profiles for " (length records) " workloads")
@@ -7248,7 +7250,12 @@
             {:text text :manifest manifest})
         ([reason] (aot-die (string "--closed-world refused: " reason))))))
   (def root (string/slice tooldir 0 (- (length tooldir) 6))) # strip "/tools"
-  (def cc (os/getenv "CC" "cc"))
+  (def pe (when (has-value? [:windows :mingw] (os/which))
+            (def module (dofile (string tooldir "/aot-pe.ben") :env (make-env)))
+            ((get-in module ['target :value]) (os/which) root out)))
+  (def cc (os/getenv "CC" (get pe :cc "cc")))
+  (def binary (get pe :binary out))
+  (def headers ["-I" (string root "/build") "-I" (string root "/src/include") #@(get pe :compile [])])
   (def inc-args includes) # callgraph takes extra files bare (no flag)
   (def cfile (string out ".c"))
   (def optflag (if size-opt "-Oz" "-O3"))
@@ -7310,8 +7317,8 @@
   (def telemetry-flags (if native-telemetry [] ["-DBENDER_NATIVE_TELEMETRY=0"]))
   # Match the runtime archives' dependencies. AI-authored by OpenAI GPT-6.3 Astra.
   (def runtime-arch (when (= :linux (os/which)) (os/arch)))
-  (def runtime-libs ["-lm" "-lpthread" #@(cond (= runtime-arch :arm) ["-latomic"]
-    (has-value? [:s390 :s390x] runtime-arch) (aot-words (os/getenv "BENDER_UCONTEXT_LIBS")) [])])
+  (def runtime-libs (or (get pe :libs) ["-lm" "-lpthread" #@(cond (= runtime-arch :arm) ["-latomic"]
+    (has-value? [:s390 :s390x] runtime-arch) (aot-words (os/getenv "BENDER_UCONTEXT_LIBS")) [])]))
   (def sizelink (if size-opt (case (os/which)
                                     :macos ["-Wl,-dead_strip"]
                                     :linux ["-Wl,--gc-sections"]
@@ -7328,6 +7335,7 @@
   # stale (e.g. `make build/libbender.a` alone after an edit): use
   # libbender.a, which is always correct, merely slower for the VM.
   (defn aot-vm-runtime [root]
+    (when (get pe :archive) (break (pe :archive)))
     (def vm (string root "/build/libbender-vm.a"))
     (def lib (string root "/build/libbender.a"))
     (def vm-time (os/stat vm :modified))
@@ -7356,11 +7364,10 @@
           # -fno-math-errno/-fno-trapping-math: safe fast-math subset,
           # lets LLVM hoist/simplify double code without reassociation
           # (oracle-identical, unlike -ffast-math).
-          (def target (if size-opt (string out ".size-tmp") out))
+          (def target (if size-opt (string out ".size-tmp") binary))
           (aot-run-cc [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" #@release-flags
-                       "-I" (string root "/build")
-                       "-I" (string root "/src/include")
+                       #@headers
                        #@(if training
                            [(string "-DBENDER_AOT_SRC_HASH=\"" (training :stamp) "\"")
                             (string "-DBENDER_AOT_PATH_TAG=\"" (training :scope) "\"")
@@ -7370,7 +7377,7 @@
                        #@sizelink #@runtime-libs "-o" target])
           (size-finish target)
           (when size-opt (os/rename target out))
-          (unless run-mode (print "built " out)))))
+          (unless run-mode (print "built " binary)))))
     # native (hybrid) build
     (do (def ndir (string out "-native"))
       # AI-authored: emit the native executor tier only when the runtime this
@@ -7387,7 +7394,7 @@
         (spit probe-c "#include <bender.h>\n#ifdef BENDER_NATIVE_EXECUTORS\nbender_native_executors_compiled_in\n#endif\n")
         (def probe-err-path (string ndir "/native-capability-probe.err"))
         (def probe-err (file/open probe-err-path :w))
-        (def probe (os/spawn [cc "-E" "-P" "-I" (string root "/build") "-I" (string root "/src/include") probe-c]
+        (def probe (os/spawn [cc "-E" "-P" #@headers probe-c]
                              :p {:out :pipe :err probe-err}))
         (def probe-out (:read (probe :out) :all))
         (def probe-status (os/proc-wait probe))
@@ -7492,7 +7499,7 @@
             (aot-merge-profiles [#@(map (fn [r] (get r :profile)) prior)
                                  (string ndir "/profile.raw.jdn")]
                                 (string ndir "/profile.joined.jdn"))
-            (os/rename (string ndir "/profile.joined.jdn") prof)))
+            (os/rename (string ndir "/profile.joined.jdn") prof :replace)))
         (eprint "bender --aot: pgo collected profile")
         (set profile-args ["--profile" prof])
         (set gate true)
@@ -7781,7 +7788,7 @@
                                 (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")))
                         (dofile (string tooldir "/aot-compile-driver.ben") :env (make-env))))
           (def parts (if partitioning ((get-in driver ['parts :value]) ndir) []))
-          (def libbender (string root "/build/libbender.a"))
+          (def libbender (get pe :archive (string root "/build/libbender.a")))
           # -ffp-contract=off: native kernels must round like the boxed VM
           # (no fused multiply-add). The emitted native.c also carries the
           # pragmas; the flag covers compilers that ignore them.
@@ -7791,8 +7798,7 @@
                         #@(if-let [tag (or (get feedback :stamp) (aot-sources-tag [src #@includes #@extrac]))]
                            [(string "-DBENDER_AOT_SRC_HASH=\"" tag "\"")
                             (string "-DBENDER_AOT_PATH_TAG=\"" (or (get feedback :scope) (aot-path-tag src)) "\"")] [])
-                       "-I" (string root "/build")
-                       "-I" (string root "/src/include")
+                       #@headers
                        cfile native-c #@parts
                        #@(if (and (= "1" (os/getenv "BENDER_WPO_AOT_DIRECT"))
                                   (os/stat (string ndir "/native-arm64.o")))
@@ -7810,7 +7816,7 @@
             # byte-for-byte or nothing installs. Explicit --pgo dies on
             # mismatch; the auto path falls back to unoptimized (never
             # break the build for a stale cache).
-            (do (def candidate (string out ".pgo-tmp"))
+            (do (def candidate (string out (if pe ".pgo-tmp.exe" ".pgo-tmp")))
               # The gated binary is trained: it must not keep profiling its runs.
               (aot-run-cc [#@(array/slice ccbase 0 (- (length ccbase) 1))
                            "-DBENDER_AOT_TRAINED=1" "-o" candidate] planner)
@@ -7887,29 +7893,29 @@
                               (aot-die "PGO cache publication failed; no binary installed" 1))))
                         (eprint "bender --aot: --pgo-auto published " (length auto-groups)
                                 " gateable workloads"))
-                      (os/rename candidate out)
-                      (eprint "bender --aot: pgo parity ok, installed " out)))))
+                      (os/rename candidate binary :replace)
+                      (eprint "bender --aot: pgo parity ok, installed " binary)))))
           (when (and release gate-fallback)
             (aot-die "--release parity failed; no unoptimized release fallback" 1))
           (when (and pack-upx gate-fallback)
             (aot-die "--upx cannot package an unverified fallback" 1))
           (unless (and gate (not gate-fallback))
-            (do (def target (if size-opt (string out ".size-tmp") out))
+            (do (def target (if size-opt (string out ".size-tmp") binary))
               (aot-run-cc [#@ccbase target] planner)
               (size-finish target)
               (when size-opt (os/rename target out))
-              (unless run-mode (print "built " out))))))))
+              (unless run-mode (print "built " binary))))))))
   (when run-mode
     # -E: run the staged app with the remaining args, clean up, and
     # propagate its exit code (like exec in the shell driver).
-    (def code (os/execute [out #@appargs]))
+    (def code (os/execute [binary #@appargs]))
     (if native
       (do (def ndir (string out "-native"))
-        (aot-clean [out cfile (string ndir "/native.c")
+        (aot-clean [binary cfile (string ndir "/native.c")
                      (string ndir "/native-names.txt")
                      (string ndir "/dce-excluded.txt")]
                    [ndir stage]))
-      (aot-clean [out cfile] [stage]))
+      (aot-clean [binary cfile] [stage]))
     (os/exit code))
   math/inf))
 
