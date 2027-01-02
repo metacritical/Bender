@@ -1,0 +1,49 @@
+# Run in a fresh directory. Adapted for Bender by Pankaj Doharey.
+(import bender.csv :as csv)
+(import bender.math.linalg :as la)
+(def device :auto)
+# %%
+(os/mkdir "data")
+(def path "data/house_tiny.csv")
+(assert (not (os/stat path)) "Choose a fresh directory to avoid overwriting house_tiny.csv")
+(spit path `NumRooms,RoofType,Area,Price
+3,Slate,1500,210000
+,Tile,2100,290000
+2,,850,127500
+4,Slate,1940,258000
+,,1200,168000
+3,Tile,1650,225000
+5,Slate,2600,375000
+2,,900,142000
+,Tile,1750,240000
+4,,2050,295000`)
+# %%
+(def data (csv/read-csv path))
+(print (csv/format data))
+# %%
+(print (data :nrows) " rows, " (length (data :names)) " columns")
+(print (csv/format (csv/info data)))
+# %%
+(print (csv/format (csv/describe data)))
+# %%
+(def inputs (csv/select data ["NumRooms" "RoofType" "Area"]))
+(def prices (csv/column data "Price"))
+(pp (inputs :names))
+(pp prices)
+# %%
+(pp (csv/missing-counts inputs))
+# %%
+(print ((csv/drop-missing inputs) :nrows) " complete out of " (inputs :nrows))
+# %%
+(def filled (csv/fill-means inputs))
+(print (csv/format filled))
+# %%
+(def encoded (csv/one-hot filled :dummy-na true))
+(print (csv/format encoded))
+# %%
+(def scaled (csv/standardize encoded ["NumRooms" "Area"]))
+(print (csv/format scaled))
+# %%
+(def X (csv/to-tensor scaled :dtype :f32 :device device))
+(def y (la/from-array prices (length prices) :dtype :f32 :device device))
+(pp [(la/shape X) (la/dtype X) (la/shape y) (la/dtype y)])

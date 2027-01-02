@@ -12,6 +12,7 @@
   (var n 0)
   (eachp [name entry] env
     (when (and (symbol? name) (not (entry :private))
+               (not (and (= prefix "linalg/") (= name 'choose-matmul-device)))
                (not (and (= prefix "ml/") (has-value? '[tokenize fit-mean impute mse fit-linear softmax corr2d max-pool2d] name))))
       (++ n)
       (def old (get (curenv) (symbol prefix name)))

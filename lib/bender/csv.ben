@@ -1,0 +1,231 @@
+# Immutable column vectors; only the CSV reader and formatters use scratch
+# buffers. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./math/linalg :as la)
+(import ./ml/preprocessing :as prep)
+
+(defn frame
+  "Build a frame from unique string names and equal-length columns.
+  Columns are immutable vectors of numbers, strings or nil (missing).
+  Rows are indexed from zero in the current frame."
+  [names columns]
+  (assert (and (pos? (length names)) (= (length names) (length columns))
+               (= (length names) (length (distinct names)))
+               (all |(and (string? $) (not (empty? $))) names))
+          "expected unique nonempty column names")
+  (def n (length (first columns)))
+  (each col columns
+    (assert (and (indexed? col) (= n (length col))) "unequal column lengths")
+    (assert (or (all |(or (nil? $) (string? $)) col)
+                (all |(or (nil? $) (and (number? $) (< (- math/inf) $ math/inf))) col))
+            "expected a string or finite numeric column with optional nil entries"))
+  {:names (vec names) :columns (mapv vec columns) :nrows n})
+
+(defn column
+  "Return a named column as a vector, including missing entries."
+  [data name]
+  (def i (index-of name (data :names)))
+  (assert i (string "unknown column: " name))
+  ((data :columns) i))
+
+(defn select
+  "Return a frame containing the named columns in the requested order."
+  [data names]
+  (frame names (mapv |(column data $) names)))
+
+(defn- records [text]
+  # A quoted field may span lines. After a closing quote only a field
+  # separator, record separator or EOF is valid.
+  (def rows @[])
+  (var row @[])
+  (def field @"")
+  (var state :start)
+  (defn finish []
+    (array/push row (string field))
+    (buffer/clear field)
+    (set state :start))
+  (defn end-row []
+    (unless (and (empty? row) (= state :start))
+      (finish)
+      (array/push rows (vec row))
+      (set row @[])))
+  (var i (if (string/has-prefix? "\xef\xbb\xbf" text) 3 0))
+  (while (< i (length text))
+    (def c (text i))
+    (++ i)
+    (cond
+      (= state :quoted)
+      (cond (not= c 34) (buffer/push-byte field c)
+            (= 34 (get text i)) (do (buffer/push-byte field 34) (++ i))
+            (set state :closed))
+      (= c 44) (finish)
+      (or (= c 13) (= c 10))
+      (do (end-row) (when (and (= c 13) (= 10 (get text i))) (++ i)))
+      (= c 34) (do (assert (= state :start) "quote inside bare CSV field")
+                   (set state :quoted))
+      (do (assert (not= state :closed) "characters after closing CSV quote")
+          (set state :bare)
+          (buffer/push-byte field c))))
+  (assert (not= state :quoted) "unterminated CSV quote")
+  (end-row)
+  (assert (not (empty? rows)) "missing CSV header")
+  rows)
+
+(defn parse-csv
+  "Parse UTF-8 CSV text with a header, doubled quotes and LF or CRLF records.
+  Empty fields, NA and NaN become nil by default. Set :missing to a vector
+  of replacement tokens. Infer numbers only if every observed field in
+  the column parses as a finite decimal number."
+  [text &named missing]
+  (default missing ["" "NA" "NaN"])
+  (def rows (records text))
+  (def names (first rows))
+  (def width (length names))
+  (def cols (mapv (fn [_] @[]) names))
+  (for i 1 (length rows)
+    (def row (rows i))
+    (assert (= width (length row)) (string "wrong field count in CSV record " (inc i)))
+    (for j 0 width
+      (def s (row j))
+      (array/push (cols j) (unless (has-value? missing s) s))))
+  (def decimal (peg/compile
+    '(* (? (set "+-")) (+ (* (some :d) (? (* "." (any :d)))) (* "." (some :d)))
+        (? (* (set "eE") (? (set "+-")) (some :d))) -1)))
+  (defn infer [col]
+    (if (all |(or (nil? $) (peg/match decimal $)) col)
+      (mapv |(when $ (assert (scan-number $) "invalid decimal")) col)
+      (vec col)))
+  (frame names (mapv infer cols)))
+
+(defn read-csv
+  "Read a CSV file into memory. See parse-csv for missing-value rules."
+  [path &named missing]
+  (parse-csv (slurp path) :missing missing))
+
+(defn- observed [col] (filterv some? col))
+(defn- numeric [col] (number? (find some? col)))
+
+(defn info
+  "Return column names, nonmissing counts and inferred value kinds.
+  Integer means all observed numbers are integral. All-nil columns are unknown."
+  [data]
+  (def values (mapv observed (data :columns)))
+  (defn kind [xs]
+    (cond (empty? xs) "unknown"
+          (string? (first xs)) "string"
+          (all |(= $ (math/floor $)) xs) "integer"
+          "number"))
+  (frame ["Column" "Non-null" "Kind"] [(data :names) (mapv length values) (mapv kind values)]))
+
+(defn- summary [col]
+  (def xs (sorted (observed col)))
+  (def n (length xs))
+  (def t (la/from-array xs n))
+  (defn quantile [q]
+    (def pos (* q (dec n)))
+    (def lo (math/floor pos))
+    (+ (xs lo) (* (- pos lo) (- (xs (math/ceil pos)) (xs lo)))))
+  [n (la/mean t) (when (> n 1) (la/std t)) (first xs)
+   (quantile 0.25) (quantile 0.5) (quantile 0.75) (last xs)])
+
+(defn describe
+  "Return numeric summaries ignoring nil. Quartiles interpolate at (n-1)q.
+  Sample standard deviation is nil for a singleton."
+  [data]
+  (def names (filterv |(numeric (column data $)) (data :names)))
+  (def stats ["count" "mean" "std" "min" "25%" "50%" "75%" "max"])
+  (var label-name "stat")
+  (while (has-value? names label-name) (set label-name (string "_" label-name)))
+  (frame [label-name #@names] [stats #@(mapv |(summary (column data $)) names)]))
+
+(defn missing-counts
+  "Return counts of missing values in column order."
+  [data]
+  (mapv |(- (data :nrows) (length (observed $))) (data :columns)))
+
+(defn drop-missing
+  "Keep rows with no missing cells, preserving order and renumbering from zero."
+  [data]
+  (def cols (data :columns))
+  (def keep-rows (filterv (fn [i] (all |(some? ($ i)) cols)) (range (data :nrows))))
+  (frame (data :names) (mapv |(mapv $ keep-rows) cols)))
+
+(defn fill-means
+  "Fill missing numeric cells with observed column means in this frame.
+  Leave strings and unknown columns unchanged. For train/test splits fit on
+  training data only and reuse those values on held-out rows."
+  [data]
+  (defn fill [xs]
+    (if (numeric xs)
+      (let [avg (prep/fit-mean xs)] (mapv |(if (nil? $) avg $) xs))
+      xs))
+  (frame (data :names) (mapv fill (data :columns))))
+
+(defn one-hot
+  "Replace string columns with sorted indicator columns after the numeric
+  columns. Set :dummy-na true for a separate nil indicator in each group.
+  Duplicate output names are rejected."
+  [data &named dummy-na]
+  (def names @[])
+  (def cols @[])
+  (each name (data :names)
+    (def xs (column data name))
+    (when (numeric xs) (array/push names name) (array/push cols xs)))
+  (each name (data :names)
+    (def xs (column data name))
+    (unless (numeric xs)
+      (def categories (sorted (distinct (observed xs))))
+      (when dummy-na (array/push categories nil))
+      (each category categories
+        (array/push names (string name "_" (or category "nan")))
+        (array/push cols (mapv |(if (= $ category) 1 0) xs)))))
+  (frame names cols))
+
+(defn standardize
+  "Center the named complete numeric columns and divide by their sample
+  standard deviations. Reject constant columns and fewer than two rows."
+  [data names]
+  (each name names (column data name))
+  (defn scale-column [name]
+    (def xs (column data name))
+    (unless (has-value? names name) (break xs))
+    (assert (and (> (length xs) 1) (all number? xs)) "need two or more complete numbers")
+    (def t (la/from-array xs (length xs)))
+    (def sd (la/std t))
+    (assert (pos? sd) "constant column")
+    (vec (la/to-array (la/div (la/sub t (la/mean t)) sd))))
+  (frame (data :names) (mapv scale-column (data :names))))
+
+(defn to-tensor
+  "Copy a complete numeric frame into a row-major [rows columns] tensor. Default dtype is :f64. Use :dtype :f32 for :device :metal or :mps. :auto retains CPU storage."
+  [data &named dtype device]
+  (default dtype :f64)
+  (def cols (data :columns))
+  (assert (all |(all number? $) cols) "encode strings and fill missing values before conversion")
+  (def flat @[])
+  (for i 0 (data :nrows) (each col cols (array/push flat (col i))))
+  (la/from-array flat (data :nrows) (length cols) :dtype dtype :device (or device :auto)))
+
+(defn format
+  "Return aligned text with a zero-based row index. Show up to :limit rows
+  (default 20). Render missing entries as nil and fractions to six places."
+  [data &named limit]
+  (default limit 20)
+  (assert (and (int? limit) (>= limit 0)) "expected a nonnegative limit")
+  (def n (min limit (data :nrows)))
+  (defn render [v]
+    (if (and (number? v) (not= v (math/floor v)))
+      (string/format "%.6f" v)
+      (if (nil? v) "nil" (string v))))
+  (defn cells [name]
+    (def col (column data name))
+    (def values [name #@(mapv |(render (col $)) (range n))])
+    (def width (reduce max 0 (mapv length values)))
+    (mapv |(string (string/repeat " " (- width (length $))) $) values))
+  (def columns (mapv cells (data :names)))
+  (def lines @[])
+  (for i 0 (inc n)
+    (def index (if (zero? i) "" (string (dec i))))
+    (array/push lines (string (string/repeat " " (- (length (string n)) (length index))) index
+                              "  " (string/join (mapv |($ i) columns) "  "))))
+  (when (< n (data :nrows)) (array/push lines (string "... " (- (data :nrows) n) " more rows")))
+  (string/join lines "\n"))

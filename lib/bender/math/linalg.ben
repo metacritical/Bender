@@ -23,3 +23,36 @@
         cpu-info cuda-info metal-info mps-info ane-info ane-matmul
         metal-upload metal-readback metal-readback-range metal-copy-range
         metal-copy-rows metal-matmul mps-matmul)
+
+(defn choose-matmul-device
+  "For repeated dense CPU matrix products, time three warm trials per
+  available backend including transfers back to CPU. Return the device with
+  the lowest median. Call once per representative shape, outside hot loops.
+  GPU arithmetic may round differently. Float64 stays on CPU. An explicit
+  device skips timing. This does not change resolve-device or tensor defaults."
+  [a b &opt requested]
+  (assert (and (= :cpu (device a)) (= :cpu (device b))
+               (= 2 (ndim a)) (= 2 (ndim b))
+               (= (get (shape a) 1) (get (shape b) 0))
+               (= (dtype a) (dtype b))) "expected compatible CPU matrices")
+  (default requested :auto)
+  (unless (= requested :auto)
+    (def dev (resolve-device requested))
+    (assert (or (= dev :cpu) (= :f32 (dtype a))) "GPU requires Float32")
+    (break dev))
+  (unless (= :f32 (dtype a)) (break :cpu))
+  (def caps (devices))
+  (defn trial [dev]
+    (def start (os/clock :monotonic))
+    (to (matmul (to a dev) (to b dev)) :cpu)
+    (- (os/clock :monotonic) start))
+  (var best :cpu)
+  (var elapsed math/inf)
+  (each dev [:cpu :metal :mps]
+    (when ((caps dev) :available)
+      (try
+        (do (trial dev)
+            (def median (get (sorted [(trial dev) (trial dev) (trial dev)]) 1))
+            (when (< median elapsed) (set elapsed median) (set best dev)))
+        ([err] (when (= dev :cpu) (error err))))))
+  best)

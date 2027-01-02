@@ -20,8 +20,9 @@ for page in site.glob("*.html"):
     if page.name.startswith("reading-"):
         assert len(anchors) == len(ids[page.name]), page
         counts[0] += 1
-        counts[1] += text.count('class="lang-python"') - text.count('class="example-tabs"') + text.count('class="plot-output"')
-        counts[2] += text.count('class="lang-bender"') - text.count('class="plot-output"')
+        houses = text.count('id="example-1-2-house-') // 2
+        counts[1] += text.count('class="lang-python"') - text.count('class="example-tabs"') + text.count('class="plot-output"') + houses
+        counts[2] += text.count('class="lang-bender"') - text.count('class="plot-output"') - houses
         figures.update(re.findall(r'src="(figure-[^"]+)"', text))
         assert 'src="http' not in text, page
         if 'class="math ' in text:
@@ -49,7 +50,10 @@ for origin, name, frag in links:
     assert (site / name).is_file(), (origin, name)
     assert not frag or frag in ids[name], (origin, name, frag)
 assert counts == [287, 6554, 232], counts
-assert (chapters, examples) == (30, 232)
+assert (chapters, examples) == (30, 244)
+chapter = (site / "g-b2l-01.html").read_text()
+assert chapter.count('id="example-1-2-house-') == 24
+assert all(x in chapter for x in ["3.285714", "556.421104", "76128.710455", "4 complete out of 10"])
 assert len(figures) == 1778
 for chapter, stem in [(1, "loss-tangent"), (10, "positions"), (19, "review-lengths"), (30, "ratings")]:
     assert f'src="{stem}.svg"' in (site / f"g-b2l-{chapter:02}.html").read_text(encoding="utf8")

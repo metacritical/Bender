@@ -5,6 +5,35 @@ Read the [Bender ML Book](b2l.md) or start with
 temperature conversion from five readings, check the gradient numerically,
 then use cross-entropy and Adam to train a two-layer classifier.
 
+## CSV columns and device choice
+
+[Section 1.2](b2l-01.md) prepares ten houses. `bender.csv` returns a
+struct with `:names`, `:columns` and `:nrows`. Each column is an immutable
+vector. For example, `(filterv some? (csv/column data "NumRooms"))`
+keeps observed room counts. Parsing, sorting and handling strings run on
+CPU. Numeric summaries and standardization reuse tensor kernels that can
+use multiple CPU cores on large inputs. Fit statistics on training rows
+only when evaluating a model on held-out data.
+
+`csv/to-tensor` accepts `:device :cpu`, `:metal` or `:mps`. GPU storage
+requires `:dtype :f32`. Ordinary `:auto` tensor creation stays on CPU.
+For repeated products of two compatible CPU matrices, time a representative
+pair once and reuse the selected device:
+
+```bender
+(import bender.math.linalg :as la)
+(def a (la/ones 128 64 :dtype :f32))
+(def b (la/ones 64 32 :dtype :f32))
+(def dev (la/choose-matmul-device a b :auto))
+(def result (la/to (la/matmul (la/to a dev) (la/to b dev)) :cpu))
+```
+
+The selector runs one warmup and three timed products per available
+backend, including transfers. It chooses the lowest successful median.
+Explicit devices skip timing. Float64 stays on CPU. GPU rounding can
+differ, and a choice measured with transfers may differ from the best
+choice for data already on the GPU. ANE is outside this selector.
+
 Use `bender.math.linalg` for tensors of any rank, including matrices
 (rank two). Choose `bender.ml` for classical models and `bender.dl`
 for neural networks. Import only what the example uses:

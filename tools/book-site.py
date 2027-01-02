@@ -7,6 +7,9 @@ from html import escape
 import json
 import re
 import sys
+import os
+import subprocess
+import tempfile
 
 assets = Path(__file__).resolve().parents[1] / "docs/book"
 site = Path(sys.argv[1])
@@ -51,6 +54,39 @@ def language_tabs(number, bender, python):
             f'<label for="{key}-py">Python</label>'
             f'<div class="bender-panel">{bender}</div>'
             f'<div class="python-panel">{python}</div></div>')
+
+
+def houses(body):
+    source = (assets / "houses.ben").read_text()
+    cells = source.strip().split("\n# %%\n")
+    root = assets.parents[1]
+    with tempfile.TemporaryDirectory() as directory:
+        script = Path(directory) / "houses.ben"
+        script.write_text('\n(print "---cell---")\n'.join(cells))
+        output = subprocess.check_output(
+            [root / "build/bender", script], cwd=directory, text=True,
+            env=dict(os.environ, BENDER_PATH=str(root / "lib"), BENDER_NO_PROFILE="1"))
+    results = output.split("---cell---\n")
+    group = r'(?:<details id="tabset-[23]-\d"[^>]*>.*?</details>\s*)+'
+    single = (r'<div id="pandas-[^"]+">\s*<div><div id="cb\d+"><pre><code class="lang-python">'
+              r'.*?</code></pre></div></div>\s*</div>(?:\s*<div>\s*<pre><code class="lang-text">.*?</code></pre></div>)?')
+    matches = list(re.finditer(group + "|" + single, body, re.S))
+    if len(matches) != len(cells) or len(results) != len(cells):
+        raise ValueError("House notebook cells changed")
+    for i, match in reversed(list(enumerate(matches))):
+        panel = f'<pre><code class="lang-bender">{escape(cells[i])}</code></pre>'
+        if results[i].strip():
+            panel += f'<pre class="house-output">{escape(results[i].rstrip())}</pre>'
+        if i == 0:
+            panel += ('<p><a href="houses.ben">Download all twelve cells</a>. Run once in a fresh directory. '
+                      'Columns are immutable vectors. Missing values are <code>nil</code>, so even a column '
+                      'with gaps can contain whole numbers. The Python text below describes pandas types. '
+                      'Statistics use CPU kernels. For GPU tensor storage choose <code>:metal</code> or '
+                      '<code>:mps</code> on supported systems. <code>:auto</code> keeps these tensors on CPU.</p>')
+        tabs = language_tabs(f"1.2-house-{i}", panel, match[0])
+        body = body[:match.start()] + tabs + body[match.end():]
+    (site / "houses.ben").write_text(source)
+    return body
 
 
 def example_tabs(section, number):
@@ -179,6 +215,8 @@ with ZipFile(assets / "readings.zip") as z:
             if src not in seen:
                 raise ValueError((name, src))
         number = title.split()[0]
+        if number == "1.2":
+            body = houses(body)
         intro = (f'<p class="eyebrow"><a href="g-b2l.html">ML Book</a> · '
                  f'<a href="{url}">D2L original</a></p>')
         if number in lessons and not title.endswith("Further Reading"):
