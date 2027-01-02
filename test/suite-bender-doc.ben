@@ -683,6 +683,12 @@
   (each number ["27.55%" "24.23%" "49.05%" "41.22%"]
     (each text [home applications (string (slurp "README.md"))]
       (assert (contains? text number) (string "current application comparison: " number))))
+  (each marker ["Rust for breakfast. Tensors for lunch." "Clojure-inspired Lisp"
+                "href=\"g-benchmarks.html#main-inputs\">all five comparable main inputs</a>"
+                "href=\"g-ml.html\">Train models</a>" "native tensor kernels and automatic differentiation"
+                "Janet by Calvin Rose" "Pankaj Doharey"])
+    (assert (contains? home marker) (string "homepage introduction and credits: " marker)))
+  (assert (not (contains? home "A dynamic Lisp forked from Janet.")))
   (assert (contains? home "class=\"feature\"") "home feature rows")
   (each [kind token] [["fn" "comp"] ["fn" "clj/map"] ["fn" "inc"] ["fn" "even?"]
                       ["fn" "clj/transduce"] ["special" "def"] ["decl" "xf"]
