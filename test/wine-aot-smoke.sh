@@ -44,6 +44,16 @@ link "$root/plain.exe" "$root/plain.c" build/libbender-vm.a
 link "$root/hybrid.exe" -DBENDER_AOT_NATIVE_INIT -DBENDER_AOT_TRAINED=1 \
     -DBENDER_NATIVE_TELEMETRY=0 "$root/hybrid.c" "$root/hybrid-native/native.c" \
     build/libbender.a
+# Use the same target flags as the Windows driver. The Linux-hosted linker
+# runs outside Wine. AI-authored by OpenAI GPT-6.3 Astra.
+sh test/run-wine.sh ./build/bender.exe --no-jit -e '
+    (import ./tools/aot-pe :as pe)
+    (each flag ((pe/target (os/which) "." "app") :size) (print flag))' >"$root/size.flags"
+sizeflags=$(tr -d '\r' <"$root/size.flags")
+test -n "$sizeflags"
+link "$root/size.exe" -Oz -ffunction-sections -fdata-sections $sizeflags \
+    "$root/plain.c" build/libbender-vm.a
+test "$(wc -c <"$root/size.exe")" -le "$(wc -c <"$root/plain.exe")"
 
 run_case() {
     arg=$1 expected=$2
@@ -51,24 +61,11 @@ run_case() {
     tr -d '\r' <"$root/interpreter.out" >"$root/interpreter.text"
     printf '%s\n' "$expected" >"$root/expected"
     cmp "$root/expected" "$root/interpreter.text"
-    for image in plain hybrid; do
+    for image in plain hybrid size; do
         sh test/run-wine.sh "$root/$image.exe" "$arg" >"$root/$image.out"
         cmp "$root/interpreter.out" "$root/$image.out"
     done
 }
 run_case 42 "43 1"
 run_case 7 "seven! 1"
-echo "PASS Wine AOT: plain and hybrid PE images agree with the interpreter on both workloads"
-
-# The driver rejects -Oz on PE targets before calling any compiler.
-if sh test/run-wine.sh ./build/bender.exe --aot "$src" -Oz \
-    -o "$root/size.exe" >"$root/size.log" 2>&1; then
-    echo "Wine AOT: -Oz unexpectedly succeeded" >&2
-    exit 1
-fi
-if ! grep -Fq -- '-Oz unsupported on this target' "$root/size.log"; then
-    cat "$root/size.log" >&2
-    exit 1
-fi
-test ! -e "$root/size.exe"
-echo "UNSUPPORTED Wine AOT capability: -Oz on PE targets (driver rejection verified)"
+echo "PASS Wine AOT: plain, hybrid and size PE images agree with the interpreter on both workloads"
