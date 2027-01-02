@@ -32,6 +32,7 @@
    ["BENDER_WPO_ARRAY_PAIRS" "1" "Pair independent arithmetic in small private array nests with CALL_ABI on ARM64 Clang."]
    ["BENDER_WPO_SLICE_BATCH" "0" "Use at most eight consecutive slice hits with individual poll checks."]
    ["BENDER_WPO_BYTE_SPANS" "0" "Disable production batching of byte copies and guarded table lookups within a poll reservation."]
+   ["BENDER_WPO_BYTE_STRIDES" "1" "Batch verified positive-stride buffer writes and byte comparison misses in ARM64 Clang loop strips."]
    ["BENDER_WPO_MOVE_CYCLES" "0" "Disable production folding of repeated numeric moves within a poll reservation."]
    ["BENDER_WPO_ORDERED_FOLDS" "0" "Disable production unrolling of numeric kernel products in ordered array sums."]
    ["BENDER_WPO_FOLD_DIFFERENCES" "0" "Disable exact polynomial divisor differences and dependent passes. Production enables them on macOS ARM64."]

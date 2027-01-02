@@ -980,7 +980,7 @@ install_data(
   'tools/native-loop-strip.ben',
   'tools/native-loop-strip-plan.ben',
   'tools/native-loop-strip-array.ben',
-  'tools/native-loop-strip-bytes.ben',
+  'tools/native-loop-strip-bytes.ben', 'tools/native-loop-strip-strides.ben',
   'tools/native-loop-strip-moves.ben',
   'tools/native-loop-strip-fold.ben',
   'tools/native-loop-strip-pairs.ben',

@@ -49,6 +49,41 @@ fallback; this test makes no claim about machine-code entry. Grouped
 dependent reversals and adjacent products remain disabled. The test
 records no timings. AI-authored by OpenAI GPT-6.3 Astra.
 
+## Experimental buffer strides and byte searches
+
+`BENDER_WPO_BYTE_STRIDES=1` requests two independent transformations
+in the [byte-strip emitter](../../tools/native-loop-strip-strides.ben).
+Both are off by default and require little-endian ARM64 Clang with NEON.
+The first handles loops of the form `while j < n: buf[j] = literal;
+j += step`. The step must be a positive integer. The second tests
+16 consecutive bytes at a time, skipping only visits that miss a literal
+equality and proceed straight to the unit increment. Each match runs
+the original arm. No bytes survive in a cache across mutations.
+
+The receiver must be an invariant, internally backed buffer. The bound
+must fit its live length. Bit tests accept exact nonnegative signed
+32-bit keys, including either zero. The normal strip checks the floating
+point mode and stack. Each batched visit pays one backedge poll plus
+one for a `call1` read (`get` and `in` pay only the backedge). Batches
+fit the existing reservation and leave a scalar visit to restore scratch
+slots before any interruption or exit. Unsupported shapes, failed guards,
+telemetry, retirement observers and commit probes keep scalar execution.
+`BENDER_BYTE_STRIDES_NO_FILL`, `BENDER_BYTE_STRIDES_NO_SCAN` and
+`BENDER_BYTE_STRIDES_SCALAR` are compile-time controls for generated C.
+
+After the clean native build above, use Python 3 and Clang with ASan/UBSan:
+
+```sh
+build/bender --no-jit test/suite-wpo-byte-strides.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-byte-strides test-wpo-byte-path
+```
+
+The [linked check](../../test/wpo-byte-strides.py) uses separately
+emitted scalar functions as the reference at individual poll budgets.
+It compares exit PCs, remaining polls, frame bits, FPSR and buffer
+contents, then checks suspended frames, collection and resume against
+the VM. AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Debugger-visible numeric and boolean joins
 
 In an ordinary scalar loop nest, an inner comparison can reuse the

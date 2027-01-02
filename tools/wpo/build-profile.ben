@@ -151,6 +151,7 @@ Run bender build --help for options and examples.`)
   # Source and vector flow experiments remain opt-in, including in production.
   (unless wpo (os/setenv "BENDER_WPO_ARRAY_PAIRS" "0"))
   (unless wpo (os/setenv "BENDER_WPO_RECURSIVE_I32" "0"))
+  (unless wpo (os/setenv "BENDER_WPO_BYTE_STRIDES" "0"))
   (unless wpo (os/setenv "BENDER_WPO_FOLD_PAIRS" "0"))
   (unless wpo (os/setenv "BENDER_WPO_SPEC_NAMES" "0"))
   (unless wpo (os/setenv "BENDER_WPO_PAIR_JOINS" "0"))

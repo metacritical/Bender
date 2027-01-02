@@ -47,6 +47,15 @@
 (defn- bytes [slot] (string "nxls_y" slot "_"))
 (defn- byte? [slot] (string "nxls_by" slot "_"))
 
+(defn boxed-receivers? [p]
+  (var found false)
+  (def vs (values (p :receivers)))
+  (var i 0)
+  (while (< i (length vs))
+    (if (if (= :arr (vs i)) true (= :seq (vs i))) (set found true))
+    (++ i))
+  found)
+
 (def- reuse-enabled (= "1" (os/getenv "BENDER_WPO_ARRAY_REUSE")))
 (def- source-file (dyn :current-file))
 (var- reuse-module nil)

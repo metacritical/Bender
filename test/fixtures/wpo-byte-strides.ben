@@ -1,0 +1,67 @@
+# Mutable keys are re-read after each matching arm. Compare all slots
+# on both paths with the interpreter. AI-authored by OpenAI GPT-6.3 Astra.
+(defn stripes [buf start step end]
+  (var pos start)
+  (while (< pos end)
+    (put buf pos -2)
+    (+= pos step))
+  pos)
+
+(defn pause [] (yield true))
+(defn mark [flags n]
+  (var count 0)
+  (for i 2 n
+    (when (= 37 (flags i))
+      (++ count)
+      (var j (* i 3))
+      (while (< j n)
+        (put flags j 255)
+        (+= j i))))
+  (pause)
+  count)
+
+(defn probe [buf start end]
+  (var n 0)
+  (var i start)
+  (while (< i end)
+    (when (= 93 (buf i)) (++ n))
+    (++ i))
+  n)
+
+(defn lookup [buf start end]
+  (var n 0)
+  (var i start)
+  (while (< i end)
+    (when (= 93 (get buf i)) (++ n))
+    (++ i))
+  n)
+
+(defn sample [buf n]
+  (def worker (fiber/new (fn [] (mark buf n)) :ye))
+  (assert (resume worker))
+  (assert (= :pending (fiber/status worker)))
+  (gccollect)
+  (printf "observed %q" (get-in (debug/stack worker) [1 :slots]))
+  (print (resume worker)))
+(each n [2 3 7 16 17 18 19 31 32 33 99 100 101 127 128 129 255 256 257 1025]
+  (sample (buffer/new-filled n 37) n)
+  (sample (array/new-filled n 37) n)
+  (each step [1 2 3 17 128 2147483647]
+    (def b (buffer/new-filled n 44))
+    (printf "%a %q" (stripes b -0.0 step n) b)))
+(for k 0 48
+  (def b (buffer/new-filled 513 19))
+  (put b (+ 2 k) 37)
+  (put b (+ 2 k 32) 37)
+  (sample b 513)
+  (put b k 93)
+  (assert (= 1 (probe b -0.0 513)))
+  (assert (= 1 (lookup b -0.0 513)))
+  (assert (= 1 (lookup b -0.0 514)))
+  (assert (= 1 (probe (string b) -0.0 513))))
+(each args [[0 1 96.25] [0.25 1 97] [0 1.5 97] [-1 2 97] [0 3 101] [2147483648 1 97]]
+  (def b (buffer/new-filled 97 17))
+  (def [ok value] (protect (stripes b #@args)))
+  (printf "%v %v %q" ok (if ok value :error) b))
+(print "complete")
+(os/exit 0)

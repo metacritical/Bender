@@ -1,0 +1,51 @@
+# Mutate the decoded plan to challenge each independence proof separately.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-strides :as stride)
+(start-suite)
+
+(def code
+  '[(lt 4 3 1) (jmpno 4 16) (movn 5 3) (call1 6 0 3)
+    (ldi 7 37) (eq 8 7 6) (jmpno 8 9) (addim 2 2 1) (mulim 6 5 3)
+    (lt 7 6 1) (jmpno 7 5) (ldi 9 -2) (put 0 6 9) (add 6 6 5) (jmp -5)
+    (addim 3 3 1) (jmp -16)])
+(defn row [ins] {:op (first ins) :args (slice ins 1)})
+(def base {:H 0 :L 16 :rows (map row code) :bytes true :inner {9 14}
+           :reach {0 1 9 0} :written [2 3 4 5 6 7 8 9] :guards {0 :arr 1 :num 2 :num 3 :num}})
+(defn change [pc ins]
+  (def rows (array/slice (base :rows)))
+  (put rows pc (row ins))
+  (stride/plan (assoc base :rows rows)))
+(def paths (stride/plan base))
+(assert (= 2 (length paths)))
+(assert (= :scan ((paths 0) :kind)))
+(assert (= 2 ((paths 0) :charge)))
+(assert (= 1 (get-in (change 3 '[in 6 0 3]) [0 :charge])))
+(assert (= 37 ((paths 0) :byte)))
+(assert (= :fill ((paths 9) :kind)))
+(assert (= 254 ((paths 9) :byte)))
+(assert (= 5 ((paths 9) :step)))
+(assert (= 5 (get-in (change 13 '[add 6 5 6]) [9 :step])))
+(assert (get (change 5 '[eq 8 6 7]) 0))
+(each [pc replacement] '[[0 (lte 4 3 1)] [1 (jmpno 4 15)] [2 (movn 5 2)] [2 (movn 3 3)]
+                         [3 (call1 6 0 5)] [3 (call1 6 1 3)] [3 (call1 5 0 3)] [4 (ldi 7 256)]
+                         [5 (eq 8 3 6)] [5 (eq 8 7 2)] [6 (jmpno 4 9)] [6 (jmpno 8 8)]
+                         [15 (addim 3 3 2)] [16 (jmp -15)]]
+  (def p (change pc replacement))
+  (assert (and (nil? (p 0)) (p 9)) (string replacement)))
+(each [pc replacement] '[[9 (lt 7 5 1)] [9 (lt 5 6 1)] [10 (jmpno 7 4)] [10 (jmpif 7 5)]
+                         [11 (ldi 5 2)] [12 (put 0 5 9)] [12 (put 0 6 5)] [12 (put 1 6 9)]
+                         [13 (add 6 6 6)] [13 (add 6 9 5)] [13 (add 5 6 5)] [14 (jmp -4)]]
+  (def p (change pc replacement))
+  (assert (and (p 0) (nil? (p 9))) (string replacement)))
+(each field [:defer-pc :dyn :calls-cx :byte-reads :side-exit :vector :fmas :latches :records :scalar-sites]
+  (assert (empty? (stride/plan (assoc base field true)))))
+(each [k v] [[:bytes false] [:written [0]] [:written [1]] [:guards {0 :arr}]]
+  (assert (empty? (stride/plan (assoc base k v)))))
+(assert (nil? (get (stride/plan (assoc base :reach {0 1 9 1})) 9)))
+(each [k v] [[:cread {3 :arr}] [:lazy {3 true}] [:append-scratch {3 true}] [:reach nil]]
+  (assert (nil? (get (stride/plan (assoc base k v)) 0))))
+(assert (empty? (stride/plan (assoc base :recv-exprs {0 "other"}))))
+(def single (stride/plan (merge base {:H 9 :L 14 :inner {} :reach {}})))
+(assert (get-in single [9 :outer]))
+(end-suite)

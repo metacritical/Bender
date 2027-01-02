@@ -1,0 +1,163 @@
+# Two independent paths through an ordinary byte strip. The fast prefix
+# stops before a proved scalar visit, which restores the last writes,
+# including lazy locals, mixed joins and integer shadows. No allocation,
+# guard failure or real poll is possible between those visits.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn- unique? [slots] (= (length slots) (length (distinct slots))))
+(defn- row? [p pc op args]
+  (def row ((p :rows) pc))
+  (and (= op (row :op)) (deep= args (row :args))))
+
+(defn- header [p h l]
+  (def rows (p :rows))
+  (unless (and (>= (- l h) 5) (= 'lt ((rows h) :op))
+               (row? p l 'jmp [(- h l)])) (break nil))
+  (def [flag i n] ((rows h) :args))
+  (when (and (row? p (+ h 1) 'jmpno [flag (- l h)])
+             (= :num ((p :guards) n)) (not (has-value? (p :written) n)))
+    [flag i n]))
+
+(defn- fill [p h l]
+  # while j < end: put(buf, j, literal); j += step
+  (def rows (p :rows))
+  (unless (and (= l (+ h 5)) (= 'ldi ((rows (+ h 2)) :op))
+               (= 'put ((rows (+ h 3)) :op)) (= 'add ((rows (+ h 4)) :op))
+               (= 0 (get (p :reach) h 0))) (break nil))
+  (def test (header p h l))
+  (unless test (break nil))
+  (def [flag j n] test)
+  (def [temp byte] ((rows (+ h 2)) :args))
+  (def [buf offset value] ((rows (+ h 3)) :args))
+  (def [dst a b] ((rows (+ h 4)) :args))
+  (def step (if (= j a) b a))
+  (when (and (= offset j dst) (= value temp) (or (= j a) (= j b))
+             (= :arr ((p :guards) buf)) (unique? [flag j n temp buf step]))
+    {:kind :fill :pc h :buf buf :i j :end n :step step :byte (band 255 byte)
+     :outer (= h (p :H))}))
+
+(defn- scan [p]
+  # A failed equality test goes straight to the increment. No restriction
+  # on what the other arm does: it always executes in the original strip.
+  (def {:H h :L l :rows rows} p)
+  (def test (header p h l))
+  (unless test (break nil))
+  (def [flag i n] test)
+  (def copy (= 'movn ((rows (+ h 2)) :op)))
+  (def read (+ h (if copy 3 2)))
+  (def op ((rows read) :op))
+  (unless (and (<= (+ read 4) (- l 1)) (has-value? '[call1 in get] op)
+               (= 'ldi ((rows (+ read 1)) :op)) (= 'eq ((rows (+ read 2)) :op))
+               (row? p (- l 1) 'addim [i i 1])) (break nil))
+  (def [item buf index] ((rows read) :args))
+  (def [literal byte] ((rows (+ read 1)) :args))
+  (def [pred x y] ((rows (+ read 2)) :args))
+  (def branch (+ read 3))
+  (def slots @[flag i n buf item literal pred])
+  (when copy
+    (def [dst src] ((rows (+ h 2)) :args))
+    (unless (= i src) (break nil))
+    (array/push slots dst))
+  (when (and (= i index) (<= 0 byte 255) (unique? slots)
+             (has-value? [:arr :seq] ((p :guards) buf))
+             (or (and (= item x) (= literal y)) (and (= literal x) (= item y)))
+             (row? p branch 'jmpno [pred (- l 1 branch)])
+             (= :num ((p :guards) i)) (not (get (p :append-scratch) i))
+             (not (get (p :lazy) i)) (not (get (p :cread) read))
+             (or (p :reach) (and (not= 'call1 op) (not (p :inner)) (not (p :calls)))))
+    # For a simple, poll-free body the outer latch always increments done.
+    # Otherwise leave enough room for the entire scalar header path.
+    {:kind :scan :pc h :buf buf :i i :end n :byte byte
+     :charge (if (= 'call1 op) 2 1) :reach (if (p :reach) ((p :reach) h) 1)}))
+
+(defn plan
+  "Prove independent fixed-stride stores and miss-only scans at their
+   original loop headers. Accept only invariant frame receivers."
+  [p]
+  (def paths @{})
+  (when (and (p :bytes) (not (or (p :byte-reads) (p :calls-cx) (p :records)
+                                 (p :dyn) (p :latches) (p :defer-pc) (p :vector)
+                                 (p :side-exit) (p :scalar-sites) (p :fmas)
+                                 (dyn :native-machine-strips) (dyn :native-local-strips))))
+    (defn add [x]
+      (when (and x (not (get (p :recv-exprs) (x :buf)))
+                 (not (has-value? (p :written) (x :buf))))
+        (put paths (x :pc) x)))
+    (add (or (fill p (p :H) (p :L)) (scan p)))
+    (eachp [h l] (get p :inner {}) (add (fill p h l))))
+  paths)
+
+(def- enabled
+  "#if defined(__clang__) && defined(__ARM_NEON) && defined(__AARCH64EL__) && !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS && !defined(BENDER_NATIVE_RETIRE_HOOK) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_BYTE_STRIDES_SCALAR)")
+
+(defn- bound [x] (string "nxls_bound_" (x :pc) "_"))
+(defn- data [x] (string "nxls_y" (x :buf) "_"))
+
+(defn- emit-fill [out x local]
+  (def i (local (x :i) :num))
+  (out "#ifndef BENDER_BYTE_STRIDES_NO_FILL")
+  (out "{ /* Reserved strided byte stores. */")
+  (out "  int64_t j = nxls_key_(" i "), end = " (bound x) ";")
+  (out "  int64_t step = nxls_key_(" (local (x :step) :num) ");")
+  # A non-nested strip increments done unconditionally before checking
+  # the cap. Keep one crossing for it. Inner latches check before debit.
+  (out "  int32_t room = nxls_cap_ - nxls_last_ - nxls_done_" (if (x :outer) " - 1" "") ";")
+  (out "  if (j >= 0 && step > 0 && j + step < end && room > 0) {")
+  # Limit by both the range and the reservation. The largest possible
+  # intermediate is INT32_MAX * (1 + INT32_MAX), less than 2^63.
+  (out "    int64_t stop = j + step * room;")
+  (out "    if (stop > end - step) stop = end - step;")
+  (out "    int32_t visits = 0;")
+  (out "    do { " (data x) "[j] = " (string (x :byte)) "; j += step; ++visits; } while (j < stop);")
+  (out "    nxls_done_ += visits;")
+  (out "    " i "l = j; " i " = (double)j;")
+  (out "  }")
+  (out "}\n#endif"))
+
+(defn- emit-scan [out x local]
+  (def i (local (x :i) :num))
+  (out "#ifndef BENDER_BYTE_STRIDES_NO_SCAN")
+  (out "{ /* Reserved byte comparison misses. */")
+  (out "  int64_t pos = nxls_key_(" i "), end = " (bound x) ";")
+  (out "  int32_t room = (nxls_cap_ - nxls_last_ - nxls_done_ - " (string (x :reach)) ") / " (string (x :charge)) ";")
+  (out "  if (pos >= 0 && pos + 16 < end && room >= 16) {")
+  (out "    int64_t stop = end - 1 < pos + room ? end - 1 : pos + room;")
+  (out "    int64_t at = pos;")
+  (out "    do {")
+  (out "      uint8x16_t hit = vceqq_u8(vld1q_u8(" (data x) " + at), vdupq_n_u8(" (string (x :byte)) "));")
+  (out "      uint8x8_t packed = vshrn_n_u16(vreinterpretq_u16_u8(hit), 4);")
+  (out "      uint64_t bits = vget_lane_u64(vreinterpret_u64_u8(packed), 0);")
+  (out "      if (bits) { at += __builtin_ctzll(bits) / 4; break; }")
+  (out "      at += 16;")
+  (out "    } while (at + 16 <= stop);")
+  # -0 is a valid key. With zero skipped visits preserve its original sign.
+  (out "    if (at != pos) {")
+  (out "      nxls_it_ = 1;")
+  (out "      nxls_done_ += (int32_t)(at - pos) * " (string (x :charge)) ";")
+  (out "      " i "l = at; " i " = (double)at;")
+  (out "    }")
+  (out "  }")
+  (out "}\n#endif"))
+
+(defn prepare
+  "Guard storage and bounds once at entry. Return a per-PC emitter or nil.
+   Each prefix replays its final visit before any possible publication."
+  [out p local]
+  (def paths (plan p))
+  (unless (empty? paths)
+    (out enabled)
+    (each pc (sort (keys paths))
+      (def x (paths pc))
+      (def b (string (x :buf)))
+      (def n (bound x))
+      (out "int64_t " n " = nxls_key_(" (local (x :end) :num) ");")
+      (out "if (!nxls_by" b "_ || !bender_checktype(s[" b "], BENDER_BUFFER) || !" (data x))
+      (out "    || (bender_unwrap_buffer(s[" b "])->gc.flags & BENDER_BUFFER_FLAG_NO_REALLOC)")
+      (out "    || " n " > nxls_n" b "_ || nxls_n" b "_ > bender_unwrap_buffer(s[" b "])->capacity) " n " = 0;")
+      (out "(void)" n ";"))
+    (out "#endif")
+    (fn [pc]
+      (when-let [x (paths pc)]
+        (out enabled)
+        (if (= :fill (x :kind)) (emit-fill out x local) (emit-scan out x local))
+        (out "#endif")))))
