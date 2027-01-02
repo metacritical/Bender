@@ -1,0 +1,46 @@
+(import bender.math.linalg :as la)
+(import bender.dl.parallel :as dp)
+(def rng (la/rng 17))
+(pp (la/threads))
+# %%
+# A data-dependent branch requires evaluating the first graph.
+(defn branch []
+  (def a (la/eval (la/graph (fn [] (la/mul (la/randn 8 :rng rng) 2)))))
+  (def offset (if (pos? (la/sum a)) 1 -1))
+  (la/add a offset))
+(la/stats-reset!)
+(pp [(la/to-array (branch)) (la/stats)])
+# %%
+# Specialize a graph factory on the shape and reuse matching graphs.
+(def plans @{})
+(defn plan [n]
+  (unless (plans n)
+    (put plans n (la/graph (fn [] (la/sum (la/randn n :rng rng))))))
+  (plans n))
+(each n [8 8 16 8] (pp [n (la/eval (plan n)) (length plans)]))
+# %%
+# Random inputs inside each function make a fresh draw on every replay.
+(defn input [stream] (la/randn 128 128 :rng stream))
+(defn chain [] (def x (input rng)) (la/add (la/mul x x) (la/mul x 2)))
+(def graph (la/graph chain))
+(pp [(dp/milliseconds chain 5) (dp/milliseconds (fn [] (la/eval graph)) 5)])
+# %%
+(def w (la/div (la/randn 128 128 :rng rng) (math/sqrt 128)))
+(defn layer [h] (la/matmul h w))
+(defn net [stream] (layer (layer (input stream))))
+# %%
+(def stream (la/rng 7))
+(def prepared (la/graph (fn [] (net stream))))
+(pp (la/std (la/sub (net (la/rng 7)) (la/eval prepared))))
+# %%
+(defn deep [r] (reduce (fn [h _] (layer h)) (input r) (range 8)))
+(def stack (la/graph (fn [] (deep stream))))
+(assert ((first (stack :outputs)) :linalg/node))
+(pp [(dp/milliseconds (fn [] (deep rng)) 3) (dp/milliseconds (fn [] (la/eval stack)) 3)])
+# %%
+# Evaluate repeated graphs with a single VM crossing, using the runtime
+# thread policy. No CUDA graph capture is required.
+(la/stats-reset!)
+(def fresh (la/rng 11))
+(def replay (la/map-eval (la/graph (fn [] (deep fresh))) 4 :threads 2))
+(pp [(la/shape replay) (la/stats) (la/std (la/sub (la/slice replay 0) (deep (la/rng 11))))])

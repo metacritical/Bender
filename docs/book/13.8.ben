@@ -1,0 +1,120 @@
+(import bender.dl.parallel :as dp)
+(import bender.dl.transformer :as tr)
+(import bender.dl.optim :as opt)
+(import bender.dl :as dl)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+# %%
+(def caps (la/devices))
+(pp [(la/threads) (get-in caps [:mps :available])])
+# %%
+(def cpu {:device :cpu :dtype :f64 :fallback :error})
+(def mps {:device :mps :dtype :f32 :fallback :error})
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn windows [size] (tr/byte-batches (string/slice text 0 140000) size 8 32 3))
+(def data (windows 4))
+(def batch (first data))
+(def p (tr/network 96 8 16 1 7))
+# %%
+(defn throughput [ms tokens] (/ (* 1000 tokens) ms))
+# %%
+(def opts {:lr 0.01 :beta1 0.9 :beta2 0.999 :eps 1e-8})
+(def objective (tr/objective 2))
+(defn step [state batch]
+  (def [loss grads] (objective (state :params) batch))
+  [(dl/adam-step state grads opts) {:loss loss}])
+(def start (dl/adam-init p))
+# %%
+# Include synchronization when reading a resident loss.
+(defn read-loss [result]
+  (def x ((last result) :loss))
+  (if (number? x) x (la/at (la/to x :cpu))))
+(defn profile [f state batch]
+  (def n (* 8 (length (batch :tokens))))
+  (def ms (dp/milliseconds (fn [] (read-loss (f state batch))) 5))
+  [ms (throughput ms n)])
+(def base (profile step start batch))
+(pp [:eager base])
+# %%
+# CPU Float64 uses eager graph AD; the MPS policy specializes a resident
+# Float32 graph for one batch shape when MPSGraph is available.
+(def prepared (dl/compile-step cpu step))
+# %%
+(def eager (step start batch))
+(def result (prepared start batch))
+(pp [(- (read-loss eager) (read-loss result))
+     (opt/norm (mapv la/sub ((first eager) :params) ((first result) :params)))])
+# %%
+(pp [:cpu (profile prepared start batch)])
+# %%
+# Measure the effect of rounding parameters through native Float32.
+(def single (mapv |(la/astype $ :f32) p))
+(def rounded (mapv |(la/astype $ :f64) single))
+(def reference (tr/forward p 2 batch))
+(pp (/ (opt/rms (la/sub reference (tr/forward rounded 2 batch))) (opt/rms reference)))
+# %%
+(defn accelerated []
+  (def f (dl/compile-step mps step))
+  (def state (dl/adam-init single))
+  (def loss (read-loss (f state batch)))
+  (pp [:mps (profile f state batch) :loss-difference (- loss (read-loss eager))]))
+# %%
+(if (get-in caps [:mps :available])
+  (try (accelerated) ([reason] (pp [:mps-unavailable reason])))
+  (pp [:mps-unavailable]))
+# %%
+(pp [:parameter-bytes (dp/bytes p) (dp/bytes single)])
+# %%
+(def large (first (windows 16)))
+(def larger (profile prepared start large))
+(pp larger)
+# %%
+(def forward-ms (dp/milliseconds (fn [] (tr/forward p 2 large)) 10))
+(pp forward-ms)
+# %%
+(pp [:forward-share (/ forward-ms (first larger))])
+# %%
+# Recompute from saved inputs and measure the extra forward pass.
+# This does not change the AD runtime's retention policy.
+(defn recompute []
+  (tr/forward p 2 large)
+  (prepared start large))
+(pp (dp/milliseconds recompute 5))
+# %%
+(defn split [batch span]
+  (defn rows [key] (tuple/slice (batch key) #@span))
+  {:tokens (rows :tokens) :valid (rows :valid) :targets (rows :targets)})
+(defn parallel [p batch]
+  (def parts (mapv |(split batch $) (dp/spans (length (batch :tokens)) 2)))
+  (defn valid [part] (reduce + 0 (mapv |(length (filterv identity $)) (part :valid))))
+  (def results (proc/map |(objective p $) parts {:workers 2 :chunk 1}))
+  (dp/aggregate results (mapv valid parts)))
+# %%
+(proc/lanes-start 2)
+(each b [batch large]
+  (def [loss dx] (objective p b))
+  (def [other dy] (parallel p b))
+  (pp [(- loss other) (opt/norm (mapv la/sub dx dy))
+       (dp/milliseconds (fn [] (parallel p b)) 3)]))
+(proc/lanes-stop)
+# %%
+(def flops (* 6 (reduce + 0 (mapv la/numel p))))
+(pp [:approx-gflops (/ (* flops (last larger)) 1e9)])
+# %%
+(defn learn [f]
+  (var state start)
+  (def losses @[])
+  (each b data
+    (def run (f state b))
+    (set state (first run))
+    (array/push losses (read-loss run)))
+  [losses (state :params)])
+(def runs (mapv learn [step prepared]))
+# %%
+(def held (first (tr/byte-batches (string/slice text 140000) 16 8 1 7)))
+(each [losses model] runs
+  (pp [(mapv losses [0 7 15 31]) (tr/loss model 2 held)]))
+# %%
+# Event attribution uses measured whole steps; no per-kernel GPU timer.
+(each [ms speed] [base larger] (pp [speed :ms-per-8192-tokens (/ 8192000 speed)]))

@@ -41,6 +41,24 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Parallel training
+
+`bender.dl.parallel` adapts a CPU objective to independent batches with
+`dp/objective`. Start a worker pool with `proc/lanes-start` and stop it
+after the last call. With no pool, `proc/map` executes sequentially.
+Each worker receives copies, including the captured model. Keep the
+objective independent of mutable global state. See the [worker API](https://github.com/metacritical/Bender/blob/master/docs/parallel-map.md)
+for transport restrictions. Gradients are weighted by the number of
+examples in each shard. For variable-length sequences, provide counts of
+valid targets to `dp/aggregate`.
+
+`dp/ring-sum` simulates messages and reports entries sent by each rank.
+`dp/sharded-init` partitions a packed column of CPU Float64 parameters and
+their Adam moments. Use `dp/sharded-step` with a reduced gradient and
+`dp/gather` to rebuild the full parameter vector. These are in-process
+algorithms. [Chapter 13](b2l-13.md) distinguishes calculated payloads,
+worker timings and accelerator measurements.
+
 ## Gated recurrences
 
 `bender.dl.gated` provides LSTM, GRU and minimal GRU transitions.

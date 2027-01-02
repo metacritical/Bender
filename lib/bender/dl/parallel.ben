@@ -1,0 +1,133 @@
+# CPU data parallelism and in-process collective algorithms for the book.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+
+(defn milliseconds
+  "Warm once and report mean wall time per synchronous call in milliseconds.
+  A device operation must finish its readback inside f."
+  [f iterations]
+  (assert (and (int? iterations) (pos? iterations)))
+  (f)
+  (def start (os/clock :monotonic))
+  (repeat iterations (f))
+  (* (/ 1000 iterations) (- (os/clock :monotonic) start)))
+
+(defn bytes
+  "Logical tensor payload in bytes. Counts repeated views separately."
+  [params]
+  (reduce + 0 (mapv |(* (la/numel $) (case (la/dtype $) :f64 8 :f32 4)) params)))
+
+(defn spans
+  "Split n items into k contiguous nonempty half-open index intervals."
+  [n k]
+  (assert (and (int? n) (int? k) (<= 1 k n)))
+  (defn offset [i] (+ (* i (div n k)) (min i (mod n k))))
+  (mapv |[(offset $) (offset (inc $))] (range k)))
+
+(defn shard
+  "Split a supervised [features labels] batch by rows. Return compact
+  CPU copies so each worker receives only its own training examples."
+  [[x y] k]
+  (assert (= (first (la/shape x)) (length y)))
+  (defn piece [[start end]]
+    (def rows (la/slice x [start end]))
+    [(la/from-array (la/to-array rows) #@(la/shape rows) :dtype (la/dtype x))
+     (tuple/slice y start end)])
+  (mapv piece (spans (length y) k)))
+
+(defn ring-sum
+  "Simulate synchronous reduce-scatter and all-gather over equal-length
+  vectors. Return a sum on every rank and actual element counts sent
+  per rank, including uneven chunks. No network operations."
+  [xs]
+  (def k (length xs))
+  (def n (length (first xs)))
+  (def bounds (spans n k))
+  (assert (all |(= (length $) n) xs))
+  (defn split [x] (array #@(mapv |(tuple/slice x #@$) bounds)))
+  (def chunks (mapv split xs))
+  (def sent (array/new-filled k 0))
+  (each gather [false true]
+    (for s 0 (dec k)
+      (defn send [i]
+        (def j (mod (+ k (- i s) (if gather 1 0)) k))
+        (def msg ((chunks i) j))
+        (put sent i (+ (sent i) (length msg)))
+        [(mod (inc i) k) j msg])
+      (def messages (mapv send (range k)))
+      (each [i j msg] messages
+        (put (chunks i) j (if gather msg (mapv + ((chunks i) j) msg))))))
+  {:sums (mapv |(reduce (fn [a b] [#@a #@b]) [] $) chunks) :sent (vec sent)})
+
+(defn aggregate
+  "Combine local [mean loss, mean gradients] by positive example or
+  valid-token counts. All parameter vectors must have identical shapes."
+  [results sizes]
+  (assert (and (= (length results) (length sizes)) (pos? (length sizes)) (all pos? sizes)))
+  (def total (reduce + 0 sizes))
+  (def shapes (mapv la/shape (last (first results))))
+  (var loss 0)
+  (var grads nil)
+  (eachp [i [value dx]] results
+    (assert (deep= shapes (mapv la/shape dx)))
+    (def weight (/ (sizes i) total))
+    (+= loss (* value weight))
+    (def part (mapv |(la/mul $ weight) dx))
+    (set grads (if grads (mapv la/add grads part) part)))
+  [loss grads])
+
+(defn objective
+  "Adapt an independent, serializable CPU objective to supervised data
+  parallelism. The caller owns proc/lanes-start and proc/lanes-stop.
+  With no active lanes proc/map runs sequentially. Gradients return in
+  rank order and are reduced by the calling VM."
+  [f workers]
+  (assert (and (int? workers) (<= 1 workers 64)))
+  (fn [params batch]
+    (def parts (shard batch workers))
+    (def results (proc/map (fn [part] (f params part)) parts {:workers workers :chunk 1}))
+    (aggregate results (mapv |(length (last $)) parts))))
+
+(defn flatten-params
+  "Pack a vector of concrete CPU Float64 tensors into one column."
+  [params]
+  (each x params (assert (and (= :cpu (la/device x)) (= :f64 (la/dtype x)))))
+  (la/vcat #@(mapv |(la/reshape $ -1 1) params)))
+
+(defn restore
+  "Rebuild a vector of tensors from a packed column and a shape vector."
+  [column shapes]
+  (var start 0)
+  (defn unpack [shape]
+    (def end (+ start (reduce * 1 shape)))
+    (def x (la/reshape (la/slice column [start end]) #@shape))
+    (set start end)
+    x)
+  (def params (mapv unpack shapes))
+  (assert (deep= (la/shape column) [start 1]))
+  params)
+
+(defn split-column
+  "Disjoint copies of a packed parameter or gradient column."
+  [column ranks]
+  (def n (la/numel column))
+  (assert (deep= (la/shape column) [n 1]))
+  (mapv |(la/from-array (la/to-array (la/slice column $)) (- ($ 1) ($ 0)) 1)
+        (spans n ranks)))
+
+(defn sharded-init
+  "Partition parameters and both Adam moments across logical CPU ranks."
+  [params ranks]
+  (mapv dl/adam-init (split-column (flatten-params params) ranks)))
+
+(defn gather
+  "Collect logical ranks' parameter shards in the original shape order."
+  [states shapes]
+  (restore (la/vcat #@(mapv |($ :params) states)) shapes))
+
+(defn sharded-step
+  "Apply Adam independently to disjoint shards of a reduced gradient."
+  [states grads options]
+  (def pieces (split-column (flatten-params grads) (length states)))
+  (mapv (fn [s dx] (dl/adam-step s dx options)) states pieces))

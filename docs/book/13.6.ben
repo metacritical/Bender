@@ -1,0 +1,67 @@
+(import bender.dl.parallel :as dp)
+(import bender.dl.cnn :as cnn)
+(import bender.dl.optim :as opt)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+# %%
+# Run independent local objectives in Bender worker lanes. Each call
+# includes worker setup, serialization and a reduction on the caller.
+(def workers [1 2 4])
+# %%
+(proc/lanes-start 4)
+(pp (proc/map (fn [i] [i (* i i)]) workers {:workers 3 :chunk 1}))
+# %%
+(def net (cnn/network 7 1 [[:conv 4 3 2 1] :relu
+    [:add [] [[:conv 4 3 1 1] :relu [:conv 4 3 1 1]]] :relu
+    :flatten [:conv 10 1 1 0]] 7))
+# %%
+(def [train held] (cls/fashion-small "fashion.bin" 128))
+(def p (net :params))
+(def f (cnn/objective net))
+# %%
+(defn train-step [k batch]
+  (def result (opt/train (opt/init p :sgd) (dp/objective f k) [batch] (fn [_] 0.1)))
+  (result :params))
+# %%
+(defn batch [b] (first (cls/batches train b)))
+(defn setup [k b] [(dp/objective f k) (batch b)])
+# %%
+(defn deviation [k]
+  (def data (batch 31))
+  (opt/norm (mapv la/sub (train-step 1 data) (train-step k data))))
+(pp (mapv deviation workers))
+# %%
+(defn traffic [k] (* 2 (/ (dec k) k) (dp/bytes p)))
+(pp (mapv traffic workers))
+# %%
+(def [step data] (setup 2 32))
+(pp [(first (step p data)) (cnn/accuracy (assoc net :params (train-step 2 data)) held)])
+# %%
+(defn time-ms [k b]
+  (def [objective data] (setup k b))
+  (dp/milliseconds (fn [] (objective p data)) 3))
+# %%
+# Model a ring separately; proc/map actually sends results to the caller.
+(def payload (la/to-array (dp/flatten-params p)))
+(defn ring [k] (dp/ring-sum (array/new-filled k payload)))
+# %%
+(each k [2 4] (pp [k ((ring k) :sent) (dp/milliseconds (fn [] (ring k)) 5)]))
+# %%
+(def weak (mapv |(time-ms $ (* $ 8)) workers))
+(pp weak)
+# %%
+(def strong (mapv |(time-ms $ 32) workers))
+(spit "scaling.svg" (plot/line workers [strong weak] :legend ["32 total" "8 per worker"]
+                   :xlabel "CPU workers" :ylabel "Milliseconds per gradient"))
+# %%
+(defn profile [k]
+  (def parts (dp/shard data k))
+  (def outputs (mapv |(f p $) parts))
+  (def sizes (mapv |(length (last $)) parts))
+  [(time-ms k 32) (dp/milliseconds (fn [] (dp/aggregate outputs sizes)) 5)])
+# %%
+(pp (mapv profile workers))
+# %%
+(each k workers (pp [k (/ (first strong) (strong (index-of k workers)))]))
+(proc/lanes-stop)

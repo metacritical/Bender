@@ -1,0 +1,15 @@
+(import bender.math.linalg :as la)
+(import bender.dl.parallel :as dp)
+# CPU copy bandwidth with a non-contiguous input that forces a copy.
+(def x (la/t (la/randn 512 512 :dtype :f32 :rng (la/rng 4))))
+(def ms (dp/milliseconds (fn [] (la/contiguous x)) 5))
+(pp [:cpu (/ (* 2 (dp/bytes [x])) (* ms 1e6)) "GB/s"])
+# %%
+# Bender exposes explicit transfers. On unified memory devices these
+# timings include API overhead and are not a measure of PCIe throughput.
+(def packed (la/contiguous x))
+(each dev [:metal :mps]
+  (if (get-in (la/devices) [dev :available])
+    (let [roundtrip (fn [] (la/to (la/to packed dev) :cpu))]
+      (pp [dev (dp/milliseconds roundtrip 5) "ms round trip"]))
+    (pp [dev :unavailable])))

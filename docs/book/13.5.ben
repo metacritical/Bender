@@ -1,0 +1,74 @@
+(import bender.dl.parallel :as dp)
+(import bender.dl.optim :as opt)
+(import bender.dl.cnn :as cnn)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(pp (la/devices))
+# %%
+# Use two CPU ranks for the collective algorithms. GPU drivers are optional.
+(def ranks 2)
+(def [train held] (cls/fashion-small "fashion.bin" 128))
+# %%
+(def net (cnn/network 7 1 [:flatten [:conv 10 1 1 0]] 7))
+(def p (net :params))
+(def loss (cnn/objective net))
+# %%
+(def shards (dp/shard train ranks))
+(pp (mapv |(la/shape (first $)) shards))
+# %%
+(defn broadcast [p n]
+  (def shapes (mapv la/shape p))
+  (mapv (fn [_] (dp/restore (dp/flatten-params p) shapes)) (range n)))
+(def replicas (broadcast p ranks))
+# %%
+(defn allreduce [xs]
+  (def sum-x (reduce la/add (first xs) (drop 1 xs)))
+  (broadcast [sum-x] (length xs)))
+(pp (mapv |(la/to-array (first $)) (allreduce [(la/ones 1 2) (la/fill 2 1 2)])))
+# %%
+(defn distributed [models batch]
+  (def parts (dp/shard batch (length models)))
+  (dp/aggregate (mapv loss models parts) (mapv |(length (last $)) parts)))
+# %%
+(def minibatch (first (cls/batches train 63 (math/rng 3))))
+(def reference (loss p minibatch))
+(def split (distributed replicas minibatch))
+(pp [(- (first reference) (first split)) (opt/norm (mapv la/sub (last reference) (last split)))])
+# %%
+(def ring dp/ring-sum)
+(pp (ring [[1 2 3 4] [5 6 7 8] [9 10 11 12]]))
+# %%
+(def rng (la/rng 7))
+(defn vectors [n k] (mapv (fn [_] (la/to-array (la/randn n :rng rng))) (range k)))
+(def xs (vectors 257 4))
+(def reduced-xs (ring xs))
+(def expected (reduce (fn [a b] (mapv + a b)) (first xs) (drop 1 xs)))
+(pp (mapv |(reduce max 0 (mapv math/abs (mapv - expected $))) (reduced-xs :sums)))
+# %%
+(defn ring-time [n k]
+  (def inputs (vectors n k))
+  (def result (ring inputs))
+  [(dp/milliseconds (fn [] (ring inputs)) 3) (mapv |(* 8 $) (result :sent))])
+(pp (ring-time 1024 4))
+# %%
+(def gradients (mapv |(last (loss p $)) shards))
+(def payloads (mapv |(la/to-array (dp/flatten-params $)) gradients))
+(pp [(mapv dp/bytes gradients) ((ring payloads) :sent)])
+# %%
+(defn local [] (mapv loss replicas shards))
+(pp (dp/milliseconds local 5))
+# %%
+(defn synced [] (distributed replicas train))
+(pp (dp/milliseconds synced 5))
+# %%
+(defn fit [k batch-size]
+  (def f (dp/objective loss k))
+  (def result (opt/train (opt/init p :sgd) f (cls/batches train batch-size) (fn [_] 0.2)))
+  (cnn/accuracy (assoc net :params (result :params)) held))
+# %%
+# The worker pool belongs to the program, not the objective.
+(proc/lanes-start ranks)
+(each k [1 2] (pp [k (fit k 32)]))
+# %%
+(each size [16 32 64] (pp [size (dp/milliseconds (fn [] (fit 2 size)) 2)]))
+(proc/lanes-stop)

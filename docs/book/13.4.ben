@@ -1,0 +1,64 @@
+(import bender.dl.transformer :as tr)
+(import bender.dl.parallel :as dp)
+(import bender.math.linalg :as la)
+(def gib (math/pow 2 30))
+# %%
+# Token and position tables, separate output weights, four maps per
+# attention block and a 4x expansion. Count weights without allocating.
+(defn parameters [v context width depth] (+ (* (+ (* 2 v) context) width) (* 12 depth width width)))
+(def N (parameters 50257 1024 2048 18))
+(pp [N (/ (* 16 N) gib)])
+# %%
+# Count retained tensor payloads explicitly. Views are counted logically.
+(def p (tr/network 96 8 8 1 4))
+(pp [(dp/bytes p) (* 8 (parameters 96 8 8 1))])
+# %%
+(defn activation-bytes [width depth vocab bytes]
+  # Assume 12 hidden widths of intermediate values per layer plus logits.
+  [(* 12 width depth bytes) (* vocab bytes)])
+(pp (activation-bytes 2048 18 50257 4))
+# %%
+(def data (first (tr/byte-batches "a small sequence for measuring memory" 4 8 1 8)))
+(def logits (tr/forward p 2 data))
+(pp (dp/bytes [logits]))
+# %%
+(defn payload [p data]
+  (def [loss grads] ((tr/objective 2) p data))
+  {:loss loss :weights (dp/bytes p) :gradients (dp/bytes grads) :moments (* 2 (dp/bytes p))})
+(pp (payload p data))
+# %%
+(defn events [p data]
+  (def sizes (payload p data))
+  (def output (dp/bytes [(tr/forward p 2 data)]))
+  [(sizes :weights) (sizes :moments) output (sizes :gradients) (- output)])
+# %%
+# A modeled live set, excluding temporaries and allocator metadata.
+(var live 0)
+(def curve (mapv (fn [delta] (+= live delta) live) (events p data)))
+(pp [curve (reduce max 0 curve)])
+# %%
+(each bytes [2 4 8] (pp [bytes (activation-bytes 2048 18 50257 bytes)]))
+# %%
+(def rng (la/rng 17))
+(defn bench [n dtype dev]
+  (def x (la/to (la/randn n n :rng rng :dtype dtype) dev))
+  (dp/milliseconds (fn [] (la/to (la/matmul x x) :cpu)) 5))
+# %%
+(defn gflops [n ms] (/ (* 2 n n n) (* ms 1e6)))
+(each dtype [:f32 :f64] (pp [dtype (gflops 256 (bench 256 dtype :cpu))]))
+# %%
+# Benchmark only supported Float32 product backends; readback is timed.
+(each dev [:metal :mps]
+  (when (get-in (la/devices) [dev :available]) (pp [dev (gflops 256 (bench 256 :f32 dev))])))
+# %%
+(defn token-budget [bytes]
+  (def available (- (* 24 gib) (* 16 N)))
+  (math/floor (/ available (reduce + 0 (activation-bytes 2048 18 50257 bytes)))))
+(pp (mapv token-budget [2 4 8]))
+# %%
+# A recomputation boundary: retain token IDs and the immutable weights.
+(defn rebuild [] (tr/forward p 2 data))
+(pp [(dp/bytes [logits]) (dp/milliseconds rebuild 5)])
+# %%
+(pp (deep= (la/to-array logits) (la/to-array (rebuild))))
+(pp (dp/milliseconds (fn [] ((tr/objective 2) p data)) 5))

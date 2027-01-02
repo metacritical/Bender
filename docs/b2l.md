@@ -23,7 +23,8 @@ In the preface, [Preliminaries](b2l-01.md), [Linear Regression](b2l-02.md),
 [Computation](b2l-05.md), [Convolutional Neural Networks](b2l-06.md),
 [Modern Convolutional Neural Networks](b2l-07.md), [Sequence Models](b2l-08.md),
 [Optimization Algorithms](b2l-09.md), [Attention](b2l-10.md),
-[Transformers](b2l-11.md) and [State Space Models](b2l-12.md) the
+[Transformers](b2l-11.md), [State Space Models](b2l-12.md) and
+[Computational Performance](b2l-13.md) the
 notebook cells also have Bender tabs. Download the program from the first
 cell of each section. Run it in a fresh directory: the programs write
 their own CSV or SVG files. Each section shares definitions across cells.
@@ -72,6 +73,10 @@ Chapter 12 trains small [gated networks](ml.md#gated-recurrences) and
 compares recurrent and chunked computations. Its state space studies use
 real diagonal filters. The selective and hybrid experiments fit classifiers
 on fixed features; their scores describe those readouts.
+Chapter 13 measures [CPU workers and tensor graphs](ml.md#parallel-training)
+and tries Metal and MPS where available. It simulates ring messages and
+optimizer sharding locally. Timings on this site describe the build host.
+Download a section to measure your own machine.
 The original framework notebooks follow their own sequence and include
 larger training runs, datasets and hardware requirements. The graphs in
 [Calculus](b2l-01.md#1-4-calculus), [Positional Information](b2l-10.md#10-4-positional-information),

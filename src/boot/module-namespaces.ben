@@ -32,6 +32,7 @@
    "bender.dl.encoder" "bender/dl/encoder"
    "bender.dl.moe" "bender/dl/moe"
    "bender.dl.optim" "bender/dl/optim"
+   "bender.dl.parallel" "bender/dl/parallel"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})
 

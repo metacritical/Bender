@@ -1,0 +1,69 @@
+(import bender.dl.parallel :as dp)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def time-ms dp/milliseconds)
+(def rng (la/rng 13))
+# %%
+(defn matrix [n] (la/randn n n :rng rng :dtype :f32))
+(def sample (matrix 128))
+(def device (la/choose-matmul-device sample sample))
+(pp [device (la/threads)])
+# %%
+(def x (la/ones 128 128 :dtype :f32))
+(pp (time-ms (fn [] (la/add x 1)) 10))
+# %%
+# Include the product readback on accelerators, with inputs already placed.
+(defn benchmark [n dev]
+  (def a (la/to (matrix n) dev))
+  (def b (la/to (matrix n) dev))
+  (time-ms (fn [] (la/to (la/matmul a b) :cpu)) 5))
+(pp (benchmark 256 device))
+# %%
+# A hypothetical 10 TFLOP/s, 100 GB/s machine for the roofline.
+(defn bound [flops bytes] (min 1e13 (* 1e11 (/ flops bytes))))
+(pp (bound (* 2 256 256 256) (* 12 256 256)))
+# %%
+(defn bandwidth [f bytes] (/ bytes (* 1e6 (time-ms f 5))))
+(pp (bandwidth (fn [] (la/add x 1)) (* 2 (dp/bytes [x]))))
+# %%
+(defn gelu [x]
+  (def z (la/mul 0.8 (la/add x (la/mul 0.04 (la/mul x (la/mul x x))))))
+  (def h (la/from-array (mapv math/tanh (la/to-array z)) #@(la/shape z) :dtype :f32))
+  (la/mul (la/mul 0.5 x) (la/add 1 h)))
+(pp [(time-ms (fn [] (la/add x 1)) 3) (time-ms (fn [] (gelu x)) 3)])
+# %%
+(def sizes [32 64 128 256 512])
+(def times (mapv |(benchmark $ device) sizes))
+# %%
+(defn throughput [n ms] (/ (* 2 n n n) (* ms 1e9)))
+(def measured (mapv throughput sizes times))
+(def limits (mapv |(/ (bound (* 2 $ $ $) (* 12 $ $)) 1e12) sizes))
+(spit "roofline.svg" (plot/line sizes [measured limits] :legend ["Measured" "Hypothetical"]
+                       :xlabel "Side" :ylabel "TFLOP/s"))
+# %%
+(each row (mapv tuple sizes times measured) (pp row))
+# %%
+(def a (matrix 128))
+(defn multiply [x] (la/matmul x a))
+(pp (time-ms (fn [] (multiply a)) 10))
+# %%
+(defn mlp [x] (multiply (gelu (multiply x))))
+(pp (la/shape (mlp a)))
+# %%
+# Measure explicit stages and runtime crossings. Each timing is isolated;
+# these CPU totals do not measure the duration of individual GPU kernels.
+(defn profile [f input]
+  (la/stats-reset!)
+  (def y (f input))
+  (def counters (la/stats))
+  [y (time-ms (fn [] (f input)) 3) counters])
+# %%
+(defn report [stages]
+  (var h a)
+  (each [name f] stages
+    (def [y ms counters] (profile f h))
+    (pp [name ms counters])
+    (set h y)))
+(report [[:project multiply] [:gelu gelu] [:project multiply]])
+# %%
+(report [[:end-to-end mlp]])

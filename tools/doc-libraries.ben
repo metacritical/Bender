@@ -33,6 +33,7 @@
    ["bender.dl.encoder" "enc" nil "Bidirectional self-attention, cross-attention and patch sequences."]
    ["bender.dl.moe" "moe" nil "Sparse token routing, expert updates and load balancing."]
    ["bender.dl.optim" "opt" nil "Functional parameter updates, schedules and training traces."]
+   ["bender.dl.parallel" "dp" nil "CPU data parallelism, gradient reduction and state sharding."]
    ["bender.ui" "ui" nil
     "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 
