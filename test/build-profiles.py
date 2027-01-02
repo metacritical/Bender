@@ -37,6 +37,7 @@ def check_settings(source):
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
                    BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_RETAIN='1', BENDER_WPO_I32_PACKED_BANKS='1',
                    BENDER_WPO_I32_REVERSE_RUNS='1', BENDER_WPO_I32_ROTATION_TRACES='1',
+                   BENDER_WPO_I32_LOOKAHEAD='1',
                    BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
         expected = dict(defaults, BENDER_WPO_AOT_MACHINE_ARM64='0')
@@ -57,6 +58,7 @@ def check_settings(source):
     assert disabled['BENDER_WPO_I32_PACKED_BANKS'] == '0'
     assert disabled['BENDER_WPO_I32_REVERSE_RUNS'] == '0'
     assert disabled['BENDER_WPO_I32_ROTATION_TRACES'] == '0'
+    assert disabled['BENDER_WPO_I32_LOOKAHEAD'] == '0'
     assert disabled['BENDER_WPO_STATE_CHAIN'] == disabled['BENDER_WPO_STATE_REPEAT'] == '0'
     assert disabled['BENDER_WPO_STATE_CARRY'] == '0'
     promoted = {'BENDER_WPO_' + k: '1' for k in ['GLOBAL_ARRAYS', 'SLICE_HIT', *captured, *private]}

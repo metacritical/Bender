@@ -251,7 +251,7 @@
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_updates, nx_retained_shifts;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_packed, nx_retained_windows, nx_retained_rotations;
-static BENDER_THREAD_LOCAL uint64_t nx_retained_traces;
+static BENDER_THREAD_LOCAL uint64_t nx_retained_traces, nx_retained_hits, nx_retained_attempts;
 static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
           nx_retained_regions, nx_retained_calls);
@@ -261,6 +261,7 @@ static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained windows=%" PRIu64 "\n", nx_retained_windows);
   fprintf(stderr, "wpo-retained rotations=%" PRIu64 "\n", nx_retained_rotations);
   fprintf(stderr, "wpo-retained traces=%" PRIu64 "\n", nx_retained_traces);
+  fprintf(stderr, "wpo-retained predictions=%" PRIu64 " hits=%" PRIu64 "\n", nx_retained_attempts, nx_retained_hits);
 }
 #endif
 static inline int nx_retained_number(Bender value) {
@@ -304,8 +305,8 @@ static inline double nx_retained_operand(Bender value) {
                          (not (empty? (ranges :guards))))
                 (banks/select proof narrow temps ranges flows writer-plan full)))
   (def aux (get window :array))
-  (def paths (when (= "1" (os/getenv "BENDER_WPO_I32_ROTATION_TRACES"))
-               (traces/select proof packed window narrow ranges)))
+  (def paths (when (= "1" (os/getenv "BENDER_WPO_I32_ROTATION_TRACES")) (traces/select proof packed window narrow ranges)))
+  (def prediction (banks/lookahead out name packed paths))
   (defn iv [s] (string "idx_" s))
   (out "NX_WPO_UNBOXED_NOINLINE static int32_t " name
        "(BenderFiber *f, BenderFuncDef *d, Bender *s, Bender callee, BenderNativePollCache *cache) {")
@@ -344,14 +345,14 @@ static inline double nx_retained_operand(Bender value) {
   (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return " start ";")
   (batches/borrow out start)
   (when window (batches/begin out window start (proof :slots)))
-  (when packed (banks/begin out src))
+  (when packed (banks/begin out src name prediction dest))
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_regions;\n#endif")
   (out "r" start ":;")
   (when window (batches/settle out))
   (out "  resume = " start ";")
   (when (= 'ldu (load :op))
     (out "  if (binding->u64 != callee.u64) goto publish;"))
-  (when packed (banks/invoke out (site :fn) dest src))
+  (when packed (banks/invoke out (site :fn) dest src name prediction aux))
   (out "  if (!" (site :fn) "_retained(" dest ", " src
        ", banks[active == 0], decoded, cache, &ticks, &result)) goto publish;")
   (out "  NX_RETAIN_CONSUME(ticks);")

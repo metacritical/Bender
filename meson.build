@@ -794,6 +794,7 @@ install_data(
   'tools/wpo/packed-banks.ben',
   'tools/wpo/packed-runs.ben',
   'tools/wpo/rotation-traces.ben',
+  'tools/wpo/packed-lookahead.ben',
   'tools/wpo/state-chain.ben', 'tools/wpo/state-repeat.ben', 'tools/wpo/state-first-match.ben',
   'tools/wpo/early-machine-predicates.ben',
   'tools/wpo/early-machine-copies.ben',

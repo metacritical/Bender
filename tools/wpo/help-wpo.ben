@@ -43,6 +43,7 @@
    ["BENDER_WPO_I32_PACKED_BANKS" "1" "With I32_BOUNDS and I32_RETAIN, keep short byte arrays packed across guarded rotations and complete writes on ARM64 Clang."]
    ["BENDER_WPO_I32_REVERSE_RUNS" "1" "Group dependent interval reversals with a fixed terminal lane under I32_PACKED_BANKS."]
    ["BENDER_WPO_I32_ROTATION_TRACES" "1" "Compose short checked rotation paths under I32_PACKED_BANKS (experimental)."]
+   ["BENDER_WPO_I32_LOOKAHEAD" "1" "Interleave two independent packed writers under I32_ROTATION_TRACES (experimental)."]
    ["BENDER_WPO_I32_ENTRY" "1" "Check integer writer prerequisites once when entering the helper."]
    ["BENDER_WPO_I32_EXACT" "1" "Require exact signed integer values for selected array writers."]
    ["BENDER_WPO_I32_FORWARD" "1" "Forward eligible integer array writes through checked calls."]

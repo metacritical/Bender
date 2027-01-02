@@ -4,6 +4,7 @@
 (import ./packed-reverse :as reverse)
 (import ./slot-induction-bounds :as bounds)
 (import ./retain-batches :as batches)
+(import ./packed-lookahead :as ahead)
 
 (defn- need [ok] (unless ok (error :packed-banks)))
 
@@ -57,10 +58,16 @@
       (def p (assoc writer :retain-i32 true))
       (def variant (reverse/select p full (bounds/select p full)))
       (need (get variant :copy-only))
-      (caller proof narrow temps ranges flows))
+      (assoc (caller proof narrow temps ranges flows) :writer p :variant variant))
     ([_] nil)))
 
-(defn begin [out src]
+(defn lookahead [out name packed paths]
+  (when (and paths (= "1" (os/getenv "BENDER_WPO_I32_LOOKAHEAD")))
+    (when-let [p (ahead/select (packed :writer) (packed :variant) paths)]
+      (ahead/helper out name p)
+      p)))
+
+(defn begin [out src name prediction dest]
   (out reverse/guard)
   (out "  /* Retained packed banks: the decoded prefix is padded to 16. */")
   (out "  uint8_t bytes[16];")
@@ -68,12 +75,14 @@
   (out "  for (int i = 0; i < 16; ++i) { bits |= (uint32_t)decoded[i]; bytes[i] = (uint8_t)decoded[i]; }")
   (out "  int packed = " src "->count <= 16 && bits <= 255u;")
   (out "  uint8x16_t source = vld1q_u8(bytes), last = source;")
+  (when prediction (ahead/begin out name prediction dest))
   (out "#endif"))
 
-(defn invoke [out fn-name dest src]
+(defn invoke [out fn-name dest src name prediction aux]
   (out reverse/guard)
   (out "  if (packed) {")
   (out "    uint8x16_t staged;")
+  (when prediction (ahead/invoke out name prediction dest aux))
   (out "    if (!" fn-name "_retained_packed(" dest ", " src
        ", &ticks, &result, source, &staged) || !NX_RETAIN_ROOM(ticks)) goto publish;")
   (out "    last = staged;")

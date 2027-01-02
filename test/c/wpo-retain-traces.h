@@ -8,6 +8,12 @@ typedef struct {
     uint64_t calls, rotations, updates;
 } RotationState;
 
+#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__clang__) && \
+    !defined(__AARCH64EB__) && !defined(BENDER_RETAIN_NO_LOOKAHEAD)
+#define CHECK_LOOKAHEAD
+#include "wpo-retain-lookahead.h"
+#endif
+
 static void check_traces(BenderTuple pair) {
     BenderFunction *caller = bender_unwrap_function(pair[0]);
     BenderFunction *leaf = bender_unwrap_function(pair[1]);
@@ -31,6 +37,9 @@ static void check_traces(BenderTuple pair) {
     bender_vm.quantum_dormant = 0;
     Bender *s = f->data + f->frame;
     unsigned cases = 0, late = 0, capped = 0;
+#ifdef CHECK_LOOKAHEAD
+    check_lookahead();
+#endif
     for (int n = 2; n <= 17; ++n) {
         for (int variant = 0; variant < 18; ++variant) {
             for (int budget = 1; budget <= 257; ++budget) {
@@ -96,6 +105,18 @@ static void check_traces(BenderTuple pair) {
 #endif
     printf("PASS composed rotations: %u cases, %llu paths, %u short exits, %u capped\n",
            cases, (unsigned long long)nx_retained_traces, late, capped);
+#ifdef CHECK_LOOKAHEAD
+    assert(nx_retained_attempts);
+#ifdef WRONG_PREDICTION
+    assert(!nx_retained_hits);
+#else
+    assert(nx_retained_hits && nx_retained_hits < nx_retained_attempts);
+#endif
+#else
+    assert(!nx_retained_hits && !nx_retained_attempts);
+#endif
+    printf("PASS revalidation: %llu attempts, %llu hits\n",
+           (unsigned long long)nx_retained_attempts, (unsigned long long)nx_retained_hits);
     assert(!feclearexcept(FE_ALL_EXCEPT));
     f->native_stack = f->native_stack_base = NULL;
     f->native_stack_size = 0;

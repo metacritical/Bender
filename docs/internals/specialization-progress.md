@@ -1145,3 +1145,39 @@ On ARM64 it compares the emitted region with its control across 74,016
 cases per configuration, including short budgets, backedge exhaustion,
 short arrays, failed decodes and overflow. On x86-64 it checks fallback.
 AI-authored by OpenAI GPT-6.3 Astra.
+
+### Interleaved packed writers (opt-in)
+
+With the rotation settings above, `BENDER_WPO_I32_LOOKAHEAD=1` lets
+[the planner](../../tools/wpo/packed-lookahead.ben) issue a second
+independent calculation alongside the current one on little-endian ARM64
+Clang. It requires a complete copy followed by a proved sequence of
+prefix reversals, an endpoint read from a fixed lane, constant-stride
+integer counters with immediate seeds, and a return of one such counter.
+All 16 source lanes must index the destination. A counter condition from
+a rotation path predicts the next input. No program name, input constant
+or call frequency participates in selection.
+
+Each calculation stops advancing when its endpoint reaches zero. The
+helper tries at most eight groups of four steps. It accounts separately
+for copies, array calls, exchanges and outer latches, retaining the
+128-backedge limit for each writer. It can abandon both calculations
+and retry the original writer. The second output is private and lasts
+only until the next invocation in this region. Reuse requires the same
+callee, equality of **all** input bytes and sufficient live scheduler
+budget. The ordinary caller executes between writes, so observations,
+exits, published arrays and charges occur in program order. Define
+`BENDER_RETAIN_NO_LOOKAHEAD` in generated C for the independent control.
+
+Use the same clean ARM64 build and prerequisites as the rotation test:
+
+```sh
+build/bender --no-jit test/suite-wpo-packed-lookahead.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32
+```
+
+The linked test checks 65,536 pairs against two separate writers and
+replays 74,016 caller states per configuration, including a deliberately
+incorrect prediction, disabled lookahead, disabled caller windows and
+address/undefined-behavior sanitizers. The probe counts matching inputs
+before the final poll check. AI-authored by OpenAI GPT-6.3 Astra.

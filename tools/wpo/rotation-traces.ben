@@ -51,7 +51,9 @@
   (guard st (string after " >= INT32_MIN && " after " <= INT32_MAX"))
   (put (st :writes) i after)
   (put (st :regs) (change :old) [:counter after])
-  (put (st :regs) (change :result) [:test (string after " " (change :cmp) " " (change :limit))])
+  (def test (string after " " (change :cmp) " " (change :limit)))
+  (put (st :regs) (change :result) [:test test])
+  (put st :hint [i test])
   (put st :updates (inc (st :updates)))
   (charge st 2 0))
 
