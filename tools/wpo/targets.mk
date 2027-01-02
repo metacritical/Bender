@@ -165,6 +165,11 @@ endif
 test-build-profiles: test-build-help $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/build-profiles.py
 
+.PHONY: test-aot-closed
+test-aot-closed: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) --no-jit test/suite-aot-closed.ben
+	$(PYTHON) -B test/aot-closed.py
+
 .PHONY: test-build-libraries
 test-build-libraries: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/build-libraries.py

@@ -25,3 +25,12 @@
   # the emitted lookup list; preserve the original alias choices.
   (when (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")) (sort names))
   names)
+
+(defn emit [out regnames]
+  (buffer/push-string out "static const char *bender_aot_names[] = {\n")
+  (each nm regnames
+    (when (and (not (string/find "\"" nm)) (not (string/find "\\" nm)))
+      (buffer/push-string out (string "  \"" nm "\",\n"))))
+  (buffer/push-string out "};\n")
+  (buffer/push-string out (string "static const unsigned long bender_aot_names_len = "
+                                "sizeof(bender_aot_names) / sizeof(bender_aot_names[0]);\n\n")))

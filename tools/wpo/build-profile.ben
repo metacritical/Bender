@@ -139,6 +139,7 @@ Run bender build --help for options and examples.`)
     (os/setenv key (if wpo (os/getenv key production-default) "0")))
   # Source and vector flow experiments remain opt-in, including in production.
   (unless wpo (os/setenv "BENDER_WPO_SPEC_NAMES" "0"))
+  (unless wpo (os/setenv "BENDER_WPO_CLOSED_IMAGE" "0"))
   (unless wpo (os/setenv "BENDER_WPO_PAIR_JOINS" "0"))
   (unless wpo (os/setenv "BENDER_WPO_JOIN_LENGTH" "0"))
   (unless wpo (os/setenv "BENDER_WPO_TEXT_LENGTH" "0"))

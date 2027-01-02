@@ -1,0 +1,35 @@
+# Only the narrow installer and argv idioms may inspect dynamic state.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/aot-closed :as closed)
+(start-suite)
+
+(def reverse-map @{:args '*args* curenv 'curenv setdyn 'setdyn dyn 'dyn
+                   print 'print string 'string eval 'eval fiber/current 'fiber/current})
+(defn accepts [form]
+  (def thunk (compile form (make-env)))
+  (assert (function? thunk))
+  (closed/select thunk (marshal thunk reverse-map)))
+
+(each form '[(print 123)
+             (fn [] (print (get (dyn :args) 1)))
+             (do (defn main [] 1) (setdyn :aot-main main))
+             (do (defn f [] 1) ((get (get (curenv) 'executor-register) :value) 1 f) (f))]
+  (def helper (accepts form))
+  (assert (buffer? helper))
+  (assert (function? (unmarshal helper load-image-dict))))
+(each form '[(curenv) (fn [] (curenv)) (fn [] (dyn :current-file))
+             (fn [] (get (dyn :other) 1)) (fn [] (dyn :args))
+             (fn [] (setdyn :aot-main 1)) (setdyn :other 1)
+             (fn [] (fn [] 1)) (fn [] (eval 1)) (fiber/current)
+             (do (defn f [] 1) ((get (get (curenv) 'other) :value) 1 f) (f))
+             (do (defn f [] 1) ((get (get (curenv) 'executor-register) :ref) 1 f) (f))
+             (do (defn f [] 1) (get (get (curenv) 'executor-register) :value))]
+  (assert (nil? (accepts form)) (string form)))
+
+(def app (compile '(print 123) (make-env)))
+(assert (nil? (closed/select app (marshal app @{print 'alias}))))
+(assert (nil? (closed/select app (marshal (compile '(print 124) (make-env)) reverse-map))))
+(assert (nil? (closed/select app (string/repeat "a" 65537))))
+(assert (nil? (closed/select app "")))
+(end-suite)
