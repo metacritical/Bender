@@ -29,6 +29,18 @@ read an expression without running it. Both are [built-in core
 helpers](clojure-style.md). For alternate lazy sequence behavior,
 see [qualified imports](module-namespaces.md).
 
+### Terminal editing
+
+On a supported interactive terminal the REPL highlights forms, numbers,
+keywords, strings, delimiters and comments as you type. Try
+`(def point [:x 12 :y 8]) ; coordinates`. Highlighting covers the current
+line; history and the evaluator receive the original bytes. Use `bender -n`
+or set `NO_COLOR=1` for plain text. Pipes, redirected streams, `TERM=dumb`
+and subprocess capture stay plain even with `-N`. Windows requires a console
+with virtual terminal processing for the colored editor. On POSIX, run
+`make test-repl-syntax` with Python 3 to check the editor and pipe behavior.
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
+
 ## Run a script
 
 Save this as `hello.ben`:

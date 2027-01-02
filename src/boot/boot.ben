@@ -7973,11 +7973,10 @@
       (aot-compile #@((get-in tool ['configure :value]) (array/slice args 1)))
       (os/exit 0)))
   (if-let [jprofile (getenv-alias "BENDER_PROFILE")] (setdyn *profilepath* jprofile))
-  (apply-color
-    (and
-      (not (getenv-alias "NO_COLOR"))
-      (os/isatty stdout)
-      (os/isatty stderr)))
+  (def color-terminal? (and (os/isatty stdin) (os/isatty stdout) (os/isatty stderr)
+                            (not (getenv-alias "NO_COLOR"))
+                            (not (has-value? ["dumb" "cons25" "emacs" ""] (getenv-alias "TERM")))))
+  (apply-color color-terminal?)
 
   (defn- get-lint-level
     [i]
@@ -8071,7 +8070,7 @@
      "i" (fn [&] (set expect-image true) 1)
      "k" (fn [&] (set compile-only true) (set exit-on-error false) 1)
      "n" (fn [&] (apply-color false) 1)
-     "N" (fn [&] (apply-color true) 1)
+     "N" (fn [&] (apply-color color-terminal?) 1)
      "m" (fn [i &] (setdyn *syspath* (in args (+ i 1))) 2)
      "c" (fn :c-switch [i &]
            (def path (in args (+ i 1)))

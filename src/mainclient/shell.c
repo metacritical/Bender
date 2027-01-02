@@ -209,7 +209,7 @@ static long read_console(char *into, size_t n) {
 }
 
 static int check_simpleline(BenderBuffer *buffer) {
-    if (!_isatty(_fileno(stdin)) || rawmode()) {
+    if (!_isatty(_fileno(stdin)) || !_isatty(_fileno(stdout)) || !_isatty(_fileno(stderr)) || rawmode()) {
         simpleline(buffer);
         return 1;
     }
@@ -289,7 +289,7 @@ static long read_console(char *into, size_t n) {
 }
 
 static int check_simpleline(BenderBuffer *buffer) {
-    if (!isatty(STDIN_FILENO) || !checktermsupport()) {
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO) || !isatty(STDERR_FILENO) || !checktermsupport()) {
         simpleline(buffer);
         return 1;
     }
@@ -376,6 +376,7 @@ static int getplen(void) {
     return _plen;
 }
 
+#include "repl-syntax.h"
 static void refresh(void) {
     char seq[64];
     BenderBuffer b;
@@ -404,7 +405,8 @@ static void refresh(void) {
     bender_buffer_push_u8(&b, '\r');
     bender_buffer_push_bytes(&b, (const uint8_t *) gbl_prompt, _plen);
     if (_len > 0) {
-        bender_buffer_push_bytes(&b, (uint8_t *) _buf, _len);
+        if (syntax_enabled) syntax_render(&b, gbl_buf, gbl_len, (int)(_buf - gbl_buf), _len);
+        else bender_buffer_push_bytes(&b, (uint8_t *) _buf, _len);
     }
     /* Erase to right */
     bender_buffer_push_cstring(&b, "\x1b[0K\r");
@@ -437,7 +439,7 @@ static int insert(char c, int draw) {
             gbl_buf[++gbl_len] = '\0';
             if (draw) {
                 int _plen = getplen();
-                if (_plen + gbl_len < gbl_cols) {
+                if (!syntax_enabled && _plen + gbl_len < gbl_cols) {
                     /* Avoid a full update of the line in the
                      * trivial case. */
                     if (write_console(&c, 1) == -1) return -1;
@@ -1194,6 +1196,7 @@ void bender_line_get(const char *p, BenderBuffer *buffer) {
     gbl_historyi = 0;
     loadhistory();
     if (check_simpleline(buffer)) return;
+    syntax_enabled = gbl_complete_env && syntax_terminal();
     FILE *out = bender_dynfile("err", stderr);
     if (line()) {
         norawmode();

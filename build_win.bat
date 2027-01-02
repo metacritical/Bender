@@ -174,6 +174,7 @@ copy build\c\bender.c dist\bender.c
 copy src\core\fiber_win64.asm dist\fiber_win64.asm
 @if errorlevel 1 goto BUILDFAIL
 copy src\mainclient\shell.c dist\shell.c
+copy src\mainclient\repl-syntax.h dist\repl-syntax.h
 copy bender.exe dist\bender.exe
 copy LICENSE dist\LICENSE
 copy README.md dist\README.md

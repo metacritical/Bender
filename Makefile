@@ -705,8 +705,12 @@ ifeq ($(MINGW_COMPILER), clang)
 	SONAME_SETTER=
 endif
 
-build/c/shell.c: src/mainclient/shell.c
-	cp $< $@
+build/c/shell.c: src/mainclient/shell.c src/mainclient/repl-syntax.h
+	@awk '/^#include "repl-syntax.h"/ {while ((getline line < "src/mainclient/repl-syntax.h") > 0) print line; next} {print}' $< > $@
+
+.PHONY: test-repl-syntax
+test-repl-syntax: $(BENDER_TARGET)
+	$(PYTHON) -B test/repl-syntax.py ./$(BENDER_TARGET)
 
 build/bender-auto-jit.h: src/include/bender-auto-jit.h
 	cp $< $@

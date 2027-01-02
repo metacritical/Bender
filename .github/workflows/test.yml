@@ -36,6 +36,8 @@ jobs:
       - name: Test the project
         # GC parity targets each start several compiler processes internally.
         run: make test TEST_JOBS=2
+      - name: Check terminal editing and pipe capture
+        run: make test-repl-syntax
 
   # AI-authored focused registrations: native OFF/ON fixtures share generated
   # source and mode-matched headers/objects; no Windows/Meson coverage claim.
