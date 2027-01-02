@@ -41,6 +41,21 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Attention
+
+`bender.dl.attention` works on individual sequences. Each input is a
+CPU Float64 matrix with one row per position. `att/attend` returns the
+output and the attention probabilities. A `false` mask entry excludes
+a key; a fully masked query returns zeros. `att/backward` takes the saved
+probabilities and output gradient and returns gradients for queries,
+keys and values. For batched causal training use `dl/attention`.
+
+`att/online` computes causal softmax attention using a running maximum
+and weighted sum. `att/linear` uses a different kernel, ELU plus one,
+and returns a state you can pass to the next chunk. `att/rotate` accepts
+an absolute position offset so chunk boundaries preserve rotary angles.
+See [Attention](b2l-10.md) for numerical comparisons and heatmaps.
+
 ## Optimizer updates
 
 `bender.dl.optim` updates vectors of CPU Float64 matrices. Use `opt/init`

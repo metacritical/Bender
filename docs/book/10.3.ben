@@ -1,0 +1,56 @@
+(import bender.dl.attention :as att)
+(import bender.math.linalg :as la)
+(import bender.dl.optim :as opt)
+(import bender.ml.regression :as reg)
+(def tokens ["Alice" "gave" "Bob" "the" "book"])
+(def roles (la/tensor [[1 0 0 0] [0 1 0 0] [1 0 0 0] [0 0 0 1] [0 0 1 0]]))
+(def Q (la/matmul roles (la/tensor [[1 -1] [1 1] [1 -1] [0 0]])))
+(def K (la/matmul roles (la/tensor [[1 1] [1 -1] [1 1] [0 0]])))
+(def V (la/eye 5))
+# %%
+(def [output weights] (att/attend Q K V))
+(each row (mapv tuple tokens (la/to-nested output)) (pp row))
+# %%
+(def rng (la/rng 3))
+(def a (la/randn 10000 8 :rng rng))
+(def b (la/randn 10000 8 :rng rng))
+(def avg (la/div (la/add a b) 2))
+(pp (opt/rms (la/sub a avg)))
+# %%
+(defn project [x d] (la/matmul x (la/randn (last (la/shape x)) d :rng rng)))
+# %%
+(defn multi [x heads kv]
+  (att/multi (project x (* heads 4)) (project x (* kv 4)) (project x (* kv 4)) heads kv))
+# %%
+(def [joined maps] (multi roles 4 2))
+(pp [(la/shape joined) (mapv la/shape maps)])
+# %%
+# Train the output projection by solving least squares. Each head has
+# fixed preferences over two keys; shared KV heads see the same values.
+(def target (la/hcat (la/slice a [0 256]) (la/slice b [0 256])))
+(defn copy-both [heads kv]
+  (def x (la/slice target :all [0 8]))
+  (def y (la/slice target :all [8 16]))
+  (defn query [i] (if (= 1 heads) 0 (if (even? i) 1 -1)))
+  (def queries (la/from-array (mapv query (range heads)) 1 heads))
+  (def keys (la/tensor [(mapv |(+ 1 (* 0.1 $)) (range kv)) (array/new-filled kv -1)]))
+  (def projections (mapv (fn [_] (la/randn 8 8 :rng rng)) (range kv)))
+  (def maps (last (att/multi queries keys keys heads kv)))
+  (defn mix [i]
+    (def p (la/at (maps i) 0 0))
+    (def w (projections (div i (div heads kv))))
+    (la/matmul (la/add (la/mul x p) (la/mul y (- 1 p))) w))
+  (def features (la/hcat #@(mapv mix (range heads))))
+  (def d (* 8 heads))
+  (def design (la/vcat features (la/mul 1e-4 (la/eye d))))
+  (defn fit [j]
+    (reg/least-squares design (la/vcat (la/slice target :all [j (inc j)]) (la/zeros d 1))))
+  (def w (la/hcat #@(mapv fit (range 16))))
+  # Count the scalar queries, positional keys, value maps and readout.
+  [heads kv (+ heads (* 2 kv) (* 64 kv) (la/numel w))
+   (opt/rms (la/sub target (la/matmul features w)))])
+# %%
+(each heads [1 2 4] (pp (copy-both heads heads)))
+# %%
+(each kv [1 2 4]
+  (pp [(copy-both 4 kv) (la/shape (first (multi roles 4 kv)))]))

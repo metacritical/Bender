@@ -685,6 +685,7 @@ install_data('lib/bender/dl.ben', install_dir : join_paths(bender_path, 'bender'
 install_data('lib/bender/dl/tardigrad.ben', 'lib/bender/dl/layers.ben', 'lib/bender/dl/mlp.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
 install_data('lib/bender/dl/vision.ben', 'lib/bender/dl/cnn.ben', 'lib/bender/dl/rnn.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
 install_data('lib/bender/dl/transformer.ben', 'lib/bender/dl/optim.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
+install_data('lib/bender/dl/attention.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
 install_data('lib/bender/ml/linear.ben',
              'lib/bender/ml/regression.ben',
              'lib/bender/ml/classification.ben',

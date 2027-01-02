@@ -1,0 +1,161 @@
+# Inspectable attention on single CPU sequences. Use dl/attention for
+# traced batched training. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+
+(defn- matrix [x]
+  (assert (and (= 2 (la/ndim x)) (= :cpu (la/device x)) (= :f64 (la/dtype x))
+               (pos? (la/numel x))))
+  (la/shape x))
+
+(defn mask
+  "Create boolean [query,key] rows by calling allowed? on each index pair."
+  [n m allowed?]
+  (mapv (fn [i] (mapv |(allowed? i $) (range m))) (range n)))
+
+(defn causal
+  "Allow keys at or before each query. The optional window includes
+  the current position. Offset counts keys preceding the first query."
+  [n m &opt window offset]
+  (default offset 0)
+  (default window m)
+  (assert (and (int? window) (pos? window) (int? offset) (>= offset 0)))
+  (mask n m (fn [i j] (and (<= j (+ offset i)) (< (- (+ offset i) j) window)))))
+
+(defn weights
+  "Row softmax of a finite score matrix. Optional boolean mask; a row
+  with no permitted keys returns zeros."
+  [scores &opt allowed]
+  (def [n m] (matrix scores))
+  (unless allowed (break (dl/softmax scores)))
+  (assert (= n (length allowed)))
+  (defn row [logits bits]
+    (assert (and (= m (length bits)) (all boolean? bits)))
+    (var high (- math/inf))
+    (for j 0 m (when (bits j) (set high (max high (logits j)))))
+    (def ws (mapv |(if (bits $) (math/exp (- (logits $) high)) 0) (range m)))
+    (def z (reduce + 0 ws))
+    (if (zero? z) ws (mapv |(/ $ z) ws)))
+  (la/tensor (mapv row (la/to-nested scores) allowed)))
+
+(defn attend
+  "Scaled dot-product attention. Q and K share width; K and V share
+  length. Return [output probabilities]. Optional additive score bias
+  and boolean mask. Supply explicit matrices, one sequence per call."
+  [q k v &opt allowed bias]
+  (def [_ d] (matrix q))
+  (def [m width] (matrix k))
+  (assert (and (= width d) (= m (first (matrix v)))))
+  (def logits (la/div (la/matmul q (la/t k)) (math/sqrt d)))
+  (def p (weights (if bias (la/add logits bias) logits) allowed))
+  [(la/matmul p v) p])
+
+(defn backward
+  "Given output gradients and the saved probabilities from attend,
+  return [dQ dK dV] for fixed masks and biases."
+  [q k v p dy]
+  (def scale (math/sqrt (last (matrix q))))
+  (def dp (la/matmul dy (la/t v)))
+  (def baseline (la/matmul (la/mul p dp) (la/ones (last (matrix p)) 1)))
+  (def ds (la/div (la/mul p (la/sub dp baseline)) scale))
+  [(la/matmul ds k) (la/matmul (la/t ds) q) (la/matmul (la/t p) dy)])
+
+(defn multi
+  "Attention on already projected matrices with contiguous head columns.
+  Consecutive query heads may share a key/value head. Return the joined
+  outputs and one probability matrix per query head."
+  [q k v heads kv-heads &opt allowed]
+  (each h [heads kv-heads] (assert (and (int? h) (pos? h))))
+  (def d (/ (last (matrix q)) heads))
+  (def dv (/ (last (matrix v)) kv-heads))
+  (assert (and (zero? (mod heads kv-heads)) (int? d) (int? dv)
+               (= (* d kv-heads) (last (matrix k)))))
+  (defn part [x i width] (la/slice x :all [(* i width) (* (inc i) width)]))
+  (defn head [i]
+    (def j (div i (/ heads kv-heads)))
+    (attend (part q i d) (part k j d) (part v j dv) allowed))
+  (def outputs (mapv head (range heads)))
+  [(la/hcat #@(mapv first outputs)) (mapv last outputs)])
+
+(defn sinusoidal
+  "Interleaved sine and cosine position vectors, with an even width."
+  [n d &opt offset]
+  (default offset 0)
+  (assert (and (int? d) (pos? d) (even? d)))
+  (defn encode [i j]
+    (def angle (/ (+ offset i) (math/pow 10000 (/ (* 2 (div j 2)) d))))
+    ((if (even? j) math/sin math/cos) angle))
+  (la/tensor (mapv (fn [i] (mapv |(encode i $) (range d))) (range n))))
+
+(defn rotate
+  "Apply rotary position encoding to each row. For incremental decoding
+  pass the first absolute position. Set inverse to undo the rotation."
+  [x &opt offset inverse]
+  (def [n d] (matrix x))
+  (def codes (la/to-array (sinusoidal n d offset)))
+  (def entries (la/to-array x))
+  (for i 0 (div (length entries) 2)
+    (def j (* i 2))
+    (def a (entries j))
+    (def b (entries (inc j)))
+    (def s (if inverse (- (codes j)) (codes j)))
+    (def c (codes (inc j)))
+    (put entries j (- (* c a) (* s b)))
+    (put entries (inc j) (+ (* s a) (* c b))))
+  (la/from-array entries n d))
+
+(defn online
+  "Causal softmax attention using one running maximum, normalizer and
+  value sum per query. A window limits visited keys. No score matrix."
+  [q k v &opt window]
+  (def [n d] (matrix q))
+  (default window n)
+  (assert (and (int? window) (pos? window) (deep= (matrix k) [n d])
+               (= n (first (matrix v)))))
+  (def dv (last (matrix v)))
+  (def a (la/to-nested q))
+  (def b (la/to-nested k))
+  (def rows (la/to-nested v))
+  (def scale (math/sqrt d))
+  (defn row [i]
+    (var high (- math/inf))
+    (var z 0)
+    (def acc (array/new-filled dv 0))
+    (for j (max 0 (- (inc i) window)) (inc i)
+      (var dot 0)
+      (for t 0 d (+= dot (* ((a i) t) ((b j) t))))
+      (def score (/ dot scale))
+      (def peak (max high score))
+      (def old (math/exp (- high peak)))
+      (def add (math/exp (- score peak)))
+      (set z (+ (* z old) add))
+      (set high peak)
+      (for t 0 dv (put acc t (+ (* (acc t) old) (* ((rows j) t) add)))))
+    (mapv |(/ $ z) acc))
+  (la/tensor (mapv row (range n))))
+
+(defn positive
+  "Apply ELU plus one elementwise to a matrix."
+  [x]
+  (la/from-array (mapv |(if (neg? $) (math/exp $) (inc $)) (la/to-array x)) #@(matrix x)))
+
+(defn linear
+  "Causal linear attention with ELU+1 features. Returns [output state].
+  Pass the previous state's [key-value sum, key sum] to continue a stream."
+  [q k v &opt state]
+  (def [n d] (matrix q))
+  (def [rows dv] (matrix v))
+  (assert (and (= rows n) (deep= (matrix k) [n d])))
+  (def queries (positive q))
+  (def features (positive k))
+  (var s (if state (state 0) (la/zeros d dv)))
+  (var z (if state (state 1) (la/zeros d 1)))
+  (def out @[])
+  (for i 0 n
+    (def row [i (inc i)])
+    (def a (la/slice queries row))
+    (def b (la/t (la/slice features row)))
+    (set s (la/add s (la/matmul b (la/slice v row))))
+    (set z (la/add z b))
+    (array/push out (la/div (la/matmul a s) (+ 1e-6 (la/at (la/matmul a z) 0 0)))))
+  [(la/vcat #@out) [s z]])

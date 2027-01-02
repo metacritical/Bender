@@ -1,0 +1,74 @@
+(import bender.dl.attention :as att)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.dl.optim :as opt)
+# %%
+(defn window [n w] (att/causal n n w))
+(pp (window 6 3))
+# %%
+(defn dense [q k v w] (first (att/attend q k v (window (first (la/shape q)) w))))
+(defn local [q k v w] (att/online q k v w))
+# %%
+(defn tiles [bits b]
+  (def used @{})
+  (eachp [i row] bits (eachp [j allowed] row
+    (when allowed (put used [(div i b) (div j b)] true))))
+  (length used))
+(pp (mapv |(tiles (window 128 $) 8) [8 16 32 128]))
+# %%
+(def rng (la/rng 9))
+(defn matrix [] (la/randn 128 16 :rng rng))
+(def q (matrix))
+(def k (matrix))
+(def v (matrix))
+(pp (opt/rms (la/sub (dense q k v 16) (local q k v 16))))
+# %%
+(each f [dense local]
+  (def start (os/clock :monotonic))
+  (repeat 3 (f q k v 16))
+  (pp (/ (- (os/clock :monotonic) start) 3)))
+# %%
+(defn parallel [q k v]
+  (def n (first (la/shape q)))
+  (def lower (la/tensor (mapv |(mapv (fn [b] (if b 1 0)) $) (window n n))))
+  (def scores (la/mul lower (la/matmul (att/positive q) (la/t (att/positive k)))))
+  (la/div (la/matmul scores v) (la/add 1e-6 (la/matmul scores (la/ones n 1)))))
+# %%
+(defn chunked [q k v size]
+  (def n (first (la/shape q)))
+  (var state nil)
+  (def outputs @[])
+  (each start (range 0 n size)
+    (defn chunk [x] (la/slice x [start (min n (+ start size))]))
+    (def [rows carry] (att/linear (chunk q) (chunk k) (chunk v) state))
+    (set state carry)
+    (array/push outputs rows))
+  (la/vcat #@outputs))
+# %%
+(def [recurrent state] (att/linear q k v))
+(each y [(parallel q k v) (chunked q k v 17)]
+  (pp (reduce max 0 (mapv math/abs (la/to-array (la/sub y recurrent))))))
+(pp (mapv la/numel state))
+# %%
+(def a (att/positive q))
+(def b (att/positive k))
+(def scores (la/matmul a (la/t b)))
+(def probs (la/div scores (la/matmul scores (la/ones 128 1))))
+(pp (opt/rms (la/sub probs (last (att/attend q k v)))))
+# %%
+# Retrieve a stored ID with global, windowed and linear attention.
+(def stream (math/rng 19))
+(defn recall [n]
+  (def hits @[0 0 0])
+  (repeat 50
+    (def keys (la/randn n 16 :rng rng))
+    (def values (la/randn n 16 :rng rng))
+    (def id (math/rng-int stream n))
+    (def query (la/slice keys [id (inc id)]))
+    (defn read [w] (first (att/attend query keys values (att/causal 1 n w (dec n)))))
+    (def linear (la/matmul (att/positive query) (la/matmul (la/t (att/positive keys)) values)))
+    (eachp [i result] [(read n) (read 8) linear]
+      (def predicted (cls/argmax (la/to-array (la/matmul result (la/t values)))))
+      (when (= predicted id) (put hits i (inc (hits i))))))
+  (mapv |(/ $ 50) hits))
+(each n [8 16 32 64] (pp [n (recall n)]))

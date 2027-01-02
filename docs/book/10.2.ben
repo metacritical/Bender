@@ -1,0 +1,76 @@
+(import bender.math.linalg :as la)
+(import bender.dl.attention :as att)
+(import bender.dl.optim :as opt)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+(defn experiment [d scale]
+  (def rng (la/rng 12))
+  (def scores (la/matmul (la/randn 64 d :rng rng) (la/randn d 32 :rng rng)))
+  (att/weights (if scale (la/div scores (math/sqrt d)) scores)))
+# %%
+(def widths [4 16 64 256 1024])
+(defn entropy [p]
+  (/ (- (reduce + 0 (mapv |(* $ (math/log (max 1e-100 $))) (la/to-array p)))) 64))
+(defn study [scale] (mapv |(entropy (experiment $ scale)) widths))
+# %%
+(each row (mapv tuple widths (study false) (study true)) (pp row))
+# %%
+(def masked-softmax att/weights)
+(pp (la/to-nested (masked-softmax (la/ones 2 2) [[true false] [false false]])))
+# %%
+(defn padding [lengths m] (att/mask (length lengths) m (fn [i j] (< j (lengths i)))))
+# %%
+(pp (la/to-nested (masked-softmax (la/zeros 3 4) (padding [4 2 0] 4))))
+# %%
+(defn causal [n] (att/causal n n))
+(pp (causal 4))
+# %%
+(def n 6)
+(def allowed (att/mask n n (fn [i j] (and (< i 4) (<= j i)))))
+(pp (la/to-nested (masked-softmax (la/zeros n n) allowed)))
+# %%
+(def docs [0 0 0 1 1 1])
+(pp (att/mask n n (fn [i j] (and (= (docs i) (docs j)) (<= j i)))))
+# %%
+(def attention att/attend)
+# %%
+(def Q (la/tensor [[2 2 0 0] [0 0 2 0]]))
+(def K (la/tensor [[1 1 0 0] [0 0 1 1] [0 0 1 -1]]))
+(def V (la/tensor [[1 0] [0 1] [1 1]]))
+(each t (attention Q K V) (pp (la/to-nested t)))
+# %%
+(def rng (la/rng 33))
+(def letters (la/to-nested (la/randn 128 32 :rng rng)))
+(defn embed [s] (la/tensor (mapv letters (string/bytes s))))
+(def keys (embed "translation"))
+(def matches (last (attention (embed "attention") keys keys)))
+(spit "letters.svg" (plot/heatmap (la/to-nested matches) :xlabel "translation" :ylabel "attention"))
+# %%
+# Learn queries and a projection of token and position features.
+(def start [(la/randn 8 16 :rng rng) (la/div (la/randn 24 16 :rng rng) (math/sqrt 24))])
+(defn align [[q w] ids]
+  (def v (cls/one-hot ids 16))
+  (def x (la/hcat v (la/eye 8)))
+  (def k (la/matmul x w))
+  (def [y p] (attention q k v))
+  [x k v y p])
+# %%
+(def order [0 1 2 4 3 5 6 7])
+(def stream (math/rng 7))
+(defn sample [] (mapv (fn [_] (math/rng-int stream 16)) (range 8)))
+(defn gradients [params ids]
+  (def [x k v y p] (align params ids))
+  (def target (cls/one-hot (mapv ids order) 16))
+  (def dy (la/div target (la/mul -8 (la/add y 1e-12))))
+  (def [dq dk _] (att/backward (first params) k v p dy))
+  [dq (la/matmul (la/t x) dk)])
+(var state (opt/init start :adam))
+(repeat 150 (set state (opt/step state (gradients (state :params) (sample)) 0.05)))
+# %%
+(defn accuracy [ids]
+  (def preds (mapv cls/argmax (la/to-nested ((align (state :params) ids) 3))))
+  (cls/accuracy preds (mapv ids order)))
+(pp (/ (reduce + 0 (mapv (fn [_] (accuracy (sample))) (range 100))) 100))
+# %%
+(def p (last (align (state :params) (range 8))))
+(spit "alignment.svg" (plot/heatmap (la/to-nested p) :xlabel "Input" :ylabel "Output"))

@@ -1,0 +1,108 @@
+(import bender.dl.transformer :as tr)
+(import bender.dl.attention :as att)
+(import bender.dl.optim :as opt)
+(import bender.dl :as dl)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# %%
+(def stream (math/rng 7))
+(defn batch [size low high]
+  (def lengths (mapv (fn [_] (+ low (math/rng-int stream (inc (- high low))))) (range size)))
+  (defn row [n]
+    (def pattern (mapv (fn [_] (math/rng-int stream 12)) (range n)))
+    (mapv |(pattern (mod $ n)) (range 17)))
+  (def rows (mapv row lengths))
+  {:tokens (mapv |(take 16 $) rows) :targets (mapv |(tuple/slice $ 1) rows)
+   :valid (array/new-filled size (array/new-filled 16 true)) :periods lengths})
+(pp ((batch 2 3 6) :tokens))
+# %%
+(defn losses [model data]
+  (def scores (la/to-nested (tr/forward model 2 data)))
+  (mapv cls/nll scores (data :targets)))
+(defn mean [xs] (/ (reduce + 0 xs) (length xs)))
+(defn evaluate [model data]
+  (def rows (losses model data))
+  (defn split [f] (mean (mapv (fn [row n] (mean (vec (f (dec n) row)))) rows (data :periods))))
+  [(split take) (split drop)])
+(defn fit [depth low high]
+  (var state (opt/init (tr/network 12 16 12 depth 6) :adam))
+  (def held (batch 32 low high))
+  (def history @[])
+  (repeat 8
+    (def train (mapv (fn [_] (batch 8 low high)) (range 20)))
+    (set state ((opt/train state (tr/objective 2) train (fn [_] 0.01)) :state))
+    (array/push history (evaluate (state :params) held)))
+  [(state :params) history])
+# %%
+(def shortcut (first (fit 1 4 4)))
+(pp (evaluate shortcut (batch 32 4 4)))
+# %%
+(defn maps [model data]
+  (def ids [(first (data :tokens))])
+  (def mask (dl/causal-mask [(first (data :valid))]))
+  (var x (dl/embed {:token (model 0) :position (model 1)} ids))
+  (def outputs @[])
+  (each i (range 2 (dec (length model)) 4)
+    (def params (tuple/slice model i (+ i 4)))
+    (def qkv (dl/linear (dl/rmsnorm x) (first params)))
+    (def [q k v] (dl/split-heads qkv 3 :heads 2))
+    (defn head [j]
+      (defn part [a] (la/slice a 0 j))
+      (last (att/attend (part q) (part k) (part v) (att/causal 16 16))))
+    (array/push outputs (mapv head [0 1]))
+    (set x (tr/block x params 2 mask)))
+  outputs)
+(def example (batch 1 4 4))
+(defn heat [pair] (plot/heatmap (la/to-nested (la/hcat #@pair)) :xlabel "Two heads" :ylabel "Query"))
+(spit "shortcut.svg" (heat (first (maps shortcut example))))
+# %%
+(def runs [(fit 1 3 7) (fit 2 3 7)])
+(def model (first (last runs)))
+# %%
+(defn later [run] (mapv last (last run)))
+(spit "copy.svg" (plot/line (range 20 161 20) (mapv later runs)
+                :legend ["One block" "Two blocks"] :xlabel "Updates" :ylabel "Repeat loss"))
+(each run runs (pp (first (filterv |(< ((later run) $) 1) (range 8)))))
+# %%
+(def pattern (batch 1 6 6))
+(def heads (maps model pattern))
+(spit "early.svg" (heat (first heads)))
+(spit "late.svg" (heat (last heads)))
+# %%
+(defn offset-score [weights lag]
+  (mean (mapv |(la/at weights $ (- $ lag)) (range lag 16))))
+(each layer heads
+  (each w layer (pp [(offset-score w 1) (offset-score w 5)])))
+# %%
+(defn circuits [model layer head]
+  (def i (+ 2 (* 4 layer)))
+  (def start (* head 6))
+  (defn part [offset] (la/slice (model i) :all [(+ start offset) (+ start offset 6)]))
+  (def out (la/slice (model (inc i)) [start (+ start 6)]))
+  [(la/matmul (part 0) (la/t (part 12))) (la/matmul (part 24) out)])
+(each i [0 1] (pp (mapv opt/rms (circuits model 1 i))))
+# %%
+(def held (batch 64 3 7))
+(pp (evaluate model held))
+# %%
+# Copy only the output projection whose rows are being silenced.
+(defn ablate [model layer head]
+  (def i (+ 3 (* 4 layer)))
+  (def w (la/from-array (la/to-array (model i)) 12 12))
+  (for r (* 6 head) (* 6 (inc head)) (for c 0 12 (la/set-at! w 0 r c)))
+  (assoc model i w))
+# %%
+(each layer [0 1] (each head [0 1] (pp [layer head (evaluate (ablate model layer head) held)])))
+# %%
+(def both (ablate (ablate model 1 0) 1 1))
+(pp [(evaluate model held) (evaluate both held)])
+# %%
+(def fixed (batch 64 6 6))
+(def rows (losses model fixed))
+(def unique @[])
+(def repeated @[])
+(eachp [i row] (fixed :tokens)
+  (def counts (frequencies (take 6 row)))
+  (for j 6 16 (array/push (if (= (counts (row j)) 1) unique repeated) ((rows i) j))))
+(each group [unique repeated] (pp [(length group) (mean group)]))

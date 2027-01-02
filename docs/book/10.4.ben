@@ -1,0 +1,85 @@
+(import bender.math.linalg :as la)
+(import bender.dl.attention :as att)
+(import bender.dl.optim :as opt)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(def rng (la/rng 4))
+(def X (la/randn 8 64 :rng rng))
+(def order (reg/permutation (math/rng 17) 8))
+(defn permute [x] (la/tensor (mapv (la/to-nested x) order)))
+(defn multi [x] (first (att/multi x x x 4 4)))
+(pp (opt/rms (la/sub (permute (multi X)) (multi (permute X)))))
+# %%
+(def P (att/sinusoidal 60 32))
+# %%
+(spit "positions.svg" (plot/heatmap (la/to-nested P)
+                 :xlabel "column (encoding dimension)" :ylabel "row (position)"))
+# %%
+(defn relative [q k offset]
+  (la/matmul (att/rotate q offset) (la/t (att/rotate k offset))))
+# %%
+(def q (la/randn 32 64 :rng rng))
+(def k (la/randn 32 64 :rng rng))
+(pp (opt/rms (la/sub (relative q k 0) (relative q k 20))))
+# %%
+# Compare position schemes with a single attention head. Learn a
+# next-character readout while keeping the query/key projections fixed.
+(def emb (la/randn 27 12 :rng rng))
+(def pos (la/randn 16 12 :rng rng))
+(defn alibi [n]
+  (la/tensor (mapv (fn [i] (mapv |(* 0.1 (- $ i)) (range n))) (range n))))
+# %%
+(defn features [ids scheme window]
+  (def n (length ids))
+  (def x (la/matmul (cls/one-hot ids 27) emb))
+  (def a (case scheme
+           :learned (la/add x (la/slice pos [0 n]))
+           :sinusoidal (la/add x (att/sinusoidal n 12))
+           :rope (att/rotate x)
+           x))
+  (att/attend a a x (att/causal n n window) (when (= scheme :alibi) (alibi n))))
+# %%
+(defn loss [w h y] (/ (reduce + 0 (cls/nll (la/to-nested (la/matmul h w)) y)) (length y)))
+# %%
+(def raw (txt/english (slurp "timemachine.txt")))
+(def ids (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes (string/slice raw 0 12000))))
+(def train (txt/windows (take 4096 ids) 17 16))
+(def schemes [:learned :sinusoidal :rope :alibi :none])
+(defn fit [scheme]
+  (var state (opt/init [(la/zeros 12 27)] :adam))
+  (each row train
+    (def h (first (features (take 16 row) scheme nil)))
+    (def y (cls/one-hot (tuple/slice row 1) 27))
+    (def p (att/weights (la/matmul h (first (state :params)))))
+    (def g (la/div (la/matmul (la/t h) (la/sub p y)) 16))
+    (set state (opt/step state [g] 0.01)))
+  (first (state :params)))
+(def models (mapv fit schemes))
+# %%
+(def held (tuple/slice ids 4096))
+(defn evaluate [scheme w n window]
+  (def rows (take 20 (txt/windows held (inc n) n)))
+  (defn score [row]
+    (def h (first (features (take n row) scheme window)))
+    (loss w h (tuple/slice row 1)))
+  (/ (reduce + 0 (mapv score rows)) 20))
+(for i 0 5
+  (def s (schemes i))
+  (pp [s (mapv |(evaluate s (models i) $ nil) (if (= s :learned) [8 16] [8 16 32 64]))]))
+# %%
+(def counts (frequencies (take 4096 ids)))
+(def baseline (mapv |(- (math/log (/ (inc (get counts $ 0)) (+ 4096 27)))) held))
+(pp (/ (reduce + 0 baseline) (length held)))
+# %%
+(defn far [scheme]
+  (def weights (last (features (take 64 held) scheme nil)))
+  (var total 0)
+  (for i 16 64 (for j 0 (- i 15) (+= total (la/at weights i j))))
+  (/ total 48))
+(pp (mapv far [:alibi :rope :none]))
+# %%
+(pp (mapv |(evaluate :alibi (models 3) 64 $) [8 16 32 64]))
+# %%
+(pp (mapv |(evaluate :rope (models 2) 64 $) [8 16 32 64]))

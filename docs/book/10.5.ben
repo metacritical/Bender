@@ -1,0 +1,48 @@
+(import bender.dl.attention :as att)
+(import bender.math.linalg :as la)
+(import bender.dl.optim :as opt)
+(import bender.dl :as dl)
+(import bender.plot :as plot)
+# %%
+(defn dense [q k v] (first (att/attend q k v)))
+(defn milliseconds [f]
+  (f)
+  (def start (os/clock :monotonic))
+  (repeat 3 (f))
+  (* (/ 1000 3) (- (os/clock :monotonic) start)))
+# %%
+# Compute theoretical storage at the original lengths without allocating it.
+(defn mib [rows columns bytes] (/ (* rows columns bytes) 1048576))
+(each n [2048 4096 8192 16384] (pp [n (mib n n 2) (mib n n 8)]))
+# %%
+(def rng (la/rng 4))
+(each n [32 64 128 256]
+  (def x (la/randn n 16 :rng rng))
+  (pp [n (milliseconds (fn [] (dense x x x)))]))
+# %%
+(defn causal [q k v]
+  (def n (first (la/shape q)))
+  (first (att/attend q k v (att/causal n n))))
+(defn chunked [q k v size]
+  (def n (first (la/shape q)))
+  (defn block [start]
+    (def end (min n (+ start size)))
+    (first (att/attend (la/slice q [start end]) (la/slice k [0 end]) (la/slice v [0 end])
+                       (att/causal (- end start) end nil start))))
+  (la/vcat #@(mapv block (range 0 n size))))
+# %%
+(def x (la/randn 127 16 :rng rng))
+(def reference (causal x x x))
+(pp (opt/rms (la/sub reference (chunked x x x 16))))
+# %%
+# Maximum payload of one Float64 score tensor, excluding runtime overhead.
+(def lengths [2048 4096 8192 16384])
+(spit "storage.svg" (plot/line lengths [(mapv |(mib $ $ 8) lengths) (mapv |(mib 128 $ 8) lengths)]
+                    :legend ["Full" "128 queries"] :xlabel "Tokens" :ylabel "Score storage (MiB)"))
+# %%
+# Compare the runtime training primitive with an online softmax recurrence.
+(def packed (la/reshape x 1 1 127 16))
+(def mask (dl/causal-mask [(array/new-filled 127 true)]))
+(defn native [] (la/reshape (dl/attention packed packed packed :mask mask) 127 16))
+(each f [native (fn [] (att/online x x x)) (fn [] (chunked x x x 16))]
+  (pp [(milliseconds f) (opt/rms (la/sub (f) reference))]))

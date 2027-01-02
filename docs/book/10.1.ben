@@ -1,0 +1,20 @@
+(import bender.math.linalg :as la)
+(import bender.dl.attention :as att)
+(import bender.plot :as plot)
+(def rng (la/rng 4))
+(defn f [x] (+ x (* 2 (math/sin x))))
+(def xs (sorted (la/to-array (la/mul 5 (la/rand 40 :rng rng)))))
+(def ys (mapv + (mapv f xs) (la/to-array (la/randn 40 :rng rng))))
+(def grid (mapv |(/ $ 10) (range 50)))
+# %%
+(defn estimate [sigma]
+  (def dx (la/sub (la/from-array grid 50 1) (la/from-array xs 1 40)))
+  (def w (att/weights (la/div (la/mul dx dx) (* -2 sigma sigma))))
+  [(la/to-array (la/matmul w (la/from-array ys 40 1))) w])
+# %%
+(def runs (mapv estimate [0.1 0.5 2]))
+(spit "kernel.svg" (plot/line grid [(mapv f grid) #@(mapv first runs)]
+                   :legend ["Signal" "0.1" "0.5" "2.0"] :xlabel "Query" :ylabel "Estimate"))
+# %%
+(spit "weights.svg" (plot/heatmap (la/to-nested (la/hcat (last (first runs)) (last (last runs))))
+                      :xlabel "Keys: narrow then wide" :ylabel "Queries"))
