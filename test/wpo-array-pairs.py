@@ -98,7 +98,7 @@ static void __attribute__((destructor)) report(void) { fprintf(stderr, "pairs %u
                     elif not settings and n in ("1000", "distinct", "coincident"):
                         assert hits == (1000 if n == "1000" else 137), (n, flags, hits)
                         print(source.stem, n, hits, "paired helper calls")
-        print("PASS", source.stem, "VM parity, scalar, telemetry, census, deopt, GC and one-poll modes")
+        print("PASS", source.stem, "VM parity, scalar, telemetry, census, deopt, GC and no-refill modes")
 
 
 if __name__ == "__main__":

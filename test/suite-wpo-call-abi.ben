@@ -431,7 +431,11 @@
   (assert (string/find "nxls_pfn_" native-c) "expected nxls_pfn_ in native.c")
   (assert (string/find ", 0.0, &nxls_lp_)" native-c) "literal loop needs no closure bound")
   (assert (string/find "nxls_parr_" native-c) "expected nxls_parr_ in native.c")
-  (def scheduled ["Ordered numeric fold:" "= square_" "#pragma clang loop unroll(full)"])
+  # Check the private enclosing loop specifically. Packed writers and
+  # ordered folds independently request unrolling of fixed-count loops.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def scheduled ["Ordered numeric fold:" "= square_"
+                  "#pragma clang loop unroll(full)\n#endif\n  for (;;) {"])
   (each marker scheduled (assert (string/find marker native-c) (string "missing " marker)))
   (def [nrc nout nerr] (run-capture [exe] @{"BENDER_NATIVE_FORCE_DEOPT" "0"}))
   (def [drc dout derr] (run-capture [exe] @{"BENDER_NATIVE_FORCE_DEOPT" "1"}))

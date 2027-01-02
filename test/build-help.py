@@ -49,7 +49,9 @@ with tempfile.TemporaryDirectory(dir=ROOT / "build") as temp:
     # emitted as string literals, which aren't environment variables.
     tokens = {"BENDER_NATIVE_" + name for name in (
         "PRIVATE_LEAF", "PRIVATE_CALLER", "FRAME_VERSION", "FRAME_GC_VERSION", "VM", "INTERRUPT")}
-    required = set()
+    # The boot driver owns link-only switches. Their build-profile keys
+    # can be assembled from a prefix and a suffix in tools/.
+    required = set(re.findall(r'"(BENDER_(?:WPO|NATIVE)_[A-Z0-9_]+)"', boot))
     for path in TOOLS.rglob("*.ben"):
         if path.name not in ("help-wpo.ben", "help-native.ben"):
             required.update(re.findall(r'"(BENDER_(?:WPO|NATIVE)_[A-Z0-9_]+)"', path.read_text()))
