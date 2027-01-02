@@ -64,6 +64,17 @@ def write_report(data, out):
               "| Offline artifact | Build ms |", "|---|---:|"]
     for name, build in data["builds"].items():
         lines.append(f"| {name} | {val(build, 'offline_build_ms')} |")
+    if data.get("game_wpo"):
+        lines += ["", "## Game production defaults",
+                  "", "`--production --backend c --shared-pgo --no-jit --no-incremental`.",
+                  "No per-pass overrides. Each WPO image trained offline on the full input.",
+                  "The 10,000-hop checks and one full-size warm-up per mode are excluded.",
+                  "Ten rounds balance launch position and pair order.", "",
+                  "| WPO image | Feedback accepted | Scalar selections | Native kernels |",
+                  "|---|---:|---:|---:|"]
+        for label, build in data["builds"].items():
+            if build.get("shared_pgo"):
+                lines.append(f"| {label} | yes | {build['scalar_budget'][2]} | {build['native_kernels']} |")
     if audit := data["audits"].get("fiber-auto"):
         lines += ["", f"The separate source-auto audit reported `{audit['jit_units']}` compiled units "
                   f"and `{audit['jit_entries']}` JIT entries. Its timing is not scored."]

@@ -56,6 +56,36 @@ with `--optimized c` on `refresh-wave.py` and fresh `wave-production`
 and `wave-production-report` directories. Keep the sessions separate.
 <!-- AI-authored by OpenAI GPT-6.3 Astra. -->
 
+### Use the Game production flags
+
+On the same macOS ARM64 setup, use the following commands after a clean
+build. Keep unrelated compiles and measurements off the host. To measure
+another checkout, point `--runtime` at that build and supply its revision.
+
+```sh
+for mode in fibers actors; do
+  python3 -Bu bench/cross-runtime/refresh-wave.py --game-wpo "$mode" \
+    --runtime "$PWD" --revision "$(git rev-parse HEAD)" --out "build/game-$mode"
+  python3 -B bench/cross-runtime/wave-table.py \
+    "build/game-$mode/receipt.json" "build/game-$mode-report"
+done
+```
+
+Each program trains on one million hops in its own cache using a `--dev`
+image with shared PGO and JIT off. The final build uses the Game defaults:
+`--no-incremental --production --backend c --no-jit --shared-pgo`.
+`--production` enables WPO. This mode leaves individual passes at their
+production defaults. The older `--optimized c` path sets 41 explicit
+pass switches and a budget. Check `*.optimization/production.log` for
+profile acceptance, the scalar selection count and the native kernel count.
+Acceptance alone does not imply that a body was specialized.
+
+The fiber panel includes native AOT, Rust/Tokio, Go and Erlang. The
+actor panel compares local and 11-lane routing separately. Each runs a
+10,000-hop check, a full-size warm-up and ten balanced measured rounds.
+Use `make test-wave-refresh` for the order and receipt checks.
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
+
 `--runtime` may point to a separate clean archive build if `--revision`
 matches the revision stamped on its binary. The result directory must be
 new. Build artifacts are temporary; checks, every launch, and the audit

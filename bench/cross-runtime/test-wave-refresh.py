@@ -1,16 +1,54 @@
 """AI-authored receipt reduction and download checks (no hardware required)."""
 import csv
+import hashlib
+import json
 from pathlib import Path
 import runpy
 import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
-medians = runpy.run_path(str(HERE / "refresh-wave.py"))["medians"]
+refresh = runpy.run_path(str(HERE / "refresh-wave.py"))
+medians = refresh["medians"]
 write_report = runpy.run_path(str(HERE / "wave-table.py"))["write_report"]
 
 
 class WaveRefresh(unittest.TestCase):
+    def test_game_balance(self):
+        for names in ("ab", "abcde"):
+            blocks = [refresh["game_order"](tuple(names), i) for i in range(10)]
+            for name in names:
+                for column in zip(*blocks):
+                    self.assertEqual(column.count(name), 10 // len(names))
+                for other in names:
+                    if name != other:
+                        self.assertEqual(sum(b.index(name) < b.index(other) for b in blocks), 5)
+
+    def test_game_requires_matching_profile_and_result_even_for_zero_kernels(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "out"
+            exe.write_bytes(b"binary")
+            src = HERE / "wave-fiber.ben"
+            folder = Path(d) / "out.optimization"
+            folder.mkdir()
+            (Path(d) / "out-native").mkdir()
+            (Path(d) / "out-native/native.c").write_text("/* test */")
+            (folder / "production.log").write_text(
+                "wpo-scalar-budget requested=256 effective=256 selected=0 reason=ranked\nnative-lib 0 kernels test\n")
+            data = dict(flags={}, backend="c", profile_accepted=True, source_sha256=refresh["sha"](src),
+                        binary_sha256=refresh["sha"](exe),
+                        commands=[["vm", "build", "source", "--no-incremental", "--production",
+                                   "--backend", "c", "--no-jit", "--shared-pgo", "-o", "out"]],
+                        training_stdout_sha256=hashlib.sha256(b"fibers=1000000 result=1000000\n").hexdigest())
+            path = folder / "build.json"
+            path.write_text(json.dumps(data))
+            self.assertEqual(refresh["game_build"](exe, src, 1000000)["native_kernels"], 0)
+            for bad in ({"profile_accepted": False}, {"training_stdout_sha256": "wrong"},
+                        {"flags": {"BENDER_WPO_NEST": "1"}}, {"binary_sha256": "wrong"}):
+                path.write_text(json.dumps({**data, **bad}))
+                with self.assertRaises(ValueError):
+                    refresh["game_build"](exe, src, 1000000)
+
     def test_native_peer_needs_every_launch(self):
         good = {"ok": True, "wall_s": 0.012, "peak_rss_bytes": 1024,
                 "phase": {"spawn_ms": 4, "wave_ms": 5, "total_ms": 9}}

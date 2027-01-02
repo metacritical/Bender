@@ -25,6 +25,38 @@ WAVE = runpy.run_path(str(SCREEN / "run.py"))
 REFS = runpy.run_path(str(SCREEN / "mode_inputs.py"))
 RSS_KIB = 5 * 1024 * 1024
 PHASES = ("spawn_ms", "wave_ms", "total_ms")
+GAME_SETTINGS = {"LC_ALL": "C", "BENDER_NO_PROFILE": "1", "BENDER_JIT": "off",
+                 "BENDER_NUM_THREADS": "1", "RAYON_NUM_THREADS": "1"}
+
+
+def game_order(names, i):
+    """Balance launch position and pair order across ten five-way blocks or actor pairs."""
+    offset = (i + 1) % len(names)
+    order = list(names[offset:] + names[:offset])
+    if len(names) == 5 and i >= 5:
+        order.reverse()
+    return order
+
+
+def game_build(exe, src, hops):
+    """Require both exact training output and the profile from this isolated build."""
+    folder = exe.with_name(exe.name + ".optimization")
+    data = json.loads((folder / "build.json").read_text())
+    log = (folder / "production.log").read_text()
+    unit = "fibers" if src.name == "wave-fiber.ben" else "procs"
+    output = f"{unit}={hops} result={hops}\n".encode()
+    kernel = re.findall(r"^native-lib (\d+) kernels ", log, re.M)
+    budget = re.findall(r"^wpo-scalar-budget requested=(\d+) effective=(\d+) selected=(\d+)", log, re.M)
+    if (data["flags"] or not data["profile_accepted"] or data["backend"] != "c"
+            or data["source_sha256"] != sha(src) or data["binary_sha256"] != sha(exe)
+            or data["training_stdout_sha256"] != hashlib.sha256(output).hexdigest()
+            or data["commands"][-1][3:-2] != ["--no-incremental", "--production", "--backend",
+                                               "c", "--no-jit", "--shared-pgo"]
+            or len(kernel) != 1 or len(budget) != 1):
+        raise ValueError(f"unexpected production build; inspect {folder}")
+    return {"shared_pgo": True, "native_kernels": int(kernel[0]), "scalar_budget": list(map(int, budget[0])),
+            "native_sha256": sha(exe.with_name(exe.name + "-native") / "native.c"),
+            "build_receipt_sha256": sha(folder / "build.json"), "production_log_sha256": sha(folder / "production.log")}
 
 
 def command(argv, env, cwd=ROOT, limit=180):
@@ -92,8 +124,9 @@ def add_native_peers(arms, report, work, env):
 def screen(args):
     runtime = args.runtime.resolve()
     vm = runtime / "build/bender"
+    game = getattr(args, "game_wpo", None)
     toolenv = {k: v for k, v in os.environ.items()
-               if not k.startswith(("BENDER_", "JANET_", "ERL_", "WAVE_"))}
+               if not k.startswith(("BENDER_", "JANET_", "ERL_", "WAVE_", "WPO_"))}
     toolenv.update(BENDER_NO_PROFILE="1", BENDER_TOOLS=str(runtime / "tools"))
     version = command([vm, "--version"], toolenv).stdout.strip()
     if not version.endswith("-" + args.revision[:9]):
@@ -122,8 +155,9 @@ def screen(args):
 
     with TemporaryDirectory(prefix="wave-refresh-", dir=args.out) as d:
         work = Path(d)
-        optimized = getattr(args, "optimized", None)
-        refs, ref_builds = ({}, {}) if optimized else REFS["build_references"](work, toolenv)
+        optimized = "c" if game else getattr(args, "optimized", None)
+        refs, ref_builds = (REFS["build_references"](work, toolenv)
+                            if not optimized or game == "fibers" else ({}, {}))
         report["builds"].update(ref_builds)
         fibers, actors = HERE / "wave-fiber.ben", HERE / "wave.ben"
         arms = {
@@ -138,21 +172,37 @@ def screen(args):
         if optimized:
             arms = {}
             report["optimized"] = optimized
+            if game:
+                report.update(game_wpo=game, settings=GAME_SETTINGS, warmups={})
+                toolenv.update(CC="/usr/bin/clang", LC_ALL="C", BENDER_NUM_THREADS="1",
+                               BENDER_PATH=str(runtime / "lib"))
             for mode, src, extra in (("fibers", fibers, {}), ("procs-local", actors, {}),
                                      ("procs-routed-11", actors, {"BENDER_LANES": "11"})):
-                label = f"bender-{mode}-optimized-{optimized}"
+                if game and (game == "fibers") != (mode == "fibers"):
+                    continue
+                label = f"bender-{mode}-game-wpo" if game else f"bender-{mode}-optimized-{optimized}"
                 exe = args.out.resolve() / label
                 cmd = [sys.executable, HERE.parent/"optimized_build.py", optimized, vm, src, exe, "", str(args.hops)]
+                if game:
+                    cmd.insert(2, "--production-defaults")
                 start = perf_counter_ns()
                 command(cmd, {**toolenv, **extra}, runtime, limit=900)
                 report["builds"][label] = {
                     "offline_build_ms": (perf_counter_ns()-start)/1e6,
                     "artifact_sha256": sha(exe), "command": list(map(str, cmd))}
+                if game:
+                    report["builds"][label].update(game_build(exe, src, args.hops))
                 arms[label] = ([exe], src, extra, False)
+            if game == "fibers":
+                arms.update({label: (cmd, fibers, env, True) for label, (cmd, env) in refs.items()})
         elif getattr(args, "native_peers", False):
             add_native_peers(arms, report, work, toolenv)
         legacy = (("bender-fibers-plain-aot", []), ("bender-fibers-native-aot", ["--native"]))
-        for label, flags in (() if optimized else legacy):
+        if game == "fibers":
+            legacy = legacy[1:]
+        elif optimized:
+            legacy = ()
+        for label, flags in legacy:
             exe = work / label
             cmd = [vm, "--aot", fibers, "-o", exe, "--no-auto-pgo", "--no-jit", *flags]
             start = perf_counter_ns()
@@ -165,7 +215,7 @@ def screen(args):
 
         def trial(name, i, n, audit=False):
             cmd, src, extra, reference = arms[name]
-            extra = {**extra, **({"BENDER_JIT_REPORT": "1"} if audit else {})}
+            extra = {**(GAME_SETTINGS if game else {}), **extra, **({"BENDER_JIT_REPORT": "1"} if audit else {})}
             row = WAVE["trial"](n, "off", i, "bender", src, binaries=work,
                                 extra=extra, command=[*cmd, n], reference=reference,
                                 retain_proc_timings=True, rss_limit_kib=RSS_KIB)
@@ -181,8 +231,15 @@ def screen(args):
             if name in report["checks"] and not report["checks"][name]["ok"]:
                 report["native_peer_skips"][name] = "check-size result rejected"
         names = tuple(name for name in arms if name not in report["native_peer_skips"])
+        if game:
+            for name in names:
+                report["warmups"][name] = trial(name, -2, args.hops)
+                save()
+                if not report["warmups"][name]["ok"]:
+                    raise SystemExit("full-size warm-up failure; see receipt.json")
         for i in range(args.rounds):
-            order = [names[(i + (j if i % 2 == 0 else -j)) % len(names)] for j in range(len(names))]
+            order = (game_order(names, i) if game else
+                     [names[(i + (j if i % 2 == 0 else -j)) % len(names)] for j in range(len(names))])
             block = {"order": order, "rows": {}}
             report["blocks"].append(block)
             for name in order:
@@ -197,6 +254,8 @@ def screen(args):
         report["medians"] = medians(report["blocks"])
         assert report["launcher_sha256"] == sha(vm)
         save()
+        if game and not all(row["ok"] for b in report["blocks"] for row in b["rows"].values()):
+            raise SystemExit("incomplete production comparison; see receipt.json")
     return report
 
 
@@ -206,10 +265,16 @@ if __name__ == "__main__":
     p.add_argument("--revision", required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--hops", type=int, default=1_000_000)
-    p.add_argument("--rounds", type=int, default=5)
+    p.add_argument("--rounds", type=int)
+    p.add_argument("--game-wpo", choices=("fibers", "actors"),
+                   help="Game production defaults with shared feedback and ten balanced rounds")
     p.add_argument("--native-peers", action="store_true", help="include Natalie AOT and ClojureNative")
     p.add_argument("--optimized", choices=("c", "direct"), help="only Bender native, production WPO with fresh feedback")
     a = p.parse_args()
+    if a.rounds is None:
+        a.rounds = 10 if a.game_wpo else 5
+    if a.game_wpo and (a.optimized or a.native_peers or a.rounds != 10 or a.hops != 1_000_000):
+        p.error("--game-wpo requires ten million-hop rounds without other mode switches")
     if a.optimized and a.native_peers:
         p.error("--optimized is Bender-only")
     if platform.system() != "Darwin" or not (1 <= a.hops <= 1_000_000 and 1 <= a.rounds <= 20):

@@ -25,8 +25,8 @@ def settings(backend):
     return {'BENDER_WPO_' + k: '1' for k in PASSES} | {'BENDER_WPO_BUDGET': '256'}
 
 
-def build(backend, compiler, source, output, stdin, *args):
-    flags = settings(backend)
+def build(backend, compiler, source, output, stdin, *args, production_defaults=False):
+    flags = {} if production_defaults else settings(backend)
     source, output = Path(source).resolve(), Path(output).absolute()
     folder = output.with_name(output.name + '.optimization')
     folder.mkdir()
@@ -53,14 +53,18 @@ def build(backend, compiler, source, output, stdin, *args):
             raise RuntimeError(f'{label}: {result.stderr[-600:]!r}')
         return result
 
-    common = [compiler, 'build', source, '--shared-pgo', '--no-incremental']
+    common = [compiler, 'build', source, '--no-incremental']
+    # Preserve the catalog invocation and match the Game session's exact argument order.
+    if not production_defaults:
+        common.insert(3, '--shared-pgo')
+    feedback = ['--shared-pgo'] if production_defaults else []
     dev = folder / 'training'
-    run('dev', [*common, '--dev', '-o', dev], {})
+    run('dev', [*common, '--dev', *feedback, '-o', dev], {})
     training = run('train', [dev, *args], {'BENDER_JIT': 'off'},
                    Path(stdin).read_bytes() if stdin else b'')
     receipt['training_stdout_sha256'] = hashlib.sha256(training.stdout).hexdigest()
     prod = run('production', [*common, '--production', '--backend', backend,
-                              '--no-jit', '-o', output], flags)
+                              '--no-jit', *feedback, '-o', output], flags)
     log = prod.stdout + prod.stderr
     (folder / 'production.log').write_bytes(log)
     profiles = list((cache / 'bender/pgo').glob('wpo-*.jdn'))
@@ -88,4 +92,5 @@ def sha(path):
 
 
 if __name__ == '__main__':
-    build(*sys.argv[1:])
+    defaults = sys.argv[1:2] == ['--production-defaults']
+    build(*sys.argv[2 if defaults else 1:], production_defaults=defaults)
