@@ -7,6 +7,19 @@ import sys
 import tempfile
 
 repo = Path.cwd()
+import runpy
+pin = runpy.run_path(str(repo / "scripts/pin-homebrew.py"))["pin"]
+fixture = 'tag:      "v1.9.0",\n      revision: "' + "a" * 40 + '"'
+updated = pin(fixture, "v1.10.0", "b" * 40)
+assert updated == fixture.replace("v1.9.0", "v1.10.0").replace("a" * 40, "b" * 40)
+assert pin(updated, "v1.10.0", "b" * 40) == updated
+assert pin(updated, "v1.9.0", "a" * 40) == updated
+for tag, rev in [("v1.10.0", "a" * 40), ("v2.0.0-rc.1", "a" * 40), ("v2.0.0", "abc")]:
+    try:
+        pin(updated, tag, rev)
+    except ValueError:
+        continue
+    raise AssertionError(tag)
 script = repo / "scripts/bender-version.py"
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)

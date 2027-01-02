@@ -27,6 +27,9 @@ bottle. To update, run `brew update` then
 `brew upgrade metacritical/bender/bender`. To remove it, run
 `brew uninstall metacritical/bender/bender`. To build the development branch
 instead, use `brew install --HEAD metacritical/bender/bender`.
+Refresh a development installation with
+`brew upgrade --fetch-HEAD metacritical/bender/bender`. Stable installations
+follow the release workflow's formula updates and skip previews.
 
 ### Without Homebrew
 

@@ -176,3 +176,33 @@ jobs:
         run: test "$(git ls-remote "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/master | cut -f1)" = "$REV"
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  homebrew:
+    needs: [prepare, publish, deploy]
+    # Wait for the Pages revision check. Tagged releases skip Pages.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && !contains(needs.prepare.outputs.tag, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+          fetch-depth: 0
+      - name: Pin the public tap to the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          REV: ${{ needs.prepare.outputs.revision }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$TAG" != "$latest" ]]; then exit 0; fi
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$REV"
+          git merge-base --is-ancestor "$REV" HEAD
+          python3 -B scripts/pin-homebrew.py "$TAG" "$REV"
+          if git diff --quiet -- Formula/bender.rb; then exit 0; fi
+          ruby -c Formula/bender.rb
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Pin Homebrew to Bender $TAG" -- Formula/bender.rb
+          git push origin HEAD:refs/heads/master

@@ -82,6 +82,13 @@ cannot start publication. The workflow needs permission to push a fast-forward
 commit and a new tag atomically, publish releases and deploy GitHub Pages.
 It uses the repository token so the version commit does not trigger another run.
 
+After publication, the `homebrew` job waits for the Pages revision check
+and updates `Formula/bender.rb` on `master` in a separate commit. This
+lets the formula pin the exact release commit. Only the latest stable
+release advances the tap. The job verifies tag ancestry, rejects changed
+pins for the same version and never force-pushes. If a concurrent push
+wins, rerun the failed Homebrew job against the new `master`.
+
 The highest impact since the last stable first-parent tag wins. `feat:`,
 `feature:`, `minor:` and subjects beginning with Add, Support, Introduce,
 Implement or Enable select minor. `!` before the conventional commit colon,
