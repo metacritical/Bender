@@ -326,7 +326,11 @@ scalar writer. Define `BENDER_RETAIN_SCALAR` when compiling the generated
 C to disable this refinement. `make CC=clang NATIVE_EXECUTORS=1
 test-wpo-retain-i32` compares 344,115 interval, bounds and poll cases
 with scalar swaps in each mode, including every insufficient budget and
-both choices of inactive bank. AI-authored by OpenAI GPT-6.3 Astra.
+both choices of inactive bank. `build/bender --no-jit
+test/suite-wpo-induction-bounds.ben` checks that all four accesses
+are proved on the actual entry edge and rejects an extra loop-carried
+value, a later write or an unsupported indexed read. AI-authored by
+OpenAI GPT-6.3 Astra.
 
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and

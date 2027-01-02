@@ -41,15 +41,17 @@
 # The element exchange, both inductions and the original copy must all
 # match on SSA values. No enclosing algorithm is required.
 # AI-authored by OpenAI GPT-6.3 Astra.
-(defn reversal [& edits]
-  (def words (array/slice code))
-  (each [pc ins] edits (put words pc ins))
+(defn writer [words]
   (def p (signed/plan-write (disasm (asm {:arity 2 :bytecode words}))))
   (assert p)
   (def plan (assoc p :loop true :retain-i32 true))
   (def proof (full/prove plan))
   (assert proof)
-  (packed/select plan proof (bounds/select plan proof)))
+  [plan proof (bounds/select plan proof)])
+(defn reversal [& edits]
+  (def words (array/slice code))
+  (each [pc ins] edits (put words pc ins))
+  (packed/select #@(writer words)))
 (assert (= 3 (get-in (reversal) [:headers 10 :polls])))
 (assert (= 3 (get-in (reversal '[10 (gt 4 6 3)]) [:headers 10 :polls])))
 (assert (= 2 (get-in (reversal '[12 (in 5 0 3)]) [:headers 10 :polls])))
@@ -59,4 +61,27 @@
              [14 (put 0 3 5)] [15 (put 0 3 5)] [15 (put 0 6 7)]
              [16 (addim 3 3 2)] [17 (subim 6 6 2)]]
   (assert (nil? (reversal edit)) (string/format "%q" edit)))
+
+# A valid full overwrite alone cannot justify skipping swaps. Exercise
+# actual SSA merges, writes and loads after the loop, then remove one
+# item of the interval proof at a time. AI-authored by OpenAI GPT-6.3 Astra.
+(def [carried fill guards]
+  (writer [#@(slice code 0 8) '(ldi 5 9) #@(slice code 8 19) '(ret 5)]))
+(assert (= 3 (length (filter |(and (= :phi ($ :kind)) (= 11 ($ :pc)))
+                             (get-in carried [:flow :values])))))
+(assert (get-in guards [:entries [10 11] :inclusive]))
+(assert (nil? (packed/select carried fill guards)))
+(each tail '[[(put 0 3 6) (ret 3)] [(call1 7 0 3) (ret 7)] [(calli 7 0 16) (ret 7)]]
+  (def [p f b] (writer [#@(slice code 0 19) #@tail]))
+  (assert (get-in b [:entries [9 10] :inclusive]))
+  (assert (nil? (packed/select p f b))))
+(def [p f b] (writer code))
+(def interval (get-in b [:entries [9 10]]))
+(assert (nil? (packed/select p f nil)))
+(assert (nil? (packed/select p (assoc f :bounded {}) b)))
+(assert (nil? (packed/select p f (assoc b :entries (table [8 10] interval)))))
+(each pc [12 13 14 15]
+  (def cells (merge @{} (interval :bounded)))
+  (put cells pc nil)
+  (assert (nil? (packed/select p f (assoc b :entries (table [9 10] (assoc interval :bounded cells)))))))
 (end-suite)
