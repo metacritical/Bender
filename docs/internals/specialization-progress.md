@@ -1156,6 +1156,38 @@ length encodings. The installation probe compares both image payloads,
 runs both binaries and resolves a core function absent from the shorter
 list. AI-authored by OpenAI GPT-6.3 Astra.
 
+### Closed primitive applications (opt-in)
+
+`BENDER_WPO_CLOSED_IMAGE=1 build/bender build app.ben --production
+--backend c --no-jit --no-pgo -o app` lets [the launcher
+planner](../../tools/aot-closed.ben) check a single compiled thunk. The
+application must marshal to **the original bytes** using only the listed
+primitives, standard streams, argv and installer helpers. The proof
+checks at most 64 KiB of image, 4,096 instructions and literal visits
+combined, and 32 levels of literals. The outer frame is straight-line;
+child frames cannot create further closures. Only the installer may
+inspect the environment, and the argument idiom must overwrite `dyn`
+before any branch can reach it. Other lookups, unknown calls through
+core bindings, nested definitions or changed registry names use ordinary
+startup. The compiler does not execute the application to decide.
+
+An eligible launcher initializes the primitive registry and a small
+module environment. Both it and the registry are GC roots. The normal
+decoder still verifies the helper and the application, and the chunk
+inherits the module environment. The executable retains the complete
+core for `-e`, forced profiling and other open uses. JIT, protected,
+feedback and telemetry builds keep ordinary startup. Define
+`BENDER_AOT_FULL_CORE` when compiling the same generated C for a control.
+The optimization is independent of `BENDER_WPO_IMAGE_NAMES`.
+
+After `make clean`, `make CC=clang NATIVE_EXECUTORS=1` and checking
+`build/bender -v`, run `make CC=clang NATIVE_EXECUTORS=1 test-aot-closed`
+on a native macOS or Linux host with Python 3. The linked test checks
+the embedded byte arrays, argument and error behavior, binary I/O, GC,
+deoptimization, short quanta, dynamic evaluation and refusals. The
+planner suite also runs under `make test`. AI-authored by OpenAI
+GPT-6.3 Astra.
+
 ## Whole-file reads
 
 After the first full 4 KiB of `(file/read f :all)`, a regular POSIX file

@@ -899,6 +899,7 @@ install_data(
   'tools/aot-compile-objects.ben',
   'tools/aot-image-names.ben',
   'tools/aot-pe.ben',
+  'tools/aot-closed.ben',
   'tools/aot-compile-cache.ben',
   'tools/native-partition.ben',
   'tools/native-sealed-guard.ben',

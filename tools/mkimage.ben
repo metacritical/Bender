@@ -772,6 +772,7 @@
     (each child (d :defs) (no-placeholder child)))
   (no-placeholder roundtrip))
 (import ./aot-image-names :as image-names)
+(import ./aot-closed :as closed)
 (def regnames (image-names/listing rreg image))
 
 # Emit C: byte array + registry names + runtime main.
@@ -905,13 +906,11 @@
   (buffer/push-string out (string/format "0x%02x," b)))
 (buffer/push-string out "};\n")
 (buffer/push-string out "static const unsigned long bender_aot_image_len = sizeof(bender_aot_image);\n\n")
-(buffer/push-string out "static const char *bender_aot_names[] = {\n")
-(each nm regnames
-  (when (and (not (string/find "\"" nm)) (not (string/find "\\" nm)))
-    (buffer/push-string out (string "  \"" nm "\",\n"))))
-(buffer/push-string out "};\n")
-(buffer/push-string out (string "static const unsigned long bender_aot_names_len = "
-                              "sizeof(bender_aot_names) / sizeof(bender_aot_names[0]);\n\n"))
+(image-names/emit out regnames)
+(def bootstrap
+  (when (and forbid-jit (empty? protected) (not wpo-feedback) (= "1" (os/getenv "BENDER_WPO_CLOSED_IMAGE")))
+    (closed/select thunk image)))
+(closed/emit out bootstrap)
 (buffer/push-string out
   ```
   int main(int argc, char **argv) {
@@ -1089,7 +1088,7 @@
 #if defined(BENDER_SHARED_DEV_KEY) && !defined(BENDER_IMAGE_FORBID_JIT) && !defined(BENDER_NO_JIT)
        if (!shared_training && !work_path) bender_auto_jit_start();
 #endif
-       BenderTable *env = bender_core_env(NULL);
+``` "\n" (closed/environment bootstrap) ```
       bender_table_put(env, bender_ckeywordv("executable"), bender_cstringv(argv[0]));
 #ifdef BENDER_AOT_NATIVE_INIT
       /* hybrid binary: register native kernels before any bender code
@@ -1124,23 +1123,7 @@
               return 0;
           }
       }
-      BenderTable *reg = bender_table((int32_t) bender_aot_names_len);
-#ifdef BENDER_AOT_PROTECTED
-      if (!protected_registry(reg)) {
-          fprintf(stderr, "aot: protected installer registry refused\n");
-          bender_deinit_for_exit();
-          return 2;
-      }
-#endif
-      for (unsigned long i = 0; i < bender_aot_names_len; i++) {
-#ifdef BENDER_AOT_PROTECTED
-          if (protected_registry_key(bender_aot_names[i])) continue;
-#endif
-          Bender v = bender_resolve_core(bender_aot_names[i]);
-          if (!bender_checktype(v, BENDER_NIL))
-              bender_table_put(reg, bender_csymbolv(bender_aot_names[i]), v);
-      }
-      bender_gcroot(bender_wrap_table(reg));
+``` "\n" (closed/registry bootstrap) ```
       /* Chunk env: one fresh table proto-linked to the module env.
       ** run-context gives script fibers an env whose proto is the
       ** module env; a bare core env has no proto, so scripts doing

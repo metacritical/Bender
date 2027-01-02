@@ -1,0 +1,180 @@
+# Prove that a compiled application needs only primitive values and the
+# native installer's private lookup. Never change the application image.
+# AI-authored by OpenAI GPT-6.3 Astra.
+
+(def- primitives
+  @{array/new 'array/new array/new-filled 'array/new-filled
+    buffer/new 'buffer/new buffer/clear 'buffer/clear
+    buffer/push-byte 'buffer/push-byte buffer/push-string 'buffer/push-string
+    string 'string string/bytes 'string/bytes scan-number 'scan-number
+    stdout 'stdout stdin 'stdin stderr 'stderr
+    file/read 'file/read file/write 'file/write print 'print
+    os/exit 'os/exit not 'not})
+
+(defn- need [ok] (unless ok (error :open)))
+
+(defn- literal [v budget &opt depth]
+  (default depth 0)
+  (need (< depth 32))
+  (need (pos? (budget 0)))
+  (put budget 0 (dec (budget 0)))
+  (cond
+    (tuple? v) (each x v (literal x budget (inc depth)))
+    (or (nil? v) (boolean? v) (number? v) (symbol? v) (keyword? v) (string? v)) nil
+    (error :nonliteral)))
+
+(defn- install [code constants pc]
+  # The only permitted use of curenv. Both the environment and the
+  # binding descriptor are overwritten before any other call. No branch
+  # can enter this sequence: the outer thunk must be straight-line.
+  (defn at [n] (code (+ pc n)))
+  (defn load [n k]
+    (def ins (at n))
+    (need (and (= 'ldc (ins 0)) (= k (constants (ins 2)))))
+    (ins 1))
+  (def a (load 0 curenv))
+  (def b ((at 1) 1))
+  (def c (load 2 'executor-register))
+  (def f ((at -1) 1))
+  (need (and (= 'clo ((at -1) 0)) (= 4 (length (distinct [a b c f])))
+             (= ['call b a] (at 1)) (= ['get a b c] (at 3))
+             (= c (load 4 :value)) (= ['get b a c] (at 5))
+             (= 'ldi ((at 6) 0)) (= a ((at 6) 1))
+             (= ['push2 a f] (at 7)) (= ['call a b] (at 8)))))
+
+(defn- arguments [code constants pc]
+  # A leaf frame's entry reads one argument. The get kills the only
+  # local copy of dyn, before any closure, branch or other call.
+  (def a ((code 0) 1))
+  (def b ((code 1) 1))
+  (def c ((code 2) 1))
+  (need (and (zero? pc) (= 3 (length (distinct [a b c])))
+             (= 'callk ((code 1) 0)) (= a ((code 1) 2))
+             (= :args (constants ((code 1) 3)))
+             (= 'ldi ((code 2) 0)) (= ['get a b c] (code 3)))))
+
+(def- ops
+  '[ldi ldc ldn ldt ldf lds ldu movn movf len get in next put puti
+    add sub mul div addim subim mulim sl slim borim eq eqim neqim gt gte
+    gtim lt lte ltim push push2 push3 call calli call1 callk tcall ret retn])
+(def- jumps '[jmp jmpno jmpif jmpnn jmpni])
+
+(defn- check [d root budget]
+  (def code (d :bytecode))
+  (def constants (d :constants))
+  (def children (d :defs))
+  (need (and (<= (length code) (budget 0)) (or root (empty? children))))
+  (def uses-args (has-value? constants dyn))
+  (var pending false)
+  (put budget 0 (- (budget 0) (length code)))
+  (each v constants
+    (unless (or (get primitives v) (and root (or (= v curenv) (= v setdyn)))
+                (and (not root) (= v dyn)))
+      (literal v budget)))
+  (eachp [pc ins] code
+    (def op (ins 0))
+    (cond
+      (= 'ldc op)
+      (do
+        (def v (constants (ins 2)))
+        (cond
+          (= v curenv) (do (need (not pending)) (install code constants pc))
+          (= v dyn) (arguments code constants pc)
+          (= v setdyn)
+          (do
+            (def load-key (code (- pc 2)))
+            (def args (code (dec pc)))
+            (need (and (= (+ pc 2) (length code)) (= ['tcall (ins 1)] (last code))
+                       (= 'ldc (load-key 0)) (= :aot-main (constants (load-key 2)))
+                       (= 'push2 (args 0)) (= (load-key 1) (args 1)))))))
+      (= 'callk op) (literal (constants (ins 3)) budget)
+      (has-value? jumps op)
+      (need (and (not root) (or (not uses-args) (>= (+ pc (last ins)) 4))))
+      (= 'clo op) (need root)
+      (need (has-value? ops op)))
+    (when root
+      (cond (has-value? '[push push2 push3] op) (set pending true)
+            (= 'call op) (set pending false))))
+  (each child children (check child false budget)))
+
+(defn select
+  "Return the bootstrap helper image only if the exact thunk re-encodes
+   from the closed registry. Any unknown value, alias or effect refuses."
+  [thunk image]
+  (try
+    (do
+      (need (<= 1 (length image) 65536))
+      (def desc (disasm thunk))
+      (need (empty? (desc :environments)))
+      (check desc true @[4096])
+      (def reverse-reg (merge @{} primitives
+                              {curenv 'curenv setdyn 'setdyn dyn 'dyn :args '*args*}))
+      (need (= (string image) (string (marshal thunk reverse-reg))))
+      (marshal curenv @{fiber/current 'fiber/current fiber/getenv 'fiber/getenv
+                        table/getproto 'table/getproto}))
+    ([_] nil)))
+
+(defn emit [out helper]
+  (when helper
+    (buffer/push-string out
+      ```
+      /* Closed primitive image. Full startup remains available for -e,
+       * training, telemetry and the independent build control. */
+      #if (defined(BENDER_NO_PGO) || defined(BENDER_AOT_TRAINED)) && defined(BENDER_IMAGE_FORBID_JIT) && !defined(BENDER_AOT_PROTECTED) && !defined(BENDER_AOT_FULL_CORE) && defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY
+      #define BENDER_AOT_CLOSED 1
+      static BenderTable *bender_aot_bootstrap(int argc, char **argv) {
+          if (getenv("BENDER_AUTO_PGO") || getenv("BENDER_PROFILE") || getenv("BENDER_WORK_PROFILE")) return NULL;
+          for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "-e")) return NULL;
+          static const unsigned char helper[] = {
+      ```)
+    (each b helper (buffer/push-string out (string b ",")))
+    (buffer/push-string out
+      ```
+          };
+          BenderTable *reg = bender_core_lookup_table(NULL);
+          bender_gcroot(bender_wrap_table(reg));
+          Bender fn = bender_unmarshal(helper, sizeof(helper), 0, reg, NULL);
+          bender_table_put(reg, bender_csymbolv("curenv"), fn);
+          bender_table_put(reg, bender_csymbolv("*args*"), bender_ckeywordv("args"));
+          return reg;
+      }
+      #endif
+
+      ```)))
+
+(defn environment [helper]
+  (def full "       BenderTable *env = bender_core_env(NULL);\n")
+  (if helper
+    (string "#ifdef BENDER_AOT_CLOSED\n"
+            "      BenderTable *closed_reg = bender_aot_bootstrap(argc, argv);\n"
+            "      BenderTable *env = closed_reg ? bender_table(8) : bender_core_env(NULL);\n"
+            "      if (closed_reg) bender_gcroot(bender_wrap_table(env));\n"
+            "#else\n" full "#endif\n")
+    full))
+
+(defn registry [helper]
+  (string
+    (if helper
+      (string "      BenderTable *reg;\n#ifdef BENDER_AOT_CLOSED\n"
+              "      if (closed_reg) reg = closed_reg; else\n#endif\n      {\n      reg")
+      "      BenderTable *reg")
+    " = bender_table((int32_t) bender_aot_names_len);\n"
+    ```
+#ifdef BENDER_AOT_PROTECTED
+      if (!protected_registry(reg)) {
+          fprintf(stderr, "aot: protected installer registry refused\n");
+          bender_deinit_for_exit();
+          return 2;
+      }
+#endif
+      for (unsigned long i = 0; i < bender_aot_names_len; i++) {
+#ifdef BENDER_AOT_PROTECTED
+          if (protected_registry_key(bender_aot_names[i])) continue;
+#endif
+          Bender v = bender_resolve_core(bender_aot_names[i]);
+          if (!bender_checktype(v, BENDER_NIL))
+              bender_table_put(reg, bender_csymbolv(bender_aot_names[i]), v);
+      }
+      bender_gcroot(bender_wrap_table(reg));
+```
+    (if helper "\n      }\n" "\n")))
