@@ -291,7 +291,7 @@ jobs:
           make clean
           make -j3
           build/bender -v
-          make test
+          BENDER_TEST_QEMU=s390x make test
         '
 
   test-cosmo:

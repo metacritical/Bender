@@ -834,6 +834,26 @@ This checks the stock driver and selected profile transactions. Other
 suites that replace the entire child environment or run host compilers
 directly still need separate cross-runner coverage.
 
+### s390x Linux under QEMU
+
+The s390x `binfmt` job has no `SUBRUN` argument. It now supplies
+`BENDER_TEST_QEMU=s390x` to `make test`. The test helper requires
+both that marker and Linux s390x to apply the same 60-second threshold
+as ARM emulation to the three negative profile fixtures. Under emulation
+even `(print (+ 1 2))` can cross the default 50 ms threshold. The
+positive 150 ms sleep test, the call threshold and runtime defaults
+are unchanged. Native unmarked runs keep the default threshold.
+
+In the workflow's Alpine s390x container with `libucontext-dev` and
+`BENDER_UCONTEXT_LIBS=-lucontext`, after the clean build and version
+check, run:
+
+```sh
+for suite in arm-qemu autopgo aot-pending-sidecar pgo-auto; do
+  BENDER_TEST_QEMU=s390x BENDER_NO_PROFILE=1 build/bender --no-jit "test/suite-$suite.ben" || exit 1
+done
+```
+
 ### Windows AOT tools
 
 After a clean MinGW x86-64 cross-build with Wine, run
