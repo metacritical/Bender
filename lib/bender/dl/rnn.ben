@@ -1,0 +1,213 @@
+# Elman language model with explicit state and time-major mini-batches.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+(import ./mlp :as mlp)
+(import ../ml/classification :as cls)
+(import ../ml/text :as txt)
+
+(defn network
+  "Initialize [embedding input recurrent hidden-bias output output-bias]
+  on CPU Float64. The optional seed defaults to one."
+  [vocab width hidden &opt seed]
+  (default seed 1)
+  (each n [vocab width hidden] (assert (and (int? n) (pos? n))))
+  (def rng (la/rng seed))
+  (defn normal [d h] (la/div (la/randn d h :rng rng) (math/sqrt d)))
+  [(la/randn vocab width :rng rng) (normal width hidden) (normal hidden hidden)
+   (la/zeros 1 hidden) (normal hidden vocab) (la/zeros 1 vocab)])
+
+(defn batches
+  "Partition token IDs into non-overlapping sequences of steps inputs,
+  paired with targets shifted one token forward. Drop incomplete batches.
+  Each returned pair consists of two [time, batch] nested vectors."
+  [tokens size steps]
+  (each n [size steps] (assert (and (int? n) (pos? n))))
+  (def segments (txt/windows tokens (inc steps) steps))
+  (defn batch [i]
+    (def rows (tuple/slice segments (* i size) (* (inc i) size)))
+    (def cols (mapv (fn [t] (mapv |($ t) rows)) (range (inc steps))))
+    [(tuple/slice cols 0 steps) (tuple/slice cols 1)])
+  (mapv batch (range (div (length segments) size))))
+
+(defn- apply-fn [f x] (la/from-array (mapv f (la/to-array x)) #@(la/shape x)))
+(defn- sum-rows [x] (la/matmul (la/ones 1 (first (la/shape x))) x))
+(defn- norm2 [x] (la/sum (la/mul x x)))
+(defn- init [model n] (la/zeros n (last (la/shape (model 2)))))
+
+(defn transition
+  "Update a batch of hidden rows from an embedded input and previous state."
+  [[_ wx wh b] x h]
+  (apply-fn math/tanh (la/add b (la/add (la/matmul x wx) (la/matmul h wh)))))
+
+(defn forward
+  "Given [time, batch] IDs and optional initial state, return logits,
+  embedded inputs and hidden states. States include the initial state.
+  Supply [embedding-rate output-rate RNG] only for training."
+  [model inputs &opt initial dropout]
+  (def [embedding _ _ _ output bias] model)
+  (def vocab (first (la/shape embedding)))
+  (assert (pos? (length inputs)))
+  (default initial (init model (length (first inputs))))
+  (def states @[initial])
+  (def xs @[])
+  (def scores @[])
+  (def masks @[])
+  (defn mask [x i] (mlp/dropout (la/ones #@(la/shape x)) (dropout i) (dropout 2)))
+  (each ids inputs
+    (def row (la/matmul (cls/one-hot ids vocab) embedding))
+    (def a (if dropout (mask row 0) 1))
+    (def x (if dropout (la/mul row a) row))
+    (def h (transition model x (last states)))
+    (def b (if dropout (mask h 1) 1))
+    (array/push masks [a b])
+    (array/push states h)
+    (array/push xs x)
+    (array/push scores (la/add bias (la/matmul (if dropout (la/mul h b) h) output))))
+  {:states (vec states) :inputs (vec xs) :scores (vec scores) :masks (vec masks)})
+
+(defn log-probs
+  "Log probability of each target in time-major order, in nats."
+  [scores targets]
+  (mapv (fn [z y] (mapv - (cls/nll (la/to-nested z) y))) scores targets))
+
+(defn perplexity
+  "Exponentiated mean negative log probability on equal-sized batches."
+  [model data]
+  (assert (pos? (length data)))
+  (defn loss [[x y]]
+    (def logs (log-probs ((forward model x) :scores) y))
+    (/ (- (reduce + 0 (mapcat identity logs))) (* (length y) (length (first y)))))
+  (math/exp (/ (reduce + 0 (mapv loss data)) (length data))))
+
+(defn- through-tanh [h g]
+  (la/mul g (la/sub (la/ones #@(la/shape h)) (la/mul h h))))
+
+(defn gradients
+  "Backpropagate mean cross-entropy through the whole supplied window.
+  Accumulate repeated token and shared recurrent weight contributions."
+  [model [x y] &opt dropout]
+  (def [embedding wx wh _ output _] model)
+  (def vocab (first (la/shape embedding)))
+  (def n (length (first x)))
+  (def total (* n (length x)))
+  (assert (= (length x) (length y)))
+  (def pass (forward model x nil dropout))
+  (def states (pass :states))
+  (var dh (init model n))
+  (var sums (mapv |(la/zeros #@(la/shape $)) model))
+  (for k 0 (length x)
+    (def t (- (length x) k 1))
+    (def h (states (inc t)))
+    (def dp (la/div (la/sub (dl/softmax ((pass :scores) t)) (cls/one-hot (y t) vocab)) total))
+    (def [a b] ((pass :masks) t))
+    (def dz (through-tanh h (la/add dh (la/mul b (la/matmul dp (la/t output))))))
+    (def de (la/matmul (la/t (cls/one-hot (x t) vocab)) (la/mul a (la/matmul dz (la/t wx)))))
+    (def dw (la/matmul (la/t ((pass :inputs) t)) dz))
+    (def dr (la/matmul (la/t (states t)) dz))
+    (set sums (mapv la/add sums [de dw dr (sum-rows dz) (la/matmul (la/t (la/mul b h)) dp) (sum-rows dp)]))
+    (set dh (la/matmul dz (la/t wh))))
+  sums)
+
+(defn clip
+  "Rescale all gradients together to bound their joint L2 norm."
+  [grads limit]
+  (assert (pos? limit))
+  (def norm (math/sqrt (reduce + 0 (mapv norm2 grads))))
+  (if (> norm limit) (mapv |(la/mul (/ limit norm) $) grads) grads))
+
+(defn train
+  "Train with SGD. Reset state at window boundaries. Return the final
+  model and validation perplexities. Optional global clipping threshold
+  and [embedding-rate output-rate RNG] for inverted dropout."
+  [model data valid epochs rate &opt limit dropout]
+  (assert (and (pos? rate) (pos? (length data))))
+  (var m model)
+  (def curve @[])
+  (repeat epochs
+    (each batch data
+      (def g (gradients m batch dropout))
+      (defn update-weight [w dw] (la/sub w (la/mul rate dw)))
+      (set m (mapv update-weight m (if limit (clip g limit) g))))
+    (array/push curve (perplexity m valid)))
+  [m (vec curve)])
+
+(defn credit
+  "Frobenius norm of the last step's loss gradient with respect to
+  each hidden state. Index zero is the final state, then increasing lag."
+  [model [x y]]
+  (def pass (forward model x))
+  (def scores (last (pass :scores)))
+  (def g (la/sub (dl/softmax scores) (cls/one-hot (last y) (last (la/shape scores)))))
+  (var dh (la/matmul g (la/t (model 4))))
+  (def result @[])
+  (each h (reverse (tuple/slice (pass :states) 1))
+    (array/push result (math/sqrt (norm2 dh)))
+    (set dh (la/matmul (through-tanh h dh) (la/t (model 2)))))
+  (vec result))
+
+(defn distribution
+  "Return [id probability] pairs in descending order after temperature,
+  top-k, nucleus p and relative min-p filtering. Zero temperature is greedy."
+  [logits options]
+  (def temp (get options :temperature 1))
+  (def k (get options :k (length logits)))
+  (def p (get options :p 1))
+  (def floor (get options :min-p 0))
+  (assert (and (pos? (length logits)) (>= temp 0) (int? k) (pos? k)
+               (> p 0) (<= p 1) (<= 0 floor 1)))
+  (def order (sort-by |[(- (logits $)) $] (range (length logits))))
+  (when (zero? temp) (break [[(first order) 1]]))
+  (def high (logits (first order)))
+  (def masses (mapv |(math/exp (/ (- (logits $) high) temp)) order))
+  (def cutoff (* p (reduce + 0 masses)))
+  (var z 0)
+  (def kept @[])
+  (for i 0 (min k (length order))
+    (when (and (< z cutoff) (>= (masses i) floor) (pos? (masses i)))
+      (+= z (masses i))
+      (array/push kept [(order i) (masses i)])))
+  (mapv |[($ 0) (/ ($ 1) z)] kept))
+
+(defn sample
+  "Draw a token from [id probability] pairs using a math RNG."
+  [choices rng]
+  (assert (pos? (length choices)))
+  (var u (math/rng-uniform rng))
+  (var i 0)
+  (while (and (< i (dec (length choices))) (>= u ((choices i) 1)))
+    (-= u ((choices i) 1))
+    (++ i))
+  ((choices i) 0))
+
+(defn- next-step [model tokens state]
+  (def pass (forward model (mapv |[$] tokens) state))
+  [(la/to-array (last (pass :scores))) (last (pass :states))])
+
+(defn generate-tokens
+  "Sample count tokens after a nonempty prefix using one cached state."
+  [model prefix steps options rng]
+  (assert (and (int? steps) (>= steps 0)))
+  (var current (next-step model prefix nil))
+  (def ids @[#@prefix])
+  (repeat steps
+    (def id (sample (distribution (current 0) options) rng))
+    (array/push ids id)
+    (set current (next-step model [id] (current 1))))
+  (vec ids))
+
+(defn beam
+  "Keep width hypotheses by cumulative log probability. Return the
+  best fixed-length continuation including its prefix, and log probability."
+  [model prefix steps width]
+  (assert (and (int? steps) (>= steps 0)))
+  (assert (and (int? width) (pos? width)))
+  (var paths [[prefix 0 (next-step model prefix nil)]])
+  (repeat steps
+    (def candidates @[])
+    (each [ids score [logits state]] paths
+      (each [id prob] (take width (distribution logits {}))
+        (array/push candidates [[#@ids id] (+ score (math/log prob)) state])))
+    (defn advance [[ids score state]] [ids score (next-step model [(last ids)] state)])
+    (set paths (mapv advance (take width (sort-by |(- ($ 1)) candidates)))))
+  (take 2 (first paths)))

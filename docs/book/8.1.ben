@@ -1,0 +1,53 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.ml.text :as txt)
+(import bender.plot :as plot)
+(def time (range 1 1001))
+(def noise (la/to-array (la/randn 1000 :rng (la/rng 17))))
+(def series (mapv (fn [t e] (+ (math/sin (* 0.01 t)) (* 0.2 e))) time noise))
+# %%
+(spit "series.svg" (plot/line time [series] :xlabel "Time" :ylabel "Observation"))
+# %%
+(def windows (txt/windows series 5))
+(def features (mapv |[#@(take 4 $) 1] windows))
+(def labels (mapv last windows))
+# %%
+# Fit four lag coefficients and an intercept on the first 600 windows.
+(def solution (reg/least-squares (la/tensor (take 600 features))
+                                (la/from-array (take 600 labels) 600 1)))
+# %%
+(def preds (la/to-array (la/matmul (la/tensor features) solution)))
+# %%
+(def times (tuple/slice (vec time) 4))
+(spit "one.svg" (plot/line times [labels preds] :legend ["Actual" "One step"]))
+# %%
+(def weights (la/to-array solution))
+(defn forecast [history]
+  (def start (- (length history) 4))
+  (+ (last weights) (reduce + 0 (mapv |(* (weights $) (history (+ start $))) (range 4)))))
+(def rollout @[#@(take 604 series)])
+(repeat 396 (array/push rollout (forecast rollout)))
+# %%
+(spit "recursive.svg" (plot/line (range 605 1001)
+     [(tuple/slice series 604) (tuple/slice (vec preds) 600) (tuple/slice (vec rollout) 604)]
+     :legend ["Actual" "One step" "Recursive"]))
+# %%
+(pp {:lags (take 4 weights) :intercept (last weights)})
+# %%
+(defn ahead [i k]
+  (def h @[#@(tuple/slice series i (+ i 4))])
+  (repeat k (array/push h (forecast h)))
+  (last h))
+# %%
+(def steps [1 4 16 64])
+(def starts (range 933))
+(def curves (mapv (fn [k] (mapv |(ahead $ k) starts)) steps))
+# %%
+(spit "horizons.svg" (plot/line starts curves :legend ["1" "4" "16" "64"]
+                                :xlabel "Window start" :ylabel "Forecast"))
+# %%
+(for i 0 4
+  (def errors (mapv |(- ((curves i) $) (series (+ $ 3 (steps i)))) starts))
+  (pp [(steps i) (/ (reduce + 0 (mapv * errors errors)) (length starts))]))
+(def sd (la/std (la/tensor series)))
+(pp {:population-variance (* sd sd 0.999)})

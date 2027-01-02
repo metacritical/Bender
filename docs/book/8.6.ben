@@ -1,0 +1,54 @@
+(import bender.ml.text :as txt)
+(import bender.dl.rnn :as rnn)
+(import bender.math.linalg :as la)
+(def raw (txt/english (slurp "timemachine.txt")))
+(def chars (mapv string/from-bytes (string/bytes (string/slice raw 0 12000))))
+(def vocab (txt/vocabulary (take 10000 chars)))
+(def ids (txt/indices vocab chars))
+(def train (rnn/batches (take 10000 ids) 16 16))
+(def valid (rnn/batches (tuple/slice ids 10000) 16 16))
+# %%
+(def initial (rnn/network (length (vocab :tokens)) 16 32 7))
+# %%
+(def [model history] (rnn/train initial train valid 5 0.7 1))
+(pp history)
+# %%
+(defn step [prefix]
+  (def scores ((rnn/forward model (mapv |[$] prefix)) :scores))
+  (la/to-array (last scores)))
+# %%
+(defn show [tokens] (txt/decode vocab tokens))
+(defn encode [s] (txt/indices vocab (mapv string/from-bytes (string/bytes s))))
+# %%
+(defn beam [s width] (rnn/beam model (encode s) 30 width))
+# %%
+(def prompts ["the time traveller" "i was"])
+(each s prompts (each width [1 4] (def [out score] (beam s width)) (pp [width (show out) score])))
+# %%
+(def rng (math/rng 7))
+(defn sample [logits options] (rnn/sample (rnn/distribution logits options) rng))
+# %%
+(defn complete [prefix options] (rnn/generate-tokens model prefix 50 options rng))
+# %%
+(def logits (mapv math/log [0.45 0.25 0.15 0.1 0.05]))
+(each opts [{:temperature 0.5} {:k 2} {:p 0.8} {:min-p 0.3}]
+  (pp [opts (rnn/distribution logits opts) (sample logits opts)]))
+# %%
+(defn next-probs [s]
+  (def dist (rnn/distribution (step (encode s)) {}))
+  (mapv |[(show [(first $)]) (last $)] (take 5 dist)))
+# %%
+(each s prompts (pp [s (next-probs s)]))
+# %%
+(def prefix (encode "the time traveller"))
+# %%
+(def strategies [{:temperature 0} {} {:k 20} {:p 0.9} {:min-p 0.05}])
+(def outputs (mapv |(complete prefix $) strategies))
+(each out outputs (print (show out)))
+# %%
+(defn log-prob [out]
+  (def x (mapv |[$] (take (dec (length out)) out)))
+  (def y (mapv |[$] (drop 1 out)))
+  (def logs (rnn/log-probs ((rnn/forward model x) :scores) y))
+  (reduce + 0 (drop (dec (length prefix)) (mapv first logs))))
+(pp (mapv log-prob outputs))

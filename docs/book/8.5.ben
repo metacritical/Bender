@@ -1,0 +1,28 @@
+(import bender.ml.text :as txt)
+(import bender.dl.rnn :as rnn)
+(import bender.plot :as plot)
+(def raw (txt/english (slurp "timemachine.txt")))
+(def chars (mapv string/from-bytes (string/bytes (string/slice raw 0 8000))))
+(def vocab (txt/vocabulary (take 6000 chars)))
+(def ids (txt/indices vocab chars))
+(def train (rnn/batches (take 6000 ids) 16 16))
+(def valid (rnn/batches (tuple/slice ids 6000) 8 64))
+# %%
+(def initial (rnn/network (length (vocab :tokens)) 12 24 17))
+# %%
+(def [model history] (rnn/train initial train valid 3 0.7 1))
+(pp history)
+# %%
+(def batch (first valid))
+(pp [(length (first batch)) (length (first (first batch)))])
+# %%
+(def pass (rnn/forward model (first batch)))
+(pp [(length (pass :states)) (length (pass :scores))])
+# %%
+# Start with the final softmax residual. At each earlier step multiply
+# by 1-h² and the transposed recurrent matrix. Compare batch norms.
+(defn relative [net]
+  (def norms (rnn/credit net batch))
+  (mapv |(math/log (max 1e-100 (/ $ (first norms)))) norms))
+(spit "credit.svg" (plot/line (range 64) [(relative initial) (relative model)]
+        :legend ["Initial" "Trained"] :xlabel "Steps back" :ylabel "Log relative gradient norm"))

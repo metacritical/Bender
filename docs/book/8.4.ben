@@ -1,0 +1,122 @@
+(import bender.dl.rnn :as rnn)
+(import bender.ml.text :as txt)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(import bender.ml.classification :as cls)
+(def rng (la/rng 8))
+# %%
+# A state update is a function of input, old state and weights.
+(defn step [wx wh bias x h]
+  (def z (la/add bias (la/add (la/matmul x wx) (la/matmul h wh))))
+  (la/from-array (mapv math/tanh (la/to-array z)) #@(la/shape z)))
+# %%
+(defn scan [[_ wx wh bias] inputs initial]
+  (def states @[initial])
+  (each x inputs (array/push states (step wx wh bias x (last states))))
+  (vec states))
+# %%
+(def net (rnn/network 28 12 24 8))
+(def inputs (mapv (fn [_] (la/randn 4 12 :rng rng)) (range 16)))
+(def states (scan net inputs (la/zeros 4 24)))
+# %%
+(assert (deep= (la/shape (last states)) [4 24]))
+(pp [(length states) (la/shape (last states))])
+# %%
+(defn init [seed] (rnn/network 28 12 24 seed))
+(def [embedding wx wh bias output offset] net)
+# %%
+(defn embed [ids] (la/matmul (cls/one-hot ids 28) embedding))
+(pp (la/shape (embed [2 0 1 6])))
+# %%
+(defn project [h] (la/add (la/matmul h output) offset))
+(defn logits [ids]
+  (mapv project (drop 1 (scan net (mapv embed ids) (la/zeros (length (first ids)) 24)))))
+# %%
+(def demo [[1 2] [3 4] [5 6]])
+(def scores (logits demo))
+(assert (deep= (mapv la/to-array scores) (mapv la/to-array ((rnn/forward net demo) :scores))))
+(pp (mapv la/shape scores))
+# %%
+(defn joint-norm [gs] (math/sqrt (reduce + 0 (mapv |(la/sum (la/mul $ $)) gs))))
+(pp (joint-norm (rnn/clip net 1)))
+# %%
+# Character tokens allow a small embedding and short CPU training runs.
+(def text (txt/english (slurp "timemachine.txt")))
+(def chars (mapv string/from-bytes (string/bytes (string/slice text 0 7200))))
+(def vocab (txt/vocabulary (take 6000 chars)))
+(def ids (txt/indices vocab chars))
+(def train (rnn/batches (take 6000 ids) 16 16))
+(def held (tuple/slice ids 6000))
+(def valid (rnn/batches held 16 16))
+(pp [(length (vocab :tokens)) (length train) (length valid)])
+# %%
+(def start (init 7))
+# %%
+(def initial (first start))
+# %%
+(def [plain curve] (rnn/train start train valid 4 0.7 1))
+# %%
+(pp (last curve))
+# %%
+(defn unclipped [seed] (last (rnn/train (init seed) train valid 3 1.5)))
+# %%
+(def runs (mapv unclipped [4 7]))
+(pp runs)
+# %%
+(def clipped (last (rnn/train start train valid 3 1.5 1)))
+(spit "clipping.svg" (plot/line [1 2 3] [#@runs clipped]
+                 :legend ["Seed 4" "Seed 7" "Seed 7 clipped"] :ylabel "Validation perplexity"))
+# %%
+(def counts (frequencies (take 6000 ids)))
+(pp (mapv |(get counts $ 0) (range 28)))
+# %%
+(def final (first plain))
+(pp (la/shape final))
+# %%
+(defn change [i]
+  (def dx (la/sub (la/slice final i) (la/slice initial i)))
+  (joint-norm [dx]))
+(each i (take 8 (reverse (sort-by change (range 28))))
+  (pp [((vocab :tokens) i) (counts i) (change i)]))
+# %%
+(def dropout [0.1 0.5 (la/rng 9)])
+# %%
+(def [regularized history] (rnn/train start train valid 4 0.7 1 dropout))
+# %%
+(pp [(last curve) (last history)])
+# %%
+(def train-ids (take 6000 ids))
+(def trigram (txt/ngram train-ids 3 true))
+# %%
+(defn context [t] (tuple/slice held (- t 2) t))
+(defn tri [t] (math/log (txt/probability trigram (context t) (held t) 28 :discount 0.75)))
+# %%
+(defn evaluate [[x y]] (rnn/log-probs ((rnn/forward regularized x) :scores) y))
+(def logs (mapv evaluate valid))
+# %%
+# Match each last prediction to the same target in the contiguous text.
+(def last-rnn (vec (mapcat last logs)))
+(def last-tri (mapv |(tri (* 16 (inc $))) (range (length last-rnn))))
+(defn mean [xs] (/ (reduce + 0 xs) (length xs)))
+(pp [(mean last-rnn) (mean last-tri)])
+# %%
+(def bits (mapv (fn [t] (/ (- (mean (vec (mapcat |($ t) logs)))) (math/log 2))) (range 16)))
+(spit "bits.svg" (plot/line (range 1 17) [bits] :xlabel "Position" :ylabel "Bits per character"))
+# %%
+(defn encode [s] (txt/indices vocab (mapv string/from-bytes (string/bytes s))))
+(defn complete [m s]
+  (txt/decode vocab (rnn/generate-tokens m (encode s) 60 {:temperature 0} (math/rng 7))))
+# %%
+(print (complete regularized "the time traveller"))
+# %%
+# Reuse the library scan for a wider model.
+(defn recurrent [seed] (rnn/network 28 16 32 seed))
+# %%
+(defn train-model [m] (rnn/train m train valid 4 0.7 1))
+# %%
+(def wide (recurrent 7))
+(pp (mapv la/shape wide))
+# %%
+(def [trained perplexities] (train-model wide))
+# %%
+(pp [(last perplexities) (complete trained "the time traveller")])

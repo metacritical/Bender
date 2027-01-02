@@ -1,0 +1,97 @@
+(import bender.ml.text :as txt)
+(import bender.ml :as ml)
+# %%
+(def raw (string (slurp "timemachine.txt")))
+(pp (string/slice raw 0 60))
+# %%
+(def text (txt/english raw))
+(pp (string/slice text 0 60))
+# %%
+(def chars (mapv string/from-bytes (string/bytes text)))
+(print (string/join (take 30 chars) ","))
+# %%
+(def words (ml/tokenize text))
+(each tokens [chars words] (pp [(length (frequencies tokens)) (length tokens)]))
+# %%
+# Frequency ties are settled by token order. Reserve ID 0 for unknowns.
+(def vocab (txt/vocabulary chars))
+(defn ids [tokens] (txt/indices vocab tokens))
+# %%
+(def first-ten (ids (take 10 chars)))
+(pp [first-ten (mapv (vocab :tokens) first-ten)])
+# %%
+(def corpus (ids chars))
+(pp [(length corpus) (length (vocab :tokens))])
+# %%
+(def greeting "Hello, naïve café: 你好")
+(def raw-bytes (string/bytes greeting))
+(pp [raw-bytes (string/from-bytes #@raw-bytes)])
+# %%
+# Byte IDs span 0..255. Each new pair gets the next unused integer.
+(def base (txt/from-merges []))
+(pp (take 8 (txt/encode base greeting)))
+# %%
+(def toy "hug pug pun bun hugs hug hug pug")
+(def pairs (txt/windows (string/bytes toy) 2))
+(def counts (frequencies pairs))
+(pp (take 4 (sort-by |[(- (counts $)) $] (keys counts))))
+# %%
+(pp (txt/merge-pair (string/bytes "hug pug") [117 103] 256))
+# %%
+(def small (txt/bpe toy 259))
+(each [a b] (small :merges)
+  (def pieces (small :tokens))
+  (pp [(pieces a) (pieces b) (string (pieces a) (pieces b))]))
+# %%
+(defn pieces [model text] (mapv (model :tokens) (txt/encode model text)))
+# %%
+(pp (pieces small "hug pug bun"))
+(assert (= greeting (txt/decode small (txt/encode small greeting))))
+# %%
+(defn show [model s] (each row (partition 8 (pieces model s)) (pp row)))
+# %%
+# Use the first 12,000 bytes to keep repeated pair scans inexpensive.
+(def training (string/slice raw 0 12000))
+(def sample (string/slice raw 0 128))
+(def tok (txt/bpe training 384))
+(show tok sample)
+# %%
+(def large (txt/bpe training 512))
+(show large sample)
+# %%
+(defn crossers [model]
+  (filterv |(string/find " " (string/trim $)) (tuple/slice (model :tokens) 256)))
+(pp (take 10 (crossers large)))
+# %%
+# A whitespace byte starts the next piece. This preserves bytes while
+# stopping merges from joining words across spaces.
+(def bounded (txt/bpe training 384 true))
+(pp (pieces bounded "The time traveller, 1898."))
+# %%
+(pp (length (crossers bounded)))
+(def gained (filterv |(not (has-value? (tok :tokens) $)) (bounded :tokens)))
+(pp (take 10 (sort-by |(- (length $)) gained)))
+# %%
+(pp [(txt/encode bounded "<bos>the time machine")
+     (txt/encode bounded "the time machine" :bos true)])
+(pp [(bounded :pad) (bounded :bos) (bounded :eos)])
+# %%
+# Inspect local learned ranks. Use the Python panel for comparisons
+# with external GPT-2 and o200k vocabularies.
+(pp (tuple/slice (bounded :tokens) 254 260))
+# %%
+(def recovered (txt/from-merges (bounded :merges) true))
+# %%
+(def para (string sample " Prices rose 2.5% — café!"))
+(assert (= (txt/encode bounded para) (txt/encode recovered para)))
+(assert (= para (txt/decode recovered (txt/encode recovered para))))
+# %%
+(each m [base tok large bounded]
+  (pp [(length (m :tokens)) (length (txt/encode m training))]))
+# %%
+(def sentences ["The time machine" "La machine à explorer le temps" "时间机器" "समय यंत्र"])
+# %%
+(each sentence sentences
+  (pp [sentence (mapv |(length (txt/encode $ sentence)) [base tok large bounded])]))
+# %%
+(pp (pieces bounded " SolidGoldMagikarp"))

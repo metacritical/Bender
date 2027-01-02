@@ -1,0 +1,101 @@
+(import bender.ml :as ml)
+(import bender.ml.text :as txt)
+(import bender.dl.rnn :as rnn)
+(import bender.plot :as plot)
+# %%
+(def raw (string (slurp "timemachine.txt")))
+(def words (vec (ml/tokenize (txt/english raw))))
+(def train (take 20000 words))
+(def valid (tuple/slice words 20000))
+# %%
+(def models (mapv |(txt/ngram train $) [1 2 3]))
+(def rng (math/rng 13))
+(defn sample [model]
+  (var ids ["the" "time"])
+  (repeat 25
+    (var n (dec (length model)))
+    (defn counts [] ((model n) (tuple/slice ids (- (length ids) n))))
+    (while (nil? (counts)) (-- n))
+    (def [total table] (counts))
+    (def pairs (mapv |[$ (/ (table $) total)] (sorted (keys table))))
+    (set ids [#@ids (rnn/sample pairs rng)]))
+  ids)
+# %%
+(def contexts (last (last models)))
+(pp [(length contexts) (contexts ["the" "time"])])
+# %%
+# Dynamic programming: extend matching runs ending at each training word.
+(defn longest [sample]
+  (var previous (array/new-filled (inc (length train)) 0))
+  (var best 0)
+  (each word sample
+    (def row (array/new-filled (length previous) 0))
+    (for i 0 (length train)
+      (when (= word (train i))
+        (put row (inc i) (inc (previous i)))
+        (set best (max best (row (inc i))))))
+    (set previous row))
+  best)
+# %%
+(each model models (def s (sample model)) (pp [(longest s) (string/join s " ")]))
+# %%
+(each n [1 2 3]
+  (def seen (frequencies (txt/windows train n)))
+  (def held (txt/windows valid n))
+  (pp [n (/ (length (filterv |(nil? (seen $)) held)) (length held))]))
+# %%
+(def vocab (txt/vocabulary train))
+(def size (length (vocab :tokens)))
+(def freqs (reverse (sorted (values (vocab :counts)))))
+(pp (take 10 freqs))
+# %%
+(defn mean [v] (/ (reduce + 0 v) (length v)))
+(defn fit [frequencies]
+  (def x (mapv math/log (range 10 1001)))
+  (def y (mapv math/log (tuple/slice (vec frequencies) 9 1000)))
+  (def mx (mean x))
+  (def my (mean y))
+  (def dx (mapv |(- $ mx) x))
+  (def slope (/ (reduce + 0 (mapv * dx y)) (reduce + 0 (mapv * dx dx))))
+  [(- slope) (- my (* slope mx))])
+# %%
+(def [s c] (fit freqs))
+(pp s)
+(def ranks (mapv math/log (range 1 1001)))
+(spit "zipf.svg" (plot/line ranks [(mapv math/log (take 1000 freqs)) (mapv |(- c (* s $)) ranks)]
+                         :xlabel "Log rank" :ylabel "Log count" :legend ["Data" "Fit"]))
+# %%
+(defn spectrum [n]
+  (def counts (frequencies (txt/windows train n)))
+  (mapv math/log (take 1000 (reverse (sorted (values counts))))))
+(spit "grams.svg" (plot/line ranks (mapv spectrum [1 2 3]) :legend ["Words" "Pairs" "Triples"]))
+# %%
+(defn additive [model prefix w] (txt/probability model prefix w size :alpha 0.1))
+# %%
+(defn perplexity [model score]
+  (defn loss [i]
+    (def key (tuple/slice valid (max 0 (- i 2)) i))
+    (- (math/log (score model key (valid i)))))
+  (math/exp (mean (mapv loss (range (length valid))))))
+(pp (mapv |(perplexity $ additive) models))
+# %%
+(defn kn [model prefix w] (txt/probability model prefix w size :discount 0.75))
+# %%
+(def counts3 (frequencies (txt/windows train 3)))
+(def counts2 (frequencies (mapv |(tuple/slice $ 1) (keys counts3))))
+(pp (counts2 ["time" "machine"]))
+# %%
+(each n [1 2 3] (pp [n (perplexity (txt/ngram train n true) kn)]))
+# %%
+(def sample-text (string/slice raw 0 12000))
+(def tokenizer (txt/bpe sample-text 384 true))
+(def corpus (txt/encode tokenizer sample-text))
+(pp [(length sample-text) (length corpus)])
+# %%
+(defn split [tokens] [(take 5000 tokens) (tuple/slice tokens 5000)])
+# %%
+(defn loader [tokens] (rnn/batches tokens 16 32))
+# %%
+(def [training held] (mapv loader (split corpus)))
+(def [x y] (first training))
+(pp [(length training) (length held) (length x) (length (first x)) (first x) (first y)])

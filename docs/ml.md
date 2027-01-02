@@ -41,6 +41,29 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Sequence models
+
+`bender.ml.text` learns byte pair merges, maps tokens to integer IDs
+and counts n-grams. `txt/bpe` starts with all 256 bytes. Pass `true` as
+its last argument to prevent merges across ASCII whitespace boundaries.
+Use `txt/encode` and `txt/decode` to round-trip UTF-8, including words
+absent from the training text. `:bos` and `:eos` insert control IDs
+explicitly. The English preprocessing function discards non-ASCII letters.
+
+`bender.dl.rnn` passes hidden state explicitly. `rnn/batches` returns
+input and target vectors indexed by time, then by example. The target
+is one token ahead. `rnn/train` resets state at the start of each
+window and differentiates through that window. A single clipping factor
+applies to all six parameter gradients. `rnn/generate-tokens` and
+`rnn/beam` carry state forward one step at a time. Use a nonempty prefix
+and `:temperature 0` for greedy decoding.
+
+Run the [Chapter 8 programs](b2l-08.md) alongside `timemachine.txt`
+from the book. The text fixture has D2L's SHA-1 digest
+`090b5e7e70c295757f55df93cb0a180b9691891a`. The offline examples
+favor small vocabularies: byte pair training rescans the corpus per
+merge, and the CPU recurrent implementation forms dense one-hot rows.
+
 ## Convolution and pooling
 
 `bender.dl.vision` uses channel-first images `[channels height width]`

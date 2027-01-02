@@ -24,6 +24,8 @@
    ["bender.dl.mlp" "mlp" nil "Dense networks, inverted dropout and explicit backpropagation."]
    ["bender.dl.vision" "vision" nil "Image patches, multi-channel correlation, padding and pooling."]
    ["bender.dl.cnn" "cnn" nil "Trainable CPU convolutional blocks, branches and normalization."]
+   ["bender.ml.text" "txt" nil "Byte pair encoding, vocabularies and n-gram language models."]
+   ["bender.dl.rnn" "rnn" nil "Recurrent networks, backpropagation through time and text generation."]
    ["bender.ui" "ui" nil
     "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 

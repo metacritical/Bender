@@ -1,0 +1,167 @@
+# Deterministic tokenization and count models for small corpora.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn english
+  "Lowercase ASCII letters and collapse all other runs into one space.
+  For general UTF-8 text use byte encoding directly."
+  [raw]
+  (def buf @"")
+  (var gap false)
+  (each b (string/ascii-lower raw)
+    (if (<= 97 b 122)
+      (do (when gap (buffer/push-byte buf 32))
+          (buffer/push-byte buf b)
+          (set gap false))
+      (set gap (pos? (length buf)))))
+  (string buf))
+
+(defn vocabulary
+  "Assign token IDs by decreasing frequency, with sorted ties. Zero
+  denotes an unknown token. Optional cutoff is a minimum frequency."
+  [tokens &opt cutoff]
+  (default cutoff 1)
+  (def counts (frequencies tokens))
+  (def ordered (sort-by |[(- (counts $)) $] (filterv |(>= (counts $) cutoff) (keys counts))))
+  (def ids @{})
+  (for i 0 (length ordered) (put ids (ordered i) (inc i)))
+  {:ids ids :tokens ["<unk>" #@ordered] :counts counts})
+
+(defn indices
+  "Map tokens to IDs, replacing unseen tokens by zero."
+  [vocab tokens]
+  (mapv |(get (vocab :ids) $ 0) tokens))
+
+(defn- chunks [text split]
+  (unless split (break [(string/bytes text)]))
+  (def out @[])
+  (var start 0)
+  (for i 1 (length text)
+    (when (<= (text i) 32)
+      (array/push out (string/bytes (string/slice text start i)))
+      (set start i)))
+  (array/push out (string/bytes (string/slice text start)))
+  out)
+
+(defn merge-pair
+  "Replace non-overlapping occurrences of [a b] left to right."
+  [ids [a b] replacement]
+  (def out @[])
+  (var i 0)
+  (while (< i (length ids))
+    (if (and (= a (ids i)) (= b (get ids (inc i))))
+      (do (array/push out replacement) (+= i 2))
+      (do (array/push out (ids i)) (++ i))))
+  (vec out))
+
+(defn from-merges
+  "Build a tokenizer from ranked pairs of IDs. IDs 0..255 are bytes.
+  With split enabled, each ASCII whitespace byte begins a fresh chunk."
+  [merges &opt split]
+  (def tokens (map string/from-bytes (range 256)))
+  (each [a b] merges
+    (each i [a b] (assert (and (int? i) (<= 0 i) (< i (length tokens)))))
+    (array/push tokens (string (tokens a) (tokens b))))
+  (def n (length tokens))
+  {:tokens (vec tokens) :merges (vec merges) :split split
+   :pad n :bos (inc n) :eos (+ 2 n)})
+
+(defn bpe
+  "Train byte pair encoding up to size ordinary tokens. Resolve ties by
+  pair ID. Stop when no pair repeats. Rescan the corpus once per merge."
+  [text size &opt split]
+  (assert (and (int? size) (>= size 256)))
+  (var parts (chunks text split))
+  (def merges @[])
+  (for id 256 size
+    (def counts @{})
+    (var top nil)
+    (var highest 1)
+    (each part parts
+      (for i 1 (length part)
+        (def pair [(part (dec i)) (part i)])
+        (def n (inc (get counts pair 0)))
+        (put counts pair n)
+        (when (or (> n highest) (and top (= n highest) (< pair top)))
+          (set top pair)
+          (set highest n))))
+    (unless top (break))
+    (array/push merges top)
+    (set parts (mapv |(merge-pair $ top id) parts)))
+  (from-merges merges split))
+
+(defn encode
+  "Encode bytes using learned merges. Request boundary tokens explicitly;
+  text that spells a control token is always literal."
+  [model text &named bos eos]
+  (def ids @[])
+  (when bos (array/push ids (model :bos)))
+  (each part (chunks text (model :split))
+    (var row part)
+    (def merges (model :merges))
+    (for i 0 (length merges) (set row (merge-pair row (merges i) (+ 256 i))))
+    (array/concat ids row))
+  (when eos (array/push ids (model :eos)))
+  (vec ids))
+
+(defn decode
+  "Join vocabulary entries, omitting BPE boundary and padding tokens."
+  [model ids]
+  (def tokens (model :tokens))
+  (def buf @"")
+  (each id ids
+    (assert (and (int? id) (<= 0 id) (<= id (get model :eos (dec (length tokens))))))
+    (when (< id (length tokens)) (buffer/push-string buf (tokens id))))
+  (string buf))
+
+(defn windows
+  "Return all consecutive length-k tuples, advancing by stride (default 1)."
+  [tokens k &opt stride]
+  (default stride 1)
+  (each n [k stride] (assert (and (int? n) (pos? n))))
+  (def rows @[])
+  (var i 0)
+  (while (<= (+ i k) (length tokens))
+    (array/push rows (tuple/slice tokens i (+ i k)))
+    (+= i stride))
+  (vec rows))
+
+(defn- contexts [counts]
+  (def result @{})
+  (eachp [gram n] counts
+    (def context (tuple/slice gram 0 (dec (length gram))))
+    (def entry (get result context @[0 @{}]))
+    (put entry 0 (+ (entry 0) n))
+    (put (entry 1) (last gram) n)
+    (put result context entry))
+  result)
+
+(defn ngram
+  "Build order-n conditional counts. In continuation mode, lower orders
+  count distinct left contexts for interpolated Kneser-Ney smoothing."
+  [tokens n &opt continuation]
+  (assert (and (int? n) (<= 1 n (length tokens))))
+  (def tables @[])
+  (var counts (frequencies (windows tokens n)))
+  (for i 0 n
+    (array/push tables (contexts counts))
+    (when (< (inc i) n)
+      (set counts (if continuation
+                    (frequencies (mapv |(tuple/slice $ 1) (keys counts)))
+                    (frequencies (windows tokens (- n i 1)))))))
+  (vec (reverse tables)))
+
+(defn probability
+  "Conditional probability over a known vocabulary of size v. Supply
+  :alpha for additive smoothing or :discount for interpolated absolute
+  discounting with a uniform base. Contexts are tuples, oldest first."
+  [tables prefix token v &named alpha discount]
+  (default alpha 0)
+  (assert (and (pos? v) (>= alpha 0) (or (nil? discount) (and (zero? alpha) (<= 0 discount 1)))))
+  (var p (/ 1 v))
+  (for i 0 (min (length tables) (inc (length prefix)))
+    (def context (tuple/slice prefix (- (length prefix) i)))
+    (when-let [[total counts] ((tables i) context)]
+      (def n (get counts token 0))
+      (set p (if discount
+               (/ (+ (max 0 (- n discount)) (* discount (length counts) p)) total)
+               (/ (+ n alpha) (+ total (* v alpha)))))))
+  p)

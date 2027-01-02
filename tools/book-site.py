@@ -59,10 +59,15 @@ def language_tabs(number, bender, python):
 def notebook(body, number, filename):
     source = (assets / filename).read_text()
     requires_fashion = '"fashion.bin"' in source
+    requires_wells = '"timemachine.txt"' in source
     cells = source.strip().split("\n# %%\n")
     root = assets.parents[1]
     with tempfile.TemporaryDirectory() as directory:
         script = Path(directory) / filename
+        if requires_wells:
+            corpus = (assets / "timemachine.txt").read_bytes()
+            (site / "timemachine.txt").write_bytes(corpus)
+            (Path(directory) / "timemachine.txt").write_bytes(corpus)
         if requires_fashion:
             for item in ["fashion.bin", "FASHION-LICENSE"]:
                 (site / item).write_bytes((assets / item).read_bytes())
@@ -122,6 +127,11 @@ def notebook(body, number, filename):
                           f'{n} training images and {n} validation images total. These short runs '
                           'illustrate how the blocks work. Use the full training protocol in the '
                           'Python panel for architecture comparisons.</p>')
+            if requires_wells:
+                panel += ('<p>Save <a download href="timemachine.txt">The Time Machine</a> by H. G. Wells '
+                          'in your working directory. These CPU experiments use the public-domain text '
+                          'distributed by <a href="https://d2l-data.s3-accelerate.amazonaws.com/timemachine.txt">'
+                          'D2L</a>. Training windows and vocabulary sizes are specified below.</p>')
             if number == "4.7":
                 panel += ('<p>The offline output uses generated demonstration rows. To run on the '
                           'competition data, place both D2L files in your working directory: '

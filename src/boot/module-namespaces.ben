@@ -17,12 +17,14 @@
    "bender.ml" "bender/ml"
    "bender.ml.regression" "bender/ml/regression"
    "bender.ml.classification" "bender/ml/classification"
+   "bender.ml.text" "bender/ml/text"
    "bender.plot" "bender/plot"
    "bender.csv" "bender/csv"
    "bender.dl" "bender/dl"
    "bender.dl.mlp" "bender/dl/mlp"
    "bender.dl.vision" "bender/dl/vision"
    "bender.dl.cnn" "bender/dl/cnn"
+   "bender.dl.rnn" "bender/dl/rnn"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})
 
