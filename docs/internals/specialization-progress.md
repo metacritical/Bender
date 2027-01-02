@@ -1297,3 +1297,28 @@ nonzero rotation start, out-of-byte values, suspension, mutation and
 collection. The scalar control uses `-DBENDER_RETAIN_SCALAR`. A development
 disassembly of the separate writer showed no stack traffic. Profitability
 requires independent timings. AI-authored by OpenAI GPT-6.3 Astra.
+
+### Dependent interval reversals (opt-in)
+
+`BENDER_WPO_I32_REVERSE_RUNS=1` adds a [loop proof](../../tools/wpo/packed-runs.ben)
+to packed banks. The test must compare a fixed destination lane with a
+constant lower endpoint `L`; each iteration must reverse `[L,H]` using
+that lane's value `H`, reload the same lane and otherwise update only
+independent constant-stride counters. All 16 bytes, including padding,
+must lie in `[L,length)`. Other inputs use the existing checked loop.
+
+Every reversal preserves that range. At `H=L` the interval contains one
+element, so the rest of a group leaves every byte unchanged. For each
+real turn the writer accounts for one outer backedge, the reload, and
+`floor((H-L+1)/2)` swaps with their original poll weights. The final
+value of each monotone counter is checked for signed overflow. Exceeding
+128 total backedges or lacking poll room discards the staged result.
+The original exit comparison and transfers still run on success.
+
+After a clean ARM64 Clang build, run `build/bender --no-jit
+test/suite-wpo-packed-runs.ben` and `make CC=clang NATIVE_EXECUTORS=1
+test-wpo-packed-runs`. `BENDER_RETAIN_RUN_WIDTH` in the generated C
+selects groups of one through four (default two); zero disables grouping.
+The replay checks byte contents, return values, exact charges, rollback,
+nontermination and the 127/128/129-backedge boundaries. The switch
+remains experimental. AI-authored by OpenAI GPT-6.3 Astra.
