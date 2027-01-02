@@ -1,0 +1,43 @@
+# A shared endpoint receives sequential floating-point updates. The two
+# arrays may also alias at entry. AI-authored by OpenAI GPT-6.3 Astra.
+(defn spread {:hint {:params [:double :array :array] :returns :array}}
+  [scale a y]
+  (for i 0 4
+    (for j (+ i 1) 4
+      (def diff (- (a j) (a i)))
+      (def r (/ scale (math/sqrt (* diff diff))))
+      (put y i (+ (y i) r))
+      (put y j (- (y j) r))))
+  y)
+(def input @[1.25 -4.75 8.5 0.375])
+(def mode (get (dyn :args) 1))
+(def output (if (= "alias" mode) input @[-0.0 1.5 -23.5 3.5]))
+(def amount (if (= "bad-scale" mode) math/nan 0.001))
+# Distinct NaNs can change payload when Clang commutes two operands.
+# Exercise both read-only and mutable receivers before checking raw bits.
+(defn payload [lo]
+  (def image (buffer (marshal 1.5)))
+  (eachp [i byte] [0x7f 0xf8 0 0 0 0 0 lo] (put image (- 8 i) byte))
+  (unmarshal image))
+(when (= "nan" mode)
+  (put input 0 (payload 13))
+  (put input 2 (payload 37))
+  (put output 1 (payload 51)))
+(when (= "nan-dst" mode) (put output 3 (payload 87)))
+(when (= "coincident" mode) (put input 2 (input 1)))
+(defn pause [] (yield true))
+(defn exercise [n]
+  (for step 0 n (spread amount input output))
+  (pause)
+  output)
+(def worker (fiber/new (fn [] (exercise 137)) :ye))
+(assert (resume worker))
+(assert (= :pending (fiber/status worker)))
+(gccollect)
+(printf "%q" (get-in (debug/stack worker) [1 :slots]))
+(assert (= output (resume worker)))
+(each x output (printf "%a" x))
+(def raw @"")
+(each x output (buffer/push-float64 raw :be x))
+(printf "%q" (string raw))
+(os/exit 0)

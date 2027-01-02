@@ -453,6 +453,16 @@
       (do (check (nil? hid) :priv-nested-raw)
           (def an ((priv-fn 'analyze-array-loop-fn) info ptypes (info :core-map)))
           (check an :priv-array-loop-refused)
+          # The call result can still be inspected through debug/stack.
+          # array-polls proves parameter slots are immutable. Require the
+          # sole return to name one captured array with a stable identity.
+          # AI-authored by OpenAI GPT-6.3 Astra.
+          (def ret (last (an :rows)))
+          (def param (first (ret :args)))
+          (def actual (get (s :args) param))
+          (check (and (= 'ret (ret :op)) (has-value? (an :arr-params) param)
+                      (indexed? actual)) :priv-array-return)
+          (put s :return-hid (actual 1))
           (def wp @{})
           (def handles @{})
           (var wi 0)
@@ -579,11 +589,11 @@
       (if (= :slot (((cx :ops) :read) op)) (need st ((row :args) 2) :num))
       :num)))
 
-# A dead join can hide a conditional append result or its callee from
+# A dead join can hide a private call result or its callee from
 # bytecode users, but debug/stack reads every slot. Keep the last write
 # for such slots, including any reuse for other values on another arm.
 # AI-authored by OpenAI GPT-6.3 Astra.
-(defn- append-scratch [cx p]
+(defn- call-scratch [cx p]
   (def scratch @{})
   (defn note [st]
     (each-key st (fn [slot] (if (= :dead (st slot)) (put scratch slot true)))))
@@ -594,13 +604,12 @@
   (visit (p :a))
   (visit (p :b))
   # A buffer is read from its original frame cell throughout the strip.
-  # A private array-loop helper has no reconstructible boxed return.
+  # Keep buffer appends and private array loops in separate strips.
   (var i 0)
   (while (< i (length (p :written)))
     (check (nil? ((cx :priv-bufs) ((p :written) i))) :append-buffer-write)
     (++ i))
-  (each-key (cx :sites)
-    (fn [pc] (check (not= :fn-array-loop (((cx :sites) pc) :priv-kind)) :append-array-loop)))
+  (check (or (empty? (cx :priv-bufs)) (empty? (cx :priv-arrs))) :append-array-loop)
   (put p :append-scratch scratch))
 
 (defn finish
@@ -609,7 +618,8 @@
   (if (if (cx :any) true (if (empty? (cx :reads)) (not (empty? (cx :load))) true))
     (do
       (put p :calls-cx cx)
-      (if (not (empty? (cx :priv-bufs))) (append-scratch cx p))
+      (if (or (not (empty? (cx :priv-bufs))) (not (empty? (cx :priv-arrs))))
+        (call-scratch cx p))
       (put p :recv-exprs @{})
       (def order (cx :order))
       (var i 0)

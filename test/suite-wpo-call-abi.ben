@@ -173,6 +173,10 @@
 (def [private-only captured-read frame-read] (array-loops shared shared))
 (def writer {:kind :fn-raw :cid 1 :d (disasm double-each) :code "double_code"})
 (assert (not (empty? (call-plans private-only writer))) "standalone private write")
+(defn scalar-result [a] (var v 0) (for i 0 4 (put a i (* 2 (a i))) (set v (a i))) v)
+(assert (plan-array scalar-result))
+(assert (empty? (call-plans private-only (assoc writer :d (disasm scalar-result))))
+        "a discarded computed result still needs a recoverable frame slot")
 (assert (empty? (call-plans captured-read writer)) "another capture can read the same array")
 (assert (empty? (call-plans frame-read writer)) "a frame receiver can read the same array")
 
@@ -295,6 +299,14 @@
       xs)
     (defn nb-steps [n]
       (for _ 0 n (adv nb-dt nb-xs nb-ys nb-zs nb-vxs nb-vys nb-vzs nb-ms)))
+    # Observe the dead result slot after the caller has suspended. The
+    # original invocation returns its first array, not nil.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    (defn nb-pause [] (yield true))
+    (defn nb-observe [n]
+      (for _ 0 n (adv nb-dt nb-xs nb-ys nb-zs nb-vxs nb-vys nb-vzs nb-ms))
+      (nb-pause)
+      nb-xs)
 
     (defn bottom-up-tree [depth]
       (if (= depth 0)
@@ -401,6 +413,12 @@
       (def [ok3 _] (protect (fannkuch-core @[0 1] @[0 1] @[0 1] 1.5 @[0])))
       (print "fk-frac=" ok3))
     (main)
+    (each n [0 1 67]
+      (def f (fiber/new (fn [] (nb-observe n)) :ye))
+      (assert (resume f))
+      (gccollect)
+      (printf "post-call %q" (get-in (debug/stack f) [1 :slots]))
+      (assert (= nb-xs (resume f))))
   ```)
   (def [brc bout berr] (run-capture [bender-exe "build" src "--production" "--no-incremental" "-o" exe]
                                     @{"BENDER_WPO_I32_PERMUTATION" "0"}))

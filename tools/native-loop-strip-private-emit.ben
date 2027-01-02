@@ -6,6 +6,7 @@
 (import ./native-loop-strip-range :as lr)
 (import ./native-private-bounds :as bounds)
 (import ./native-loop-strip-pairs :as pairs)
+(import ./native-array-pairs :as array-pairs)
 
 (defn- each-k [t f]
   (def ks (sort (keys t)))
@@ -194,7 +195,7 @@
             (put selected h true))))))
   selected)
 
-(defn- emit-common-body [out an mode arr-ptypes exact]
+(defn- emit-common-body [out an mode arr-ptypes exact &opt paired]
   # mode: :kernel-inline, :fn-loop, :fn-array-loop
   (def rows (an :rows))
   (def is-arr (= mode :fn-array-loop))
@@ -237,8 +238,10 @@
     (if (if (= op 'jmpif) true (= op 'jmpno)) (put targets (+ pc ((row :args) 1)) true))
     (++ pc))
   (def consts (if ((an :d) :constants) ((an :d) :constants) [])) (def lits @{})
+  (when paired (array-pairs/emit out paired))
   (set pc 0)
   (while (< pc (length rows))
+    (when (and paired (= pc (paired :exit))) (out "#endif"))
     (if (targets pc) (out "L" (string pc) ":;"))
     (when (unroll pc)
       (out "#if defined(__clang__)\n#pragma clang loop unroll(full)\n#endif")
@@ -370,7 +373,11 @@
                         (out "#endif"))))
               (= pk :fn-array-loop)
               (do (def inf (s :info))
-                  (def nm (string "nxls_parr_" (or (inf :cid) (s :hid)) "_" (string pc)))
+                  (def paired (when (= "1" (os/getenv "BENDER_WPO_ARRAY_PAIRS"))
+                                (array-pairs/site-plan cx s)))
+                  (when paired (array-pairs/include-neon out))
+                  (def nm (string "nxls_parr_" (or (inf :cid) (s :hid)) "_" (string pc)
+                                  (if paired "_paired" "")))
                   (put s :priv-cname nm)
                   (if (seen (inf :code)) nil
                     (do (put seen (inf :code) true)
@@ -386,7 +393,7 @@
                         (out "#ifndef " nm "_DEFINED\n#define " nm "_DEFINED")
                         (out "static inline __attribute__((always_inline)) NXLS_STRICT_FP void " nm "(" (string/join sig ", ") ") {")
                         (out "#pragma STDC FP_CONTRACT OFF") (out "  int32_t polls_ = 1;")
-                        (emit-common-body out an :fn-array-loop (s :ptypes) (an :exact-consts))
+                        (emit-common-body out an :fn-array-loop (s :ptypes) (an :exact-consts) paired)
                         (out "#endif"))))
               nil)))))))
 
@@ -468,7 +475,10 @@
               (out "if (nxls_pa" hid "_->count < " n ") NXLS_RETURN(-1);")
               (out "for (int32_t nxls_ai_ = 0; nxls_ai_ < " n "; ++nxls_ai_) {")
               (out "  Bender nxls_ael_ = nxls_pa" hid "_->data[nxls_ai_];")
-              (out "  if (!bender_checktype(nxls_ael_, BENDER_NUMBER)) NXLS_RETURN(-1);")
+              # In a commutative expression the compiler can select either
+              # NaN payload. Refuse imported NaNs before the first mutation.
+              # AI-authored by OpenAI GPT-6.3 Astra.
+              (out "  if (!bender_checktype(nxls_ael_, BENDER_NUMBER) || (bender_u64(nxls_ael_) << 1) > UINT64_C(0xffe0000000000000)) NXLS_RETURN(-1);")
               (out "  nxls_ab" hid "_[nxls_ai_] = bender_unwrap_number(nxls_ael_); }")))
           (def hids (sort (keys req))) (def wr (if (cx :priv-arr-written) (cx :priv-arr-written) @{}))
           (var i 0)

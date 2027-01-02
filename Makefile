@@ -128,6 +128,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/native-loop-strip-fold.ben tools/native-loop-strip-pairs.ben \
 	tools/native-loop-strip-call.ben tools/native-loop-strip-call-emit.ben tools/native-loop-strip-nest.ben tools/native-loop-strip-bounds.ben tools/native-loop-strip-recv.ben \
 	tools/native-loop-strip-private.ben tools/native-loop-strip-private-emit.ben tools/native-private-bounds.ben \
+	tools/native-array-pairs.ben \
 	tools/native-format-fusion.ben tools/native-tvec-bounds.ben \
 	tools/native-loop-strip-typed.ben tools/native-loop-strip-index.ben tools/native-loop-strip-variants.ben \
 	tools/native-loop-strip-reuse.ben tools/native-loop-strip-array-reuse.ben tools/native-loop-strip-induction.ben \

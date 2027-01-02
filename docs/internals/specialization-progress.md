@@ -45,6 +45,48 @@ fallback; this test makes no claim about machine-code entry. Grouped
 dependent reversals and adjacent products remain disabled. The test
 records no timings. AI-authored by OpenAI GPT-6.3 Astra.
 
+## Private array return and floating-point guards
+
+A result that the caller discards can still be visible through `debug/stack`.
+Private array calls now require a single return of an unchanged parameter
+holding a captured array. The caller saves that handle after a successful
+call and publishes the last write on each exit, including paths that skip
+the call. A computed return takes the ordinary path. Private array entry
+also declines NaN elements before copying any results back: swapping two
+operands can change which NaN payload survives an addition or multiplication.
+Run `build/bender --no-jit test/suite-wpo-call-abi.ben` from the clean build
+above for the planner and suspended-frame checks.
+
+## Experimental private array pairs
+
+`BENDER_WPO_ARRAY_PAIRS=1` requests two-lane arithmetic in the generated
+C private array helper on ARM64 Clang. It requires `BENDER_WPO_CALL_ABI=1`.
+The [proof](../../tools/native-array-pairs.ben) enumerates an initial
+two-level nest with literal bounds up to eight, an inner start at a
+positive offset from the outer index and 2–16 visits in even pairs. It
+limits expansion to 1,024 weighted instruction positions. A read of a
+writable array must feed a single addition or subtraction stored back to
+the same cell. The other operands come from read-only arrays or numeric
+parameters. A shared endpoint keeps both updates in scalar source order.
+The call must be the only site in its strip, with captured arguments and
+finite scalar inputs. The optional following loop defines its own
+temporaries and uses only counted control flow, array accesses and basic
+arithmetic. With FPCR zero, any newly invalid operation in the private
+copy produces the default NaN.
+
+The normal entry checks, entire-call poll reservation and scalar suffix
+remain in place. The paired portion debits every original array read, math
+call and loop latch. The scalar control is `BENDER_WPO_ARRAY_PAIRS=0`;
+telemetry, retirement observers and unsupported hosts also retain the
+scalar implementation. The option is off by default.
+
+On native macOS or Linux ARM64 with Clang, ASan/UBSan and Python 3, use
+the clean build above, then run `build/bender --no-jit test/suite-wpo-array-pairs.ben`
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-array-pairs`. The
+[linked check](../../test/wpo-array-pairs.py) compares array contents,
+poll counts, floating-point status, VM output, alias and NaN refusal,
+and suspended slots after GC. AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Measurement checkpoint: a319892a9
 
 The clean Apple M2 Pro build passed 189,345 checks in 504 reports with

@@ -1,0 +1,222 @@
+# Pair independent arithmetic in short, statically enumerable array nests.
+# The private ABI already checks FPCR, math identities, numeric storage,
+# receiver separation and poll room for the entire invocation. Never move
+# one update past another update to the same cell.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./bytecode-compat :as bc)
+
+(def- ops '{add "+" sub "-" mul "*" div "/"})
+(defn- refuse [] (error :unsupported-array-pair))
+
+# Require an initial counted nest. The outer body consists solely of an
+# optional index copy and the inner loop. Bound expansion before enumeration.
+(defn- nest [an]
+  (def rows (an :rows))
+  (def loops (an :array-loops))
+  (def heads (sort (keys loops)))
+  (unless (and (<= 2 (length heads) 3) (= 2 (heads 0)) (<= 6 (heads 1) 7)) (break nil))
+  (def h (heads 1))
+  (def [i n outer] (loops 2))
+  (def [j m end] (loops h))
+  (defn op [pc] (get-in rows [pc :op]))
+  (defn a [pc] (get-in rows [pc :args]))
+  (def start ((a 0) 1))
+  (def init (a (- h 2)))
+  (def offset (get init 2))
+  (def x (if (= h 7) (first (a 4)) i))
+  (unless (and (= 'ldi (op 0)) (= i (first (a 0))) (<= 2 (- n start) 8)
+               (<= n 8) (<= m 8) (= outer (+ end 2))
+               (or (= h 6) (and (= 'movn (op 4)) (= i ((a 4) 1)) (not= i x)))
+               (= 'addim (op (- h 2))) (= j (init 0)) (= i (init 1)) (pos? offset)
+               (not (has-value? [j ((a h) 0) ((a h) 2)] x)))
+    (break nil))
+  (def visits @[])
+  (for u start n
+    (for v (+ u offset) m (array/push visits [u v])))
+  (when (and (<= 2 (length visits) 16) (even? (length visits))
+             (<= (* (length visits) (- end h)) 1024))
+    {:x x :i i :j j :lo (+ h 2) :hi (dec end) :exit (inc outer)
+     :visits visits :outer-trips (- n start)}))
+
+# The suffix still runs through the ordinary emitter. It must be independent
+# of all omitted temporaries, including slots left by a zero-trip inner loop.
+# Permit only the counted loop, reads, stores and basic binary arithmetic:
+# no additional constants or math calls can introduce foreign NaN payloads.
+(defn- independent-tail? [an exit]
+  (def rows (an :rows))
+  (def last-pc (dec (length rows)))
+  (unless (and (= 'ret (get-in rows [last-pc :op]))
+               (< (get-in rows [last-pc :args 0]) (an :arity))) (break false))
+  (when (= exit last-pc) (break true))
+  (def h (+ exit 2))
+  (unless (and (= 3 (length (an :array-loops)))
+               (= (dec last-pc) (get-in an [:array-loops h 2]))
+               (= 'ldi (get-in rows [exit :op]))) (break false))
+  (def defined @{})
+  (for pc exit last-pc
+    (def row (rows pc))
+    (def op (bc/canonical-op (row :op)))
+    (unless (or (has-value? '[ldi lt jmpno jmp addim put] op) (ops op)
+                (and (= op 'call1) (= :arr (get-in an [:call-kinds pc 0]))))
+      (refuse))
+    (each slot (row :uses)
+      (unless (or (< slot (an :arity)) (defined slot)) (refuse)))
+    (each slot (row :defs) (put defined slot true)))
+  true)
+
+# A value is a pure vector, an index, an exact math handle, an old cell,
+# or a pending update. Only a pure vector may feed another pure operation.
+# This excludes hidden dependencies through later reads of mutable arrays.
+(defn- body [an region]
+  (def rows (an :rows))
+  (def slots @{})
+  (def writes @{})
+  (def reads @{})
+  (def stores @{})
+  (def steps @[])
+  (def updates @[])
+  (def used @{})
+  (var calls 0)
+  (for pc (region :lo) (region :hi)
+    (def row (rows pc))
+    (when (= 'put (row :op)) (put writes (first (row :args)) true)))
+  (each k (keys (an :num-params))
+    (put slots k [:value (string "(ArrayPair){p" k "_, p" k "_}") false]))
+  (put slots (region :i) [:index 0])
+  (put slots (region :x) [:index 0])
+  (put slots (region :j) [:index 1])
+  (defn kind [s] (get-in slots [s 0]))
+  (defn value [s] (get-in slots [s 1]))
+  (defn operand [s]
+    (unless (= :value (kind s)) (refuse))
+    (put used (value s) true)
+    (value s))
+  (for pc (region :lo) (region :hi)
+    (def row (rows pc))
+    (def [dst a b] (row :args))
+    (def op (bc/canonical-op (row :op)))
+    (def name (string "v" pc))
+    # A copy made outside the inner loop must survive the backedge.
+    (when (has-value? (row :defs) (region :x)) (refuse))
+    (cond
+      (= op 'ldc)
+      (do
+        (unless (deep= ["math/sqrt" 1 "sqrt"] (get-in an [:exact-consts a])) (refuse))
+        (put slots dst [:sqrt a]))
+      (= op 'call1)
+      (do
+        (++ calls)
+        (def callee (get-in an [:call-kinds pc]))
+        (cond
+          (= :sqrt (kind a))
+          (do
+            # A sum of squares cannot be negative. Preserve scalar sqrt's
+            # domain even when a host math library would also set errno.
+            (unless (and (deep= [:math (value a)] callee)
+                         (= :value (kind b)) (get-in slots [b 2])) (refuse))
+            (array/push steps [name :sqrt (operand b)])
+            (put slots dst [:value name true]))
+          (and (= :index (kind b)) (deep= [:arr a] callee)
+               (has-value? (an :arr-params) a))
+          (do
+            (def addr [a (value b)])
+            (if (writes a)
+              (do
+                (when (reads addr) (refuse))
+                (put reads addr true)
+                (put slots dst [:cell addr]))
+              (do
+                (array/push steps [name :read addr])
+                (put slots dst [:value name false]))))
+          (refuse)))
+      (ops op)
+      (do
+        (def rhs (operand b))
+        (cond
+          (= :cell (kind a))
+          (do
+            (unless (and (has-value? '[add sub] op)
+                         (= 'put (get-in rows [(inc pc) :op]))
+                         (= dst (get-in rows [(inc pc) :args 2]))) (refuse))
+            (put slots dst [:update (value a) (ops op) rhs]))
+          (= :value (kind a))
+          (do
+            (def nonnegative (or (and (= op 'mul) (= (value a) (value b)))
+                                 (and (= op 'add) (get-in slots [a 2]) (get-in slots [b 2]))))
+            (array/push steps [name op (operand a) rhs])
+            (put slots dst [:value name nonnegative]))
+          (refuse)))
+      (= op 'put)
+      (do
+        (def addr [dst (value a)])
+        (unless (and (= :index (kind a)) (= :update (kind b)) (= addr (value b))
+                     (not (stores addr))) (refuse))
+        (put stores addr true)
+        (array/push updates (slots b)))
+      (refuse)))
+  (def polls (+ (region :outer-trips) (* (length (region :visits)) (inc calls))))
+  (when (and (not (empty? steps)) (not (empty? updates))
+             (all |(used (first $)) steps)
+             (= (length reads) (length stores)) (< polls (an :maxp)))
+    (assoc region :steps steps :updates updates :polls polls)))
+
+(defn plan
+  "Accept only an existing, verified private array plan. The returned
+   debit excludes the caller's initial poll and any scalar suffix."
+  [an]
+  (when (and (= :fn-array-loop (an :kind)) (<= ((an :d) :slotcount) 64))
+    (def region (nest an))
+    (when region
+      (try (when (independent-tail? an (region :exit)) (body an region))
+           ([e] (unless (= e :unsupported-array-pair) (error e)) nil)))))
+
+(defn site-plan
+  "The sole site takes captured, finite scalars and checked array copies.
+   At FPCR zero, newly invalid arithmetic can only introduce the default
+   NaN. Another helper or an unchecked numeric argument breaks this proof."
+  [cx site]
+  (when (and (= 1 (length (cx :sites))) (site :args)
+             (= (length (site :args)) (get-in site [:priv-an :arity]))
+             (all indexed? (site :args)))
+    (plan (site :priv-an))))
+
+(def- guard "#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__clang__) && defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS && !defined(BENDER_NATIVE_RETIRE_HOOK) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_ARRAY_PAIRS_SCALAR)")
+
+(defn include-neon [out]
+  (out guard "\n#include <arm_neon.h>\n#endif"))
+
+(defn- cell [[param axis] visit] (string "pa" param "_[" (visit axis) "]"))
+(defn- emit-pair [out proof left right]
+  (defn gather [addr] (string "(ArrayPair){" (cell addr left) ", " (cell addr right) "}"))
+  (out "  {")
+  (each [name op a b] (proof :steps)
+    (when (= op 'div)
+      (out "    ArrayPair q" name " = " b "; __asm__ volatile(\"\" : \"+w\"(q" name "));"))
+    (out "    ArrayPair " name " = "
+         (cond (= op :read) (gather a)
+               (= op :sqrt) (string "vsqrtq_f64(" a ")")
+               (= op 'div) (string a " / q" name)
+               (string a " " (ops op) " " b)) ";"))
+  # All source reads are independent. If the two visits share an endpoint,
+  # perform every update in its original order, including cross-axis hits.
+  (if (or (has-value? left (right 0)) (has-value? left (right 1)))
+    (eachp [lane visit] [left right]
+      (each [_ addr op rhs] (proof :updates)
+        (out "    " (cell addr visit) " " op "= " rhs "[" (string lane) "];")))
+    (eachp [k [_ addr op rhs]] (proof :updates)
+      (def result (string "r" k))
+      (out "    ArrayPair " result " = " (gather addr) " " op " " rhs ";")
+      (out "    " (cell addr left) " = " result "[0]; " (cell addr right) " = " result "[1];")))
+  (out "  }"))
+
+(defn emit [out proof]
+  (out guard)
+  (out "  /* Paired private array iterations, ordered cell updates. */")
+  (out "  typedef double ArrayPair __attribute__((vector_size(16)));")
+  (def visits (proof :visits))
+  (var i 0)
+  (while (< i (length visits))
+    (emit-pair out proof (visits i) (visits (inc i)))
+    (+= i 2))
+  (out "  polls_ += " (string (proof :polls)) ";")
+  (out "#else"))

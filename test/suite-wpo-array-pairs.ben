@@ -1,0 +1,82 @@
+# Exercise the proof independently of the host vector instruction set.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-loop-strip-private :as private)
+(import ../tools/native-array-pairs :as pairs)
+(start-suite)
+
+(defn spread [scale a y]
+  (for i 0 4
+    (for j (+ i 1) 4
+      (def diff (- (a j) (a i)))
+      (def r (/ scale (math/sqrt (* diff diff))))
+      (put y i (+ (y i) r))
+      (put y j (- (y j) r))))
+  y)
+(defn analyze [f params]
+  (private/analyze-array-loop-fn {:d (disasm f) :cid 1} params {1 {14 "math/sqrt"}}))
+(def an (analyze spread [:num :arr :arr]))
+(def p (pairs/plan an))
+(assert (deep= @[[0 1] [0 2] [0 3] [1 2] [1 3] [2 3]] (p :visits)))
+(assert (= 40 (p :polls))) # Four outer latches and 6 * (5 calls + 1 latch).
+(assert (= 26 (p :exit)))
+(assert (= 2 (length (p :updates))))
+(def captured {:args [[:h 1] [:h 2] [:h 3]] :priv-an an})
+(assert (pairs/site-plan {:sites {4 captured}} captured))
+(assert (nil? (pairs/site-plan {:sites {4 captured 8 captured}} captured)))
+(assert (nil? (pairs/site-plan {:sites {4 captured}} (assoc captured :args [4 [:h 2] [:h 3]]))))
+(def buf @"")
+(pairs/emit (fn [& xs] (buffer/push-string buf #@xs "\n")) p)
+(assert (= 3 (length (string/find-all "vsqrtq_f64" buf))))
+(assert (= 2 (length (string/find-all "ArrayPair r" buf))))
+(assert (= 4 (length (string/find-all " += v" buf))))
+(each [field value] [[:kind :fn-loop] [:maxp 40] [:call-kinds {}] [:exact-consts {}]
+                   [:d {:slotcount 65}] [:arr-params [1]] [:num-params {}]
+                   [:array-loops {2 [3 4 25]}] [:array-loops {2 [3 4 25] 7 [7 4 20]}]]
+  (assert (nil? (pairs/plan (assoc an field value)))))
+(each [pc field value]
+      [[4 :op 'ldi] [4 :args [6 7]] [5 :args [7 3 0]] [5 :args [7 6 1]]
+       [9 :args [10 1 4]] [10 :args [11 1 10]] [11 :args [12 10 6]]
+       [12 :op 'add] [12 :args [10 12 11]] [13 :args [13 1]]
+       [14 :args [11 13 12]] [15 :args [10 0 6]] [16 :args [11 2 7]]
+       [17 :op 'mul] [17 :args [13 10 11]] [18 :args [2 7 13]]
+       [19 :args [11 2 6]] [20 :args [13 11 13]] [21 :args [2 7 11]]
+       [26 :args [12]]]
+  (def rows (array/slice (an :rows)))
+  (put rows pc (assoc (rows pc) field value))
+  (assert (nil? (pairs/plan (assoc an :rows rows)))))
+# Overwriting the index copy after its last use breaks the next iteration.
+(def stale (array/slice (an :rows)))
+(put stale 20 (assoc (stale 20) :args [6 11 10] :defs [6]))
+(put stale 21 (assoc (stale 21) :args [2 7 6] :uses [2 7 6]))
+(assert (nil? (pairs/plan (assoc an :rows stale))))
+
+(defn shifted [a y]
+  (for i 1 6 (for j (+ i 2) 6 (put y j (+ (y j) (a i)))))
+  (for i 0 6 (put a i (- (a i) (y i))))
+  a)
+(def s (analyze shifted [:arr :arr]))
+(def proof (pairs/plan s))
+(assert (= 23 (proof :polls)))
+(assert (deep= [1 3] (first (proof :visits))))
+(assert (deep= [3 5] (last (proof :visits))))
+(def tail (array/slice (s :rows)))
+(def pc (+ (proof :exit) 4))
+(put tail pc (assoc (tail pc) :uses @[0 63]))
+(assert (nil? (pairs/plan (assoc s :rows tail))))
+(put tail pc (assoc ((s :rows) pc) :op 'ldc))
+(assert (nil? (pairs/plan (assoc s :rows tail))))
+
+(defn odd-count [a y]
+  (for i 0 6 (for j (+ i 1) 6 (put y j (+ (y j) (a i))))) y)
+(defn too-large [a y]
+  (for i 0 8 (for j (+ i 1) 8 (put y j (+ (y j) (a i))))) y)
+(defn constant-start [a y]
+  (for i 0 4 (for j 0 4 (put y j (+ (y j) (a i))))) y)
+(defn dependent [a y]
+  (for i 0 4 (for j (+ i 1) 4 (put y i (+ (y i) (* (y j) (a i)))))) y)
+(each f [odd-count too-large constant-start dependent]
+  (def plan (analyze f [:arr :arr]))
+  (assert plan)
+  (assert (nil? (pairs/plan plan))))
+(end-suite)

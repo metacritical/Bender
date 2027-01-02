@@ -183,6 +183,9 @@
                 (= t :bool) (string "bender_wrap_boolean(" (local dst t) ")")
                 (not= t :dead) (ref-local dst)
                 (= 'ldc (row :op)) (string "d->constants[" ((row :args) 1) "]")
+                # The private copy flushes into this same receiver on exit.
+                # AI-authored by OpenAI GPT-6.3 Astra.
+                (= :fn-array-loop (get site :priv-kind)) (hv (site :return-hid))
                 (do (assert (= :push-byte (site :priv-kind)))
                     (string "s[" ((site :args) 0) "]"))))
             (out (scratch-name dst) " = " value ";")))
