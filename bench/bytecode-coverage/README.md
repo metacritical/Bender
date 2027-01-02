@@ -303,6 +303,35 @@ can discard the temporary and resume in the VM. The linked tests cover
 both banks, changes to the loaded cell and GC during suspension.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+Two extra cases use the same opt-in bounds proof. A straight-line
+`(put counts k (- (counts k) 1))` followed by a reload and immediate
+comparison can reserve the two read polls together. The live index
+must be exact, the boxed array separate from both retained banks, and
+the immediate addition or subtraction must fit int32. A checked ascending
+loop copying `a[i+1]` to `b[i]` can reserve one read and one backedge
+per element. This works in place because the next source element is
+still untouched. The generated code restores the last index and value
+temporaries and executes the original exit test. If either reservation
+fails, the individual instructions still run up to the next required
+poll. No new production default. AI-authored by OpenAI GPT-6.3 Astra.
+
+An ARM64 Clang refinement of the same experiment keeps up to 16 byte
+values in one NEON register. It requires a complete, unchanged copy
+followed by one or more verified interval reversals. Both endpoints
+can vary; only the two unit-step inductions may carry state through a
+swap loop. Each exchange costs one latch and one poll per callable
+read. The enclosing function keeps its original control flow, 128-latch
+limit and final reservation. Wider values and larger arrays use the
+scalar writer. Define `BENDER_RETAIN_SCALAR` when compiling the generated
+C to disable this refinement. `make CC=clang NATIVE_EXECUTORS=1
+test-wpo-retain-i32` compares 344,115 interval, bounds and poll cases
+with scalar swaps in each mode, including every insufficient budget and
+both choices of inactive bank. `build/bender --no-jit
+test/suite-wpo-induction-bounds.ben` checks that all four accesses
+are proved on the actual entry edge and rejects an extra loop-carried
+value, a later write or an unsupported indexed read. AI-authored by
+OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

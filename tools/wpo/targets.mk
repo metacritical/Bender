@@ -14,6 +14,7 @@ bench-wpo-nest: $(NATIVE_TEST_RUNTIME)
 
 WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
 WPO_TOOLS+=tools/wpo/build-profile.ben tools/wpo/spec-candidates.ben tools/wpo/retain-i32.ben
+WPO_TOOLS+=tools/wpo/retain-batches.ben
 WPO_TOOLS+=tools/wpo/build-help.ben tools/wpo/help-wpo.ben tools/wpo/help-native.ben
 WPO_TOOLS+=tools/wpo/notes.ben
 WPO_TOOLS+=tools/wpo/profile-notes.ben
@@ -231,6 +232,7 @@ WPO_TOOLS+=tools/wpo/aot-local-numbers.ben
 WPO_TOOLS+=tools/wpo/aot-region-cost.ben
 WPO_TOOLS+=tools/wpo/aot-machine-strips.ben tools/wpo/aot-machine-helper.ben
 WPO_TOOLS+=tools/wpo/slot-induction-bounds.ben
+WPO_TOOLS+=tools/wpo/packed-reverse.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben

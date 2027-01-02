@@ -94,6 +94,7 @@ BENDER_INSTALLED_TOOLS=$(WPO_TOOLS) tools/callgraph.ben tools/mkimage.ben tools/
 	tools/aot-compile-driver.ben \
 	tools/aot-compile-planner.ben \
 	tools/aot-compile-objects.ben \
+	tools/aot-image-names.ben \
 	tools/aot-compile-cache.ben \
 	tools/native-partition.ben \
 	tools/native-sealed-guard.ben \
@@ -2280,7 +2281,7 @@ test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-array-artifact.sh
 
-include test/native-pc0-entry.mk
+include test/native-pc0-entry.mk test/io-batches.mk
 
 # AI-authored gate for same-file macros in AOT images: interpreter, plain
 # --aot and --native output parity, and fail-closed refusals

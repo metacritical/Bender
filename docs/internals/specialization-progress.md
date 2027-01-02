@@ -902,3 +902,67 @@ output and suspended caller frame with the VM for growing and preallocated
 buffers, exceptional operands, invalid limits, GC, timeslicing and forced
 fallback. The table probe checks the independent [slice batch](slice-hit.md)
 limits, identity of the final string and the eight-hit control.
+
+## Scanning and translating byte spans
+
+On little-endian ARM64 with Clang, the
+[byte span emitter](../../tools/native-loop-strip-bytes.ben) checks
+two delimiter bytes in one pass over complete 16-byte windows. The
+first nonzero nibble in the combined comparison identifies the first
+delimiter. The scalar loop handles a short tail and both delimiter arms.
+
+For a lookup, all 256 entries still have to decode as bytes. If the
+entries that change their index fit within one 64-byte interval, a
+four-register table translates 16 bytes at a time. Its base is at most
+192, so subtracting it from any lower byte wraps to an index of at
+least 64. `TBX` preserves the input at every index outside the interval.
+Descending walks reverse the input lanes before translation. A final
+overlapping window writes the same values to the overlap; the existing
+disjointness checks exclude any alias with input or table storage.
+Poll and capacity limits cover the whole run. One scalar iteration
+restores all temporaries and can take the counter's equality branch.
+
+Run `make CC=clang NATIVE_EXECUTORS=1 test-wpo-byte-path` on the clean
+native build above. The probe checks both delimiter orders, every byte
+value, forward and reverse translation, map changes, narrow and wide
+intervals, growth, suspension, deoptimization, GC and telemetry.
+`BENDER_BYTE_SCALAR` at C compilation keeps scalar spans, and
+`BENDER_WPO_BYTE_SPANS=0` during generation disables spans entirely.
+Implementation and probes AI-authored by OpenAI GPT-6.3 Astra.
+
+## Small AOT image registries (opt-in)
+
+`BENDER_WPO_IMAGE_NAMES=1` asks [the image generator](../../tools/aot-image-names.ben)
+to shorten the private lookup list used to unmarshal an application.
+`LB_REGISTRY` in `src/core/marsh.c` writes the symbol's full bytes after
+the length. The generator keeps any name found anywhere in the image,
+including false positives inside data. It also keeps nonsymbols, empty
+names and names longer than 1,024 bytes. It uses the full list when
+the image size times the number of names exceeds 16 MiB or the result
+would be empty. The embedded bytes, alias choice, live core environment
+and `-e` behavior stay unchanged. The switch is off by default.
+
+After a clean native build, run `build/bender --no-jit
+test/suite-aot-image-names.ben` and `make CC=clang NATIVE_EXECUTORS=1
+test-install-aot`. The first test round-trips registry references across
+length encodings. The installation probe compares both image payloads,
+runs both binaries and resolves a core function absent from the shorter
+list. AI-authored by OpenAI GPT-6.3 Astra.
+
+## Whole-file reads
+
+After the first full 4 KiB of `(file/read f :all)`, a regular POSIX file
+can use up to 256 KiB per `fread` in whole 4 KiB units. Each growth still
+requests 4 KiB. An error publishes only preceding complete chunks before
+raising. Pipes, unknown descriptors, Windows, Plan 9, line reads and
+explicit byte counts keep their original requests. Standard input still
+marks the run for profile replay. Build the runtime with
+`-DBENDER_IO_SCALAR` for a fixed-size control.
+
+After a clean build run `build/bender --no-jit test/suite-io.ben` for
+binary data, prefixes, short tails and repeated EOF, then
+`build/bender --no-jit test/suite-pgo-auto.ben` for input replay.
+On a POSIX host with the default read policy, run
+`make CC=clang NATIVE_EXECUTORS=1 test-io-batches` to check the actual
+request sizes and inject read errors on regular and pipe descriptors.
+Implementation and tests AI-authored by OpenAI GPT-6.3 Astra.

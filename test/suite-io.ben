@@ -60,6 +60,28 @@
   (assert (= 0 (file/tell f)) "start of file again 2")
   (assert (= (string (file/read f :all)) "foo\n") "temp files work 2"))
 
+# Read through allocation boundaries with existing bytes, an unaligned
+# initial position, a short last chunk and a repeated EOF request.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(with [f (file/temp)]
+  (def bytes (string/repeat "\x00\xffab\n" 160001))
+  (file/write f "abc" bytes)
+  (file/flush f)
+  (each n [0 1 4095 4096 4097 8192 16383 16384 16385 262143 262144 262145 800005]
+    (def offset (- (length bytes) n))
+    (file/seek f :set (+ offset 3))
+    (def dest (buffer/new (if (even? n) 524305 0)))
+    (buffer/push-string dest "prefix")
+    (assert (= dest (file/read f :all dest)))
+    (assert (= (string "prefix" (string/slice bytes offset)) (string dest)))
+    (assert (= (+ 3 (length bytes)) (file/tell f)))
+    (assert (= dest (file/read f :all dest)))
+    (assert (= (+ n 6) (length dest))))
+  (file/seek f :set)
+  (assert (= "abc" (string (file/read f 3))))
+  (assert (= bytes (string (file/read f :all))))
+  (assert (nil? (file/read f 1))))
+
 # issue #1055 - 2c927ea76
 (let [b @""]
   (defn dummy [a bb c]

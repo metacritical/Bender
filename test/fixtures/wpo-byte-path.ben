@@ -89,6 +89,11 @@
             (string (string/repeat "p\r" 201) "[comment]" (string/repeat "q" 300))]
   (exercise text 1)
   (exercise (buffer text) 1024))
+# Put each delimiter first in every lane, before and after a full vector.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(for k 0 48
+  (each stop ["\r[discard]" "[discard]\r"]
+    (exercise (string (string/repeat "v" k) stop (string/repeat "z" 33)) 128)))
 (exercise @[65 13 66 67 255 256 -1] 128)
 (def same (buffer "abc"))
 (copy-plus same same)
@@ -116,6 +121,23 @@
     (def output (buffer/new size))
     (def pos (wrap-backwards long-text output start))
     (printf "reverse %v %d %s" pos (length output) (string output))))
+# Change the map between entries. Include identity, both ends of the
+# table and a 65-byte spread that must fall back. Every input byte occurs.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def alphabet (buffer/new 256))
+(for k 0 256 (buffer/push-byte alphabet k))
+(each limits [[] [0 63] [1 64] [1 65] [127 190] [192 255] [255]]
+  (for k 0 256 (put translation k k))
+  (each k limits (put translation k (- 255 k)))
+  (each tail [0 1 7 15 16 17 31]
+    (def text (string (string/repeat (string alphabet) 4) (string/slice (string alphabet) 0 tail)))
+    (def fw (buffer/new 2048))
+    (translate text fw)
+    (def bw (buffer/new 2048))
+    (def pos (wrap-backwards text bw 0))
+    (printf "map %v %q %q" pos (string fw) (string bw))))
+(for k 0 256 (put translation k 65))
+(put translation 10 67)
 (each other [-0.0 -1 255 256 1.5 :invalid]
   # Guard refusal on an unused entry must not raise.
   (put translation 0 other)

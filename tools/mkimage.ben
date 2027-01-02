@@ -771,10 +771,8 @@
         (error "mkimage: executable placeholder survived")))
     (each child (d :defs) (no-placeholder child)))
   (no-placeholder roundtrip))
-(def regnames (distinct (values rreg)))
-# AI-authored: reverse registry keys include process-local addresses.
-# Order only the emitted lookup list; preserve the original alias choices.
-(when (= "1" (os/getenv "BENDER_WPO_INCREMENTAL")) (sort regnames))
+(import ./aot-image-names :as image-names)
+(def regnames (image-names/listing rreg image))
 
 # Emit C: byte array + registry names + runtime main.
 (def out @"")

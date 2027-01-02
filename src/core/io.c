@@ -195,19 +195,44 @@ BENDER_CORE_FN(cfun_io_fopen,
            : bender_wrap_nil();
 }
 
-/* Read up to n bytes into buffer. */
-static void read_chunk(BenderFile *iof, BenderBuffer *buffer, int32_t nBytesMax) {
+/* Only coalesce whole chunks on regular files. Leave pipes, terminals,
+ * custom streams and unknown descriptors on their usual read schedule.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static int io_batch_reads(FILE *file) {
+#if !defined(BENDER_WINDOWS) && !defined(BENDER_PLAN9) && defined(S_ISREG) && !defined(BENDER_IO_SCALAR)
+    struct stat st;
+    int saved = errno;
+    int fd = fileno(file);
+    int regular = fd >= 0 && fstat(fd, &st) == 0 && S_ISREG(st.st_mode);
+    errno = saved;
+    return regular;
+#else
+    (void)file;
+    return 0;
+#endif
+}
+
+/* Reserve exactly one chunk as before. A larger request can only use
+ * existing space, preserving both growth and the final EOF reservation.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+static void read_chunk(BenderFile *iof, BenderBuffer *buffer, int32_t nBytesMax, int batch) {
     if (!(iof->flags & (BENDER_FILE_READ | BENDER_FILE_UPDATE)))
         bender_panic("file is not readable");
     bender_buffer_extra(buffer, nBytesMax);
     size_t ntoread = nBytesMax;
+    if (batch) {
+        int32_t room = buffer->capacity - buffer->count;
+        ntoread = (size_t)(room > 262144 ? 262144 : room) & ~(size_t)4095;
+    }
     size_t nread = fread((char *)(buffer->data + buffer->count), 1, ntoread, iof->file);
-    if (nread != ntoread && ferror(iof->file))
-        bender_panic("could not read file");
+    int failed = nread != ntoread && ferror(iof->file);
+    /* An error exposes only the preceding complete 4 KiB reads. */
+    if (failed) nread = batch ? nread & ~(size_t)4095 : 0;
     /* Auto-PGO replayability: a run that consumed stdin is only gateable if
      * those bytes can be captured (see bender_profile_note_stdin). */
     if (nread && iof->file == stdin) bender_profile_note_stdin();
     buffer->count += (int32_t) nread;
+    if (failed) bender_panic("could not read file");
 }
 
 /* Read a certain number of bytes into memory */
@@ -235,9 +260,12 @@ BENDER_CORE_FN(cfun_io_fread,
         const uint8_t *sym = bender_unwrap_keyword(argv[1]);
         if (!bender_cstrcmp(sym, "all")) {
             int32_t sizeBefore;
+            int batch = 0;
             do {
                 sizeBefore = buffer->count;
-                read_chunk(iof, buffer, 4096);
+                read_chunk(iof, buffer, 4096, batch);
+                if (sizeBefore == bufstart && buffer->count - sizeBefore == 4096)
+                    batch = io_batch_reads(iof->file);
             } while (sizeBefore < buffer->count);
             /* Never return nil for :all */
             return bender_wrap_buffer(buffer);
@@ -253,7 +281,7 @@ BENDER_CORE_FN(cfun_io_fread,
     } else {
         int32_t len = bender_getinteger(argv, 1);
         if (len < 0) bender_panic("expected positive integer");
-        read_chunk(iof, buffer, len);
+        read_chunk(iof, buffer, len, 0);
     }
     if (bufstart == buffer->count) return bender_wrap_nil();
     return bender_wrap_buffer(buffer);

@@ -306,14 +306,17 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
     bender_vm.quantum_dormant = 0;
     bender_vm.quantum_remaining = budget;
     uint64_t before = nx_retained_calls;
+    uint64_t shifts = nx_retained_shifts;
     assert(CALLER.execute(f, d, &pc) == BENDER_NATIVE_VM);
     assert(nx_retained_calls == before + 1);
+    assert(nx_retained_shifts == shifts + (at == 22));
     assert(pc == d->bytecode + at && frame->pc == d->bytecode + 5);
     assert(f->stacktop == f->stackstart && bender_fiber_frame(f) == frame);
     assert(bender_vm.quantum_remaining == budget - 9 - 2 * stores + (at == 16));
     expected[3] = bender_wrap_integer(10);
     expected[7] = at == 10 ? pair[1] : bender_wrap_integer(stores + (at == 13));
-    expected[8] = at == 10 ? expected[3] : bender_wrap_true();
+    expected[8] = at == 10 ? expected[3] : bender_wrap_boolean(at != 22);
+    if (at == 22) expected[4] = bender_wrap_integer(interrupt ? 3 : 1);
     expected[9] = bender_wrap_integer(stores);
     if (stores) expected[10] = bender_wrap_integer(9 + 3 * stores);
     assert(!memcmp(s, expected, sizeof expected));
@@ -368,6 +371,14 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
     bender_gcunroot(args[1]);
     bender_gcunroot(bender_wrap_fiber(f));
 }
+#endif
+
+#ifdef UPDATE_CELL
+#include "wpo-retain-update.h"
+#endif
+
+#ifdef REVERSE_INTERVAL
+#include "wpo-retain-reverse.h"
 #endif
 
 #ifdef READ_VALUE
@@ -447,13 +458,25 @@ int main(int argc, char **argv) {
     assert(!bender_dostring(env, argv[1], "retain", &functions));
     bender_gcroot(functions);
     BenderTuple pair = bender_unwrap_tuple(functions);
-#if defined(READ_VALUE)
+#if defined(REVERSE_INTERVAL)
+    check_reversals();
+#elif defined(UPDATE_CELL)
+    update_cell(pair, 3, 10, 9, 0);
+    update_cell(pair, 3, 11, 12, 0);
+    update_cell(pair, 3, 12, 17, 1);
+    update_cell(pair, 1, 12, 17, 1);
+    update_cell(pair, -0.0, 12, 17, 0);
+    update_cell(pair, 0.25, 12, 11, 0);
+    update_cell(pair, INT32_MIN, 12, 11, 0);
+    puts("PASS retained updates: exact charges, frame slots, overflow, fallback and VM replay");
+#elif defined(READ_VALUE)
     read_value(pair, 0);
     read_value(pair, 1);
     puts("PASS retained read: both branches, two stores, mutation, interrupt and GC");
 #elif defined(INTERVAL)
     interval(pair, 4, 100, 10, 0, 5, 0);
     interval(pair, 3, 100, 10, 0, 3, 0);
+    interval(pair, 3, 16, 22, 3, 4, 1);
     for (int i = 0; i < 3; ++i) {
         for (int interrupt = 0; interrupt <= 1; ++interrupt) {
             interval(pair, 3, 10 + 2 * i, 13, i, 5, interrupt);
