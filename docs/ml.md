@@ -28,6 +28,7 @@ directly after a normal Make or Meson install.
 | `bender.math.linalg` | Tensors, algebra, graph evaluation and differentiation, and device selection for those operations. |
 | `bender.math.*` | Space for other math libraries. This change does not add an umbrella module. |
 | `bender.ml` | Preprocessing, regression and metrics. Earlier neural operations remain available for compatibility. |
+| `bender.plot` | Standalone SVG line charts, scatter plots, histograms and heatmaps. |
 | `bender.dl` | Neural layers, losses, parameter-tree gradients, optimizers and training. |
 | `bender.dl.tardigrad` | Inspect scalar graphs or take a tensor descent step using the existing differentiation engine. |
 
@@ -37,6 +38,34 @@ matrices. These forward operations produce new `:f64` tensors. Pass logits
 directly to `dl/cross-entropy` for a differentiable training loss. The
 single-channel window operators use a positive stride, no padding and
 discard incomplete windows.
+
+## Plotting data
+
+Use a current source build. Each plot returns SVG text. Write it with `spit`
+and open the result in a browser. No GUI or plotting package is required.
+
+```bender
+(import bender.plot :as plot)
+(import bender.ml :as ml)
+(def reviews ["good" "easy to follow" "worth seeing" "good story"])
+(def lengths (map (comp length ml/tokenize) reviews))
+(def edges [0 1 2 3 4])
+(pp (plot/bin-counts lengths edges))
+(spit "reviews.svg" (plot/histogram lengths edges :xlabel "tokens per review"))
+(spit "points.svg" (plot/scatter [1 2 3] [1 2 1] :xlabel "tokens" :ylabel "reviews"))
+```
+
+`ml/tokenize` splits on Unicode whitespace and preserves punctuation.
+The four bin counts are `[0 1 2 1]`. Only the last interval includes its
+right endpoint. Samples outside the supplied edges are excluded. Use
+`plot/line` for one or more curves with a common x axis, or `plot/heatmap`
+for rectangular rows. Pass finite numbers; convert tensors to sequences
+with `la/to-array` first.
+
+See [review lengths](b2l-19.md#19-1-sentiment-analysis-and-the-dataset)
+and [MovieLens ratings](b2l-30.md#30-2-the-movielens-dataset) for complete
+dataset examples. Run each downloaded script from the directory containing
+the extracted dataset. The script writes its named SVG in that directory.
 
 ## Where the work runs
 

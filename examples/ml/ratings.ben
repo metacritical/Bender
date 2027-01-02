@@ -1,0 +1,12 @@
+(import bender.plot :as plot)
+
+# Each MovieLens 100K row is user, item, rating, timestamp.
+(def ratings @[])
+(each row (string/split "\n" (slurp "ml-100k/u.data"))
+  (unless (empty? row)
+    (array/push ratings (scan-number ((string/split "\t" row) 2)))))
+(def edges [1 1.8 2.6 3.4 4.2 5])
+(pp (plot/bin-counts ratings edges))
+(spit "ratings.svg"
+  (plot/histogram ratings edges :xlabel "Rating" :ylabel "Count"
+    :title "Distribution of Ratings in MovieLens 100K"))

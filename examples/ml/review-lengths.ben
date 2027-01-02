@@ -1,0 +1,17 @@
+(import bender.plot :as plot)
+(import bender.ml :as ml)
+
+# Run alongside the extracted aclImdb directory.
+(def lengths @[])
+(each sentiment ["pos" "neg"]
+  (def dir (string "aclImdb/train/" sentiment))
+  (each file (os/dir dir)
+    (when (string/has-suffix? ".txt" file)
+      (def review (string/replace-all "\n" "" (slurp (string dir "/" file))))
+      (def tokens (ml/tokenize review))
+      (array/push lengths (length tokens)))))
+
+(def edges (range 0 1000 50))
+(pp (plot/bin-counts lengths edges))
+(spit "review-lengths.svg"
+  (plot/histogram lengths edges :xlabel "# tokens per review" :ylabel "count"))

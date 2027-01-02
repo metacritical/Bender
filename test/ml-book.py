@@ -20,10 +20,7 @@ for chapter in range(1, 31):
         blocks = re.findall(r"```(python|bender)\n(.*?)```", section, re.S)
         if titles[number-1].endswith("Further Reading"):
             continue
-        if chapter <= 2:
-            assert blocks and [lang for lang, _ in blocks] == ["python", "bender"] * (len(blocks) // 2)
-        else:
-            assert blocks and any(lang == "bender" for lang, _ in blocks)
+        assert blocks and [lang for lang, _ in blocks] == ["python", "bender"] * (len(blocks) // 2)
         for lang, code in blocks:
             if lang == "python":
                 compiled = compile(code, section.splitlines()[0], "exec")

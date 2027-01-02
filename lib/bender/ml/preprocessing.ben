@@ -19,3 +19,16 @@
     (assert (or (nil? x) (number? x)) "impute: expected numbers or nil")
     (array/push data (or x avg) (if (nil? x) 1 0)))
   (la/from-array data (length rows) 2))
+
+(def- words-pattern
+  (peg/compile
+    '{:space (+ :s (range "\x1c\x1f") "\xc2\x85" "\xc2\xa0" "\xe1\x9a\x80"
+               (* "\xe2\x80" (+ (range "\x80\x8a") (set "\xa8\xa9\xaf")))
+               "\xe2\x81\x9f" "\xe3\x80\x80")
+      :main (any (+ :space (capture (some (if-not :space 1)))))}))
+
+(defn tokenize
+  "Split a UTF-8 review into words at Unicode whitespace, preserving case
+  and punctuation. Like Python str.split(), repeated spaces add no tokens."
+  [text]
+  (peg/match words-pattern text))

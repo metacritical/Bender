@@ -2903,6 +2903,7 @@ test-bender-doc: $(BENDER_TARGET)
 test-ways: all
 	$(PYTHON) -B test/ways.py ./$(BENDER_TARGET)
 	$(PYTHON) -B test/ml-book.py ./$(BENDER_TARGET)
+	$(PYTHON) -B test/book-plots.py ./$(BENDER_TARGET)
 
 build/doc.html: $(BENDER_TARGET) tools/gendoc.ben tools/doc-markdown.ben tools/doc-bend.ben \
 	tools/doc-highlight.ben tools/doc-theme.ben tools/doc-mascot.ben
@@ -2947,6 +2948,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp lib/bender/spec/tester.ben lib/bender/spec/fixture-rows.ben lib/bender/spec/vector-fixtures.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/spec/tree-fixtures.ben lib/bender/spec/structured.ben lib/bender/spec/shrinking.ben lib/bender/spec/stateful.ben lib/bender/spec/modes.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
+	cp lib/bender/plot.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/ml' '$(DESTDIR)$(BENDER_PATH)/bender/dl'
 	cp lib/bender/dl.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	cp lib/bender/dl/tardigrad.ben lib/bender/dl/layers.ben '$(DESTDIR)$(BENDER_PATH)/bender/dl/'
@@ -3013,6 +3015,7 @@ uninstall:
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/spec'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben' '$(DESTDIR)$(BENDER_PATH)/bender/reader.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/plot.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml/linear.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/metrics.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/preprocessing.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/dl.ben' '$(DESTDIR)$(BENDER_PATH)/bender/dl/tardigrad.ben'

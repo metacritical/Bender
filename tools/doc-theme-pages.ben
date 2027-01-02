@@ -82,6 +82,18 @@ main{flex:1;min-width:0;max-width:64rem;padding:1.6rem 2.2rem 5rem}
 .reading .math{font-size:1.08em}
 .reading .math.display math{margin:auto}
 .reading h1{overflow-wrap:anywhere}
+.experiment{margin:1.6rem 0;padding:1.15rem;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.experiment>strong{color:var(--accent)}
+.example-tabs{position:relative;margin:1rem 0 0}
+.example-tabs input{position:absolute;opacity:0;width:1px;height:1px}
+.example-tabs label{display:inline-block;padding:.55rem 1rem;cursor:pointer;font-weight:600;color:var(--muted);border-bottom:3px solid transparent}
+.example-tabs input:checked+label{border-color:var(--accent);color:var(--accent);background:var(--bg2);border-radius:6px 6px 0 0}
+.example-tabs input:focus-visible+label{outline:2px solid var(--accent)}
+.example-tabs pre{margin:0;overflow:auto}
+@media screen{
+.example-tabs input:first-child:checked~.python-panel,.example-tabs input:nth-child(3):checked~.bender-panel{display:none}
+}
+.plot-output img{width:100%;max-width:40rem}
 .book-body pre:has(> code.lang-python)::before,.book-body pre:has(> code.lang-bender)::before{display:block;font:600 .8rem sans-serif;margin-bottom:.7rem;color:var(--muted);content:"Python"}
 .book-body pre:has(> code.lang-bender)::before{content:"Bender"}
 .side .book-credit a{padding:.25rem 0;font-weight:bold}

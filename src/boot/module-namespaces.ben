@@ -15,6 +15,7 @@
    "bender.reader" "bender/reader"
    "bender.math.linalg" "bender/math/linalg"
    "bender.ml" "bender/ml"
+   "bender.plot" "bender/plot"
    "bender.dl" "bender/dl"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})

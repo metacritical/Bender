@@ -1,0 +1,139 @@
+# AI-authored by OpenAI GPT-6.3 Astra. No device, window or file state.
+(defn- finite [x]
+  (assert (and (number? x) (< (- math/inf) x math/inf)) "expected finite coordinates")
+  x)
+
+(defn- xml [s]
+  (->> (string (or s ""))
+       (string/replace-all "&" "&amp;")
+       (string/replace-all "<" "&lt;")
+       (string/replace-all ">" "&gt;")))
+
+(defn bin-counts
+  "Count observations between strictly increasing bin edges. Each bin
+  includes its left edge; only the last includes its right edge. Ignore
+  out-of-range samples. Returns a fresh array, leaving inputs untouched."
+  [samples edges]
+  (def n (dec (length edges)))
+  (assert (pos? n) "expected at least two edges")
+  (def counts (array/new-filled n 0))
+  (for i 0 n
+    (assert (< (finite (edges i)) (finite (edges (inc i)))) "expected increasing bin edges"))
+  (each value samples
+    (when (<= (edges 0) (finite value) (edges n))
+      (var lo 0)
+      (var hi n)
+      (while (> (- hi lo) 1)
+        (def mid (div (+ lo hi) 2))
+        (if (< value (edges mid)) (set hi mid) (set lo mid)))
+      (put counts lo (inc (counts lo)))))
+  counts)
+
+(defn- extent [xs]
+  (assert (pos? (length xs)) "expected nonempty data")
+  (var low math/inf)
+  (var high (- math/inf))
+  (each x xs
+    (set low (min low (finite x)))
+    (set high (max high x)))
+  (if (= low high) [(- low 0.5) (+ high 0.5)] [low high]))
+
+(defn- ticks [a b]
+  (def lo (min a b))
+  (def hi (max a b))
+  (def target (/ (- hi lo) 5))
+  (def unit (math/pow 10 (math/floor (/ (math/log target) (math/log 10)))))
+  (def step (* unit (cond (<= target unit) 1 (<= target (* 2 unit)) 2
+                          (<= target (* 5 unit)) 5 10)))
+  (def base (math/ceil (/ lo step)))
+  (seq [i :range [0 7] :let [x (* step (+ base i))] :when (<= x hi)] x))
+
+(defn- chart [xmin xmax ymin ymax xlabel ylabel title draw]
+  (each span [(- xmax xmin) (- ymax ymin)]
+    (assert (pos? (/ (math/abs (finite span)) 5)) "invalid axis range"))
+  (def out @"")
+  (defn emit [& parts] (buffer/push-string out (string #@parts)))
+  (defn px [x] (+ 84 (* 520 (/ (- x xmin) (- xmax xmin)))))
+  (defn py [y] (- 306 (* 260 (/ (- y ymin) (- ymax ymin)))))
+  (emit `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 380" role="img"><title>`
+        (xml (or title (string ylabel " by " xlabel)))
+        `</title><rect width="640" height="380" fill="white"/><g fill="#23364b" font-family="sans-serif" font-size="13" text-anchor="middle">`
+        `<text x="344" y="24" font-size="16" font-weight="bold">` (xml title) `</text>`
+        `<text x="344" y="362" font-size="15">` (xml xlabel) `</text>`
+        `<text transform="translate(17 176) rotate(-90)" font-size="15">` (xml ylabel) `</text>`)
+  (each x (ticks xmin xmax)
+    (emit `<text x="` (px x) `" y="328">` (string/format "%.5g" x) `</text>`))
+  (each y (ticks ymin ymax)
+    (emit `<path stroke="#dbe5ee" d="M84 ` (py y) `h520"/>`
+          `<text x="76" y="` (+ 4 (py y)) `" text-anchor="end">` (string/format "%.5g" y) `</text>`))
+  (emit `<path d="M84 46V306H604" fill="none" stroke="#63768b"/>`)
+  (draw emit px py)
+  (emit "</g></svg>")
+  (string out))
+
+(defn histogram
+  "Return an SVG string for samples and explicit bin edges. Heights are
+  counts. Use (spit \"chart.svg\" (plot/histogram xs edges :xlabel \"x\")).
+  Optional :title, :xlabel and :ylabel are plain text."
+  [samples edges &named xlabel ylabel title]
+  (def counts (bin-counts samples edges))
+  (chart (first edges) (last edges) 0 (reduce max 1 counts) xlabel (or ylabel "count") title
+    (fn [emit px py]
+      (for i 0 (length counts)
+        (def x (px (edges i)))
+        (def y (py (counts i)))
+        (emit `<rect fill="#036da6" stroke="white" stroke-width="0.6" x="` x `" y="` y
+              `" width="` (- (px (edges (inc i))) x) `" height="` (- (py 0) y)
+              `"><title>` (counts i) `</title></rect>`)))))
+
+(defn line
+  "Connect paired finite x and y values in input order. Pass a sequence of
+  y series to share one x axis. Optional :legend lists the series names.
+  Returns SVG text."
+  [xs ys &named xlabel ylabel title legend]
+  (def series (if (number? (first ys)) [ys] ys))
+  (def colors ["#036da6" "#ca5125" "#097459" "#8040a0" "#79522a"])
+  (when legend (assert (= (length legend) (length series)) "expected one name per series"))
+  (each row series (assert (= (length row) (length xs)) "expected paired coordinates"))
+  (def [xmin xmax] (extent xs))
+  (def [ymin ymax] (extent (mapcat identity series)))
+  (chart xmin xmax ymin ymax xlabel ylabel title
+    (fn [emit px py]
+      (for i 0 (length series)
+        (def color (colors (mod i (length colors))))
+        (when legend
+          (emit `<text x="96" y="` (+ 65 (* i 18)) `" text-anchor="start" fill="` color `">`
+                (xml (legend i)) `</text>`))
+        (emit `<polyline fill="none" stroke="` color `" stroke-width="2.5" points="`)
+        (for j 0 (length xs) (emit (px (xs j)) "," (py ((series i) j)) " "))
+        (emit `"/>`)))))
+
+(defn scatter
+  "Draw paired finite x and y values as points. Returns SVG text."
+  [xs ys &named xlabel ylabel title]
+  (assert (= (length xs) (length ys)) "expected paired coordinates")
+  (def [xmin xmax] (extent xs))
+  (def [ymin ymax] (extent ys))
+  (chart xmin xmax ymin ymax xlabel ylabel title
+    (fn [emit px py]
+      (for i 0 (length xs)
+        (emit `<circle cx="` (px (xs i)) `" cy="` (py (ys i))
+              `" r="3" fill="#036da6" opacity="0.7"/>`)))))
+
+(defn heatmap
+  "Render a rectangular sequence of rows as SVG, first row at the top.
+  Darker cells represent larger values. Each cell title gives its value."
+  [rows &named xlabel ylabel title]
+  (def h (length rows))
+  (assert (pos? h) "expected rows")
+  (def w (length (first rows)))
+  (each row rows (assert (= w (length row)) "expected rectangular rows"))
+  (def [low high] (extent (mapcat identity rows)))
+  (chart 0 w h 0 xlabel ylabel title
+    (fn [emit px py]
+      (for i 0 h
+        (for j 0 w
+          (def v ((rows i) j))
+          (emit `<rect x="` (px j) `" y="` (py i) `" width="` (/ 520 w)
+                `" height="` (/ 260 h) `" fill="#004d84" opacity="`
+                (+ 0.08 (* 0.92 (/ (- v low) (- high low)))) `"><title>` v `</title></rect>`))))))

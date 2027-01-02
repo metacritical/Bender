@@ -14,17 +14,17 @@ How does a program learn a rule you never write down? Start with a few rows of
 numbers. By the end of the second chapter you will have trained a model,
 tested it on unseen data and seen why a model that fits perfectly can fail.
 
-There are two ways through the book. Start with the [original preface](https://d2l.ai/chapter_preface/index.html)
-and follow **Next** to read the full text with Python examples, figures
-and exercises. Or choose a chapter below to work through the Bender labs.
-Each lab links back to its reading. On a reading page, open **Run the Bender
-example** to compare a small calculation with the original notebook.
-
-The first two chapters pair short Python and Bender programs. Later
-chapters use small, reproducible CPU experiments to isolate a concept
-from each lesson. A memory estimate, for example, lets you explore a
-multi-GPU design on a laptop. The original notebooks cover the full
-training runs, datasets, dependencies and hardware.
+Start with the [original preface](https://d2l.ai/chapter_preface/index.html)
+or choose a chapter in the sidebar. Each chapter includes the full text,
+equations, figures and exercises. In each **Try it** example, switch between
+**Bender** and **Python** to compare the same calculation in both languages.
+The original framework notebooks follow their own sequence and include
+larger training runs, datasets and hardware requirements. The graphs in
+[Calculus](b2l-01.md#1-4-calculus), [Positional Information](b2l-10.md#10-4-positional-information),
+[Sentiment Analysis](b2l-19.md#19-1-sentiment-analysis-and-the-dataset) and
+[MovieLens](b2l-30.md#30-2-the-movielens-dataset) include downloadable
+[Bender plotting examples](ml.md#plotting-data). Switch languages there
+to compare the rendered graphs as well as the code.
 
 Use a [current source build](building.md) for the new Tardigrad library.
 From the repository root, save a Bender block as `lesson.ben` and run

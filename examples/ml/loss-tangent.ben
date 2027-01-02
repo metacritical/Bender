@@ -1,0 +1,8 @@
+(import bender.plot :as plot)
+
+(defn loss [w] (+ (* 3 w w) (* -4 w) 2))
+(defn tangent [w] (- (* 2 w) 1))
+(def w (map |(/ $ 50) (range 101)))
+(spit "loss-tangent.svg"
+  (plot/line w [(map loss w) (map tangent w)]
+    :xlabel "w" :ylabel "L(w)" :legend ["L(w)" "tangent at w = 1"]))

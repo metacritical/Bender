@@ -1,0 +1,11 @@
+(import bender.plot :as plot)
+
+(defn encoding [position dimension]
+  (def pair (* 2 (div dimension 2)))
+  (def theta (/ position (math/pow 10000 (/ pair 32))))
+  (if (even? dimension) (math/sin theta) (math/cos theta)))
+
+(def rows (seq [i :range [0 60]]
+            (seq [j :range [0 32]] (encoding i j))))
+(spit "positions.svg"
+  (plot/heatmap rows :xlabel "column (encoding dimension)" :ylabel "row (position)"))
