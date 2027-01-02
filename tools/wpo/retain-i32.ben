@@ -4,6 +4,7 @@
 (import ./cfg)
 (import ./retain-batches :as batches)
 (import ./packed-banks :as banks)
+(import ./rotation-traces :as traces)
 (import ../native-unboxed-forward :as forward)
 (import ../native-unboxed-full-write :as fill)
 (import ../bytecode-compat :as bc)
@@ -250,6 +251,7 @@
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_updates, nx_retained_shifts;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_packed, nx_retained_windows, nx_retained_rotations;
+static BENDER_THREAD_LOCAL uint64_t nx_retained_traces;
 static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
           nx_retained_regions, nx_retained_calls);
@@ -258,6 +260,7 @@ static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained packed=%" PRIu64 "\n", nx_retained_packed);
   fprintf(stderr, "wpo-retained windows=%" PRIu64 "\n", nx_retained_windows);
   fprintf(stderr, "wpo-retained rotations=%" PRIu64 "\n", nx_retained_rotations);
+  fprintf(stderr, "wpo-retained traces=%" PRIu64 "\n", nx_retained_traces);
 }
 #endif
 static inline int nx_retained_number(Bender value) {
@@ -301,6 +304,8 @@ static inline double nx_retained_operand(Bender value) {
                          (not (empty? (ranges :guards))))
                 (banks/select proof narrow temps ranges flows writer-plan full)))
   (def aux (get window :array))
+  (def paths (when (= "1" (os/getenv "BENDER_WPO_I32_ROTATION_TRACES"))
+               (traces/select proof packed window narrow ranges)))
   (defn iv [s] (string "idx_" s))
   (out "NX_WPO_UNBOXED_NOINLINE static int32_t " name
        "(BenderFiber *f, BenderFuncDef *d, Bender *s, Bender callee, BenderNativePollCache *cache) {")
@@ -379,6 +384,7 @@ static inline double nx_retained_operand(Bender value) {
       (unless ((ranges :bounded) pc)
         (out "  if ((uint32_t)index >= (uint32_t)" (array-name receiver) "->count) goto publish;")))
     (out "r" pc ": resume = " pc ";")
+    (when (= pc (get paths :entry)) (traces/emit out paths narrow src aux))
     (cond
       (= op 'jmp) (when (<= (first succ) pc)
                     (out "  if (++edges > 4096) goto publish;")

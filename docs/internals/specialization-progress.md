@@ -1118,3 +1118,30 @@ selects groups of one through four (default two); zero disables grouping.
 The replay checks byte contents, return values, exact charges, rollback,
 nontermination and the 127/128/129-backedge boundaries. The switch
 remains experimental. AI-authored by OpenAI GPT-6.3 Astra.
+
+### Composed rotations in retained callers (opt-in)
+
+`BENDER_WPO_I32_ROTATION_TRACES=1` lets the [path planner](../../tools/wpo/rotation-traces.ben)
+combine up to three checked rotations between retained writes. It
+requires `I32_PACKED_BANKS`, a guarded upper endpoint initially equal to
+the lower endpoint plus one, and one proved shift interval. The planner
+visits at most 384 instructions across all alternatives, follows at most
+16 dynamic branches on each path and emits at most three paths.
+
+Each path computes a permutation of the original 16 lanes. It also
+tracks the final boxed values of every modified caller slot, including
+the last byte read, test results, counters and signed zero on negation.
+Array sizes, counter overflow, branch conditions, the 4,096-backedge
+limit and the remaining 64-poll window are checked before changing any
+state. A miss runs the original block. A hit applies one table lookup,
+restores the index shadows and settles the exact poll debt at the next
+writer. Define `BENDER_RETAIN_NO_TRACES` to disable it in generated C.
+
+After `make clean`, `make CC=clang NATIVE_EXECUTORS=1` and checking
+`build/bender -v`, run `build/bender --no-jit test/suite-wpo-retain-i32.ben`
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32`. The linked
+replay needs Python 3 and Clang's address and undefined behavior sanitizers.
+On ARM64 it compares the emitted region with its control across 74,016
+cases per configuration, including short budgets, backedge exhaustion,
+short arrays, failed decodes and overflow. On x86-64 it checks fallback.
+AI-authored by OpenAI GPT-6.3 Astra.

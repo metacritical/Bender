@@ -396,6 +396,10 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
 #include "wpo-retain-rotation.h"
 #endif
 
+#ifdef TRACE_REGION
+#include "wpo-retain-traces.h"
+#endif
+
 #ifdef READ_VALUE
 /* On the final pass, suspend after the loaded cell has changed but before
  * either store of the saved value. The VM must see the boxed copy.
@@ -475,6 +479,8 @@ int main(int argc, char **argv) {
     BenderTuple pair = bender_unwrap_tuple(functions);
 #if defined(REVERSE_INTERVAL)
     check_reversals();
+#elif defined(TRACE_REGION)
+    check_traces(pair);
 #elif defined(ROTATION)
     check_rotations(pair);
 #elif defined(WINDOW_SHIFT)
