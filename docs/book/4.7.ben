@@ -1,0 +1,102 @@
+(import bender.csv :as csv)
+(import bender.ml.regression :as reg)
+(import bender.dl.mlp :as mlp)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# %%
+# Put both competition CSVs in the working directory for the real run.
+# The offline build exercises the same code with a small generated table.
+(defn demo [n start train?]
+  (def ids (range start (+ start n)))
+  (def area (mapv |(+ 800 (mod (* 97 $) 1800)) ids))
+  (def codes (mapv |(if (even? $) 20 60) ids))
+  (def roof (mapv |(if (zero? (mod $ 7)) nil (if (even? $) "Tile" "Slate")) ids))
+  (def cols [ids codes area roof])
+  (def names ["Id" "MSSubClass" "Area" "Roof"])
+  (if train?
+    (csv/frame [#@names "SalePrice"] [#@cols (mapv |(+ 50000 (* 110 $)) area)])
+    (csv/frame names cols)))
+(defn read-houses []
+  (def train "kaggle_house_pred_train.csv")
+  (def test "kaggle_house_pred_test.csv")
+  (if (or (os/stat train) (os/stat test))
+    [(csv/read-csv train) (csv/read-csv test)]
+    (do (print "Generated demonstration data")
+        [(demo 100 1 true) (demo 20 101 false)])))
+# %%
+(def [raw test] (read-houses))
+(each frame [raw test] (pp [(frame :nrows) (length (frame :names))]))
+# %%
+(def names (raw :names))
+(def sample (csv/select raw [#@(take 4 names) #@(drop (max 4 (- (length names) 3)) names)]))
+(print (csv/format sample :limit 4))
+# %%
+(defn preprocess [train other]
+  (def features (filterv |(not (has-value? ["Id" "SalePrice"] $)) (train :names)))
+  (def encoder (csv/fit-encoder (csv/select train features) :categorical ["MSSubClass"]))
+  (mapv |(csv/encode $ encoder) [train other]))
+# %%
+(pp (mapv la/shape (preprocess raw test)))
+# %%
+(defn prepare [train other]
+  (def [x v] (preprocess train other))
+  (defn logs [d] (la/from-array (mapv math/log (csv/column d "SalePrice")) (d :nrows) 1))
+  (def y (logs train))
+  (def offset (la/mean y))
+  {:x x :v v :y (la/sub y offset) :offset offset
+   :target (when (has-value? (other :names) "SalePrice") (la/sub (logs other) offset))})
+# %%
+(defn folds [data k]
+  (def n (data :nrows))
+  (def ids (reg/permutation (math/rng 9) n))
+  (defn round-data [i]
+    (def held (tuple/slice ids (math/floor (/ (* i n) k)) (math/floor (/ (* (inc i) n) k))))
+    (def kept (filterv |(not (has-value? held $)) ids))
+    (prepare (csv/select-rows data kept) (csv/select-rows data held)))
+  (mapv round-data (range k)))
+# %%
+(defn train [data init wd]
+  (def x (data :x))
+  (var net (init ((la/shape x) 1)))
+  (def history @[])
+  # Full batches and conservative learning rates for the CPU example.
+  (def lr (if (> ((la/shape x) 1) 100) 0.005 0.03))
+  (repeat 50
+    (set net (mlp/step net (mlp/gradients net x (data :y) :regression wd) lr))
+    (when (data :target)
+      (def r (la/sub (mlp/forward net (data :v)) (data :target)))
+      (array/push history (math/sqrt (la/mean (la/mul r r))))))
+  {:model net :curve history})
+(defn evaluate [sets init wd]
+  (def curves (mapv |((train $ init wd) :curve) sets))
+  (def errors (mapv last curves))
+  {:folds errors :mean (/ (reduce + 0 errors) (length errors)) :curves curves})
+# %%
+(def sets (folds raw 5))
+# %%
+(defn linear [d] (mlp/network [d 1] (la/rng 1) (fn [_d _h] 0)))
+# %%
+(def baseline (evaluate sets linear 0))
+(pp (baseline :folds))
+(spit "baseline.svg" (plot/line (range 1 51) (baseline :curves)
+                                :xlabel "Epoch" :ylabel "Validation log RMSE"))
+# %%
+(defn hidden [d] (mlp/network [d 16 1] (la/rng 1) (fn [_d _h] 0.03)))
+# %%
+(def penalties [0.001 0.003 0.01 0.03 0.1 0.3])
+(def candidates (mapv |(evaluate sets hidden $) penalties))
+(def means (mapv |($ :mean) candidates))
+(pp means)
+# %%
+(def best (index-of (reduce min math/inf means) means))
+(pp [(penalties best) (mapv - ((candidates best) :folds) (baseline :folds))])
+# %%
+(def data (prepare raw test))
+(def final ((train data hidden (penalties best)) :model))
+(def predictions (la/to-array (mlp/forward final (data :v))))
+(def prices (mapv |(math/exp (+ $ (data :offset))) predictions))
+(assert (all |(< 0 $ math/inf) prices))
+(def lines (mapv (fn [id price] (string id "," price)) (csv/column test "Id") prices))
+(assert (not (os/stat "submission.csv")) "Run in a fresh directory")
+(spit "submission.csv" (string "Id,SalePrice\n" (string/join lines "\n") "\n"))
+(print (csv/format (csv/read-csv "submission.csv") :limit 5))

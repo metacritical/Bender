@@ -18,8 +18,8 @@ Start with the [original preface](https://d2l.ai/chapter_preface/index.html)
 or choose a chapter in the sidebar. Each chapter includes the full text,
 equations, figures and exercises. In each **Try it** example, switch between
 **Bender** and **Python** to compare the same calculation in both languages.
-In [Preliminaries](b2l-01.md), [Linear Regression](b2l-02.md) and
-[Classification](b2l-03.md) the
+In [Preliminaries](b2l-01.md), [Linear Regression](b2l-02.md),
+[Classification](b2l-03.md) and [Multilayer Perceptrons](b2l-04.md) the
 notebook cells also have Bender tabs. Download the program from the first
 cell of each section. Run it in a fresh directory: the programs write
 their own CSV or SVG files. Each section shares definitions across cells.
@@ -28,6 +28,8 @@ training loop. Section 2.6 uses fewer simulation repetitions to keep the
 offline build practical. The code identifies the original sample counts.
 Chapter 3 includes a [balanced Fashion-MNIST sample](ml.md#classification)
 for training and evaluating a softmax classifier offline.
+Chapter 4 reuses the sample for smaller CPU networks and supplies links to
+the two competition tables needed for the full house price experiment.
 The original framework notebooks follow their own sequence and include
 larger training runs, datasets and hardware requirements. The graphs in
 [Calculus](b2l-01.md#1-4-calculus), [Positional Information](b2l-10.md#10-4-positional-information),

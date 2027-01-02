@@ -682,7 +682,7 @@ install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', 'lib/bender/reader.ben', 
 install_data('lib/bender/plot.ben', 'lib/bender/csv.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
 install_data('lib/bender/dl.ben', install_dir : join_paths(bender_path, 'bender'))
-install_data('lib/bender/dl/tardigrad.ben', 'lib/bender/dl/layers.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
+install_data('lib/bender/dl/tardigrad.ben', 'lib/bender/dl/layers.ben', 'lib/bender/dl/mlp.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
 install_data('lib/bender/ml/linear.ben',
              'lib/bender/ml/regression.ben',
              'lib/bender/ml/classification.ben',

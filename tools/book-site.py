@@ -81,12 +81,12 @@ def notebook(body, number, filename):
     group = r'(?:<details [^>]*>.*?</details>\s*)+'
     # Some shared Python cells have a separate tabset for their results.
     result = (r'(?:\s*<div></div><div>\s*<div>\s*'
-              r'(?:<details [^>]*>\s*<summary>[^<]+</summary><div>\s*'
-              r'(?:<pre><code class="lang-text">.*?</code></pre>|'
-              r'<div>\s*<figure>.*?</figure>\s*</div>\s*)'
-              r'</div>\s*</details>\s*)+</div>\s*</div>)?')
+              r'(?:<details [^>]*>\s*<summary>[^<]+</summary>'
+              r'(?:<div>\s*(?:<pre><code class="lang-text">[^<]*</code></pre>|'
+              r'<div>\s*<figure>(?:(?!</figure>).)*</figure>\s*</div>\s*)'
+              r'</div>\s*)+</details>\s*)+</div>\s*</div>)?')
     single = (r'<div id="[^"]+">\s*<div><div id="cb\d+"><pre><code class="lang-python">'
-              r'.*?</code></pre></div></div>\s*</div>(?:\s*<div>\s*<pre><code class="lang-text">.*?</code></pre></div>)?' + result)
+              r'[^<]*</code></pre></div></div>\s*</div>(?:\s*<div>\s*<pre><code class="lang-text">[^<]*</code></pre></div>)?' + result)
     matches = [m for m in re.finditer(group + "|" + single, body, re.S) if 'class="lang-python"' in m[0]]
     if (len(matches) != len(cells) or len(results) != len(cells) or
             sum(m[0].count('class="lang-python"') for m in matches) != body.count('class="lang-python"')):
@@ -116,6 +116,13 @@ def notebook(body, number, filename):
                           'Its scores apply only to this sample. '
                           '<a href="https://github.com/zalandoresearch/fashion-mnist">Fashion-MNIST</a> '
                           '© 2017 Zalando SE · <a href="FASHION-LICENSE">MIT license</a>.</p>')
+            if number == "4.7":
+                panel += ('<p>The offline output uses generated demonstration rows. To run on the '
+                          'competition data, place both D2L files in your working directory: '
+                          '<a href="https://d2l-data.s3-accelerate.amazonaws.com/kaggle_house_pred_train.csv">'
+                          'kaggle_house_pred_train.csv</a> and '
+                          '<a href="https://d2l-data.s3-accelerate.amazonaws.com/kaggle_house_pred_test.csv">'
+                          'kaggle_house_pred_test.csv</a>. The program writes submission.csv locally.</p>')
         tabs = language_tabs(f"{number}-{key}-{i}", panel, match[0])
         body = body[:match.start()] + tabs + body[match.end():]
     if figures:

@@ -1,0 +1,102 @@
+# Dense CPU Float64 networks. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../ml/classification :as cls)
+(import ../dl :as dl)
+
+(defn network
+  "Return a vector of dense layers for the requested widths, including
+  input and output. scale receives input and output widths. By default
+  use He initialization. Advances the supplied linalg RNG."
+  [widths rng &opt scale]
+  (assert (and (>= (length widths) 2) (all |(and (int? $) (pos? $)) widths)))
+  (default scale (fn [d _] (math/sqrt (/ 2 d))))
+  (mapv (fn [d h]
+          {:w (la/mul (scale d h) (la/randn d h :rng rng)) :b (la/zeros 1 h)})
+        (drop-last 1 widths) (drop 1 widths)))
+
+(defn dropout
+  "Inverted dropout on a matrix during training. Supply a linalg RNG.
+  At p=1 all outputs are zero. At p=0 the input is returned unchanged."
+  [x p rng]
+  (assert (<= 0 p 1))
+  (def [n d] (la/shape x))
+  (cond (= p 0) x
+        (= p 1) (la/zeros n d)
+        (let [us (la/to-array (la/rand n d :rng rng))
+              factor (/ 1 (- 1 p))]
+          (la/mul x (la/from-array (mapv |(if (< $ p) 0 factor) us) n d)))))
+
+(defn forward
+  "Run a network on a matrix of examples, returning raw scores.
+  Hidden layers use ReLU. Inference never applies dropout."
+  [layers x]
+  (var a x)
+  (for i 0 (length layers)
+    (set a (cls/logits (layers i) a))
+    (when (< i (dec (length layers))) (set a (dl/relu a))))
+  a)
+
+(defn gradients
+  "Return one gradient struct per layer. Target is a matrix of one-hot
+  rows for :classification or real values for :regression (half squared
+  error, averaged over rows). Decay applies only to weights. Supply one
+  dropout probability per hidden layer and an RNG to enable dropout."
+  [layers x target task decay &opt rates rng]
+  (assert (and (has-value? [:classification :regression] task) (>= decay 0)))
+  (def last-index (dec (length layers)))
+  (when rates (assert (and rng (= (length rates) last-index))))
+  (def inputs @[x])
+  (def masks @[])
+  (for i 0 last-index
+    (def z (cls/logits (layers i) (last inputs)))
+    (def [n h] (la/shape z))
+    (def gate (la/from-array (mapv |(if (pos? $) 1 0) (la/to-array z)) n h))
+    (def mask (if rates (dropout gate (rates i) rng) gate))
+    (array/push masks mask)
+    (array/push inputs (la/mul z mask)))
+  (def scores (cls/logits (last layers) (last inputs)))
+  (assert (deep= (la/shape scores) (la/shape target)) "target shape mismatch")
+  (def n (first (la/shape x)))
+  (def prediction (if (= task :classification) (dl/softmax scores) scores))
+  (var delta (la/div (la/sub prediction target) n))
+  (def grads (array/new-filled (length layers) nil))
+  (for k 0 (length layers)
+    (def i (- last-index k))
+    (def w ((layers i) :w))
+    (def dw (la/matmul (la/t (inputs i)) delta))
+    (put grads i {:w (la/add dw (la/mul decay w))
+                  :b (la/matmul (la/ones 1 n) delta)})
+    (when (pos? i)
+      (set delta (la/mul (la/matmul delta (la/t w)) (masks (dec i))))))
+  (vec grads))
+
+(defn step
+  "Subtract rate times each gradient, returning new parameters."
+  [layers grads rate]
+  (assert (and (= (length layers) (length grads)) (pos? rate)))
+  (defn change [p g] (la/sub p (la/mul rate g)))
+  (mapv (fn [layer grad] {:w (change (layer :w) (grad :w))
+                          :b (change (layer :b) (grad :b))}) layers grads))
+
+(defn accuracy
+  "Fraction of correct predictions on [input matrix, vector of class IDs]."
+  [layers [x y]]
+  (cls/accuracy (mapv cls/argmax (la/to-nested (forward layers x))) y))
+
+(defn train
+  "Train a classifier by minibatch SGD on [X class-ids]. The callback
+  measure receives each epoch's model. Return the last model and history."
+  [layers data epochs size rate measure &named rates seed decay]
+  (default seed 1)
+  (default decay 0)
+  (def rng (la/rng seed))
+  (def order (math/rng seed))
+  (def classes (last (la/shape ((last layers) :w))))
+  (var model layers)
+  (def history @[])
+  (repeat epochs
+    (each [x y] (cls/batches data size order)
+      (def grads (gradients model x (cls/one-hot y classes) :classification decay rates rng))
+      (set model (step model grads rate)))
+    (array/push history (measure model)))
+  {:model model :history (vec history)})

@@ -1,0 +1,6 @@
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+(def X (la/tensor [[0 0] [0 1] [1 0] [1 1]]))
+(def H (dl/relu (la/add (la/matmul X (la/ones 2 2)) (la/tensor [0 -1]))))
+(def output (la/matmul H (la/tensor [[1] [-2]])))
+(for i 0 4 (pp [(la/to-array (la/slice X i)) (la/to-array (la/slice H i)) (la/at output i 0)]))

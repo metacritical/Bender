@@ -21,6 +21,7 @@
     "Model operations, losses, optimizers, and training policies. The original ml/ names remain available."]
    ["bender.dl" "dl" "ml" "Neural layers, attention, losses and training. These share the original ml/ implementations."]
    ["bender.dl.tardigrad" "tg" nil "Scalar reverse-mode differentiation and tensor gradient descent."]
+   ["bender.dl.mlp" "mlp" nil "Dense networks, inverted dropout and explicit backpropagation."]
    ["bender.ui" "ui" nil
     "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 

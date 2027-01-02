@@ -1,0 +1,55 @@
+(import bender.dl.mlp :as mlp)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+(defn transform [f t] (la/from-array (mapv f (la/to-array t)) #@(la/shape t)))
+(defn moment [t] (la/mean (la/mul t t)))
+(defn moments [phi derivative scale]
+  (def rng (la/rng 42))
+  (def weights (mapv (fn [_] (la/mul scale (la/randn 32 32 :rng rng))) (range 10)))
+  (var h (la/randn 32 32 :rng rng))
+  (def inputs @[])
+  (def acts @[])
+  (each w weights
+    (def z (la/matmul h w))
+    (array/push inputs z)
+    (set h (transform phi z))
+    (array/push acts (moment h)))
+  (var g (la/randn 32 32 :rng rng))
+  (def grads @[])
+  (for i 0 10
+    (def j (- 9 i))
+    (array/push grads (moment g))
+    (set g (la/matmul (la/mul g (transform derivative (inputs j))) (la/t (weights j)))))
+  [acts (reverse grads)])
+# %%
+(defn relu [x] (max x 0))
+(defn slope [x] (if (pos? x) 1 0))
+(defn run [sd] (moments relu slope sd))
+(defn logs [xs] (mapv |(math/log (max 1e-30 $)) xs))
+(defn chart [runs names]
+  (plot/line (range 1 11) (mapv logs (mapcat identity runs))
+             :legend names :xlabel "Layer" :ylabel "Log mean square"))
+(spit "stability.svg" (chart [(run 0.01) (run 1)]
+   ["Small activations" "Small gradients" "Large activations" "Large gradients"]))
+# %%
+(defn xavier [d h] (math/sqrt (/ 2 (+ d h))))
+(defn he [d _] (math/sqrt (/ 2 d)))
+(spit "scales.svg" (chart [(run (xavier 32 32)) (run (he 32 32))]
+   ["Xavier activations" "Xavier gradients" "He activations" "He gradients"]))
+# %%
+(defn deep [scale] (mlp/network [784 32 32 32 32 10] (la/rng 4) scale))
+# %%
+(def [train valid] (cls/fashion "fashion.bin"))
+(each scale [(fn [_d _h] 0.01) xavier he]
+  (def result (mlp/train (deep scale) train 5 128 0.1 |(mlp/accuracy $ valid)))
+  (pp (result :history)))
+# %%
+(def rng (la/rng 7))
+(def x (la/randn 64 20 :rng rng))
+(def y (la/randn 64 1 :rng rng))
+(defn constant [d h] {:w (la/fill (he d h) d h) :b (la/zeros 1 h)})
+(each net [[(constant 20 16) (constant 16 1)] (mlp/network [20 16 1] rng)]
+  (def g ((first (mlp/gradients net x y :regression 0)) :w))
+  (def diff (la/sub g (la/slice g :all [0 1])))
+  (pp (reduce max 0 (mapv math/abs (la/to-array diff)))))

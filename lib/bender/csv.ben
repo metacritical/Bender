@@ -142,6 +142,43 @@
   [data]
   (mapv |(- (data :nrows) (length (observed $))) (data :columns)))
 
+(defn select-rows
+  "Take rows by zero-based indices. Preserves requested order and duplicates."
+  [data ids]
+  (each i ids (assert (and (int? i) (<= 0 i) (< i (data :nrows))) "invalid row index"))
+  (frame (data :names) (mapv |(mapv $ ids) (data :columns))))
+
+(defn fit-encoder
+  "Learn numeric means and sample deviations plus categorical levels from
+  training rows. Pass :categorical to treat named numeric codes as levels.
+  Each level set includes a missing indicator. Use encode on held-out data."
+  [data &named categorical]
+  (default categorical [])
+  (each name categorical (column data name))
+  (defn learn [name]
+    (def xs (column data name))
+    (def known (observed xs))
+    (if (and (numeric xs) (not (has-value? categorical name)))
+      (let [t (la/from-array known (length known))]
+        {:name name :mean (la/mean t) :sd (if (> (length known) 1) (la/std t) 0)})
+      {:name name :levels [#@(sorted (distinct known)) nil]}))
+  (mapv learn (data :names)))
+
+(defn encode
+  "Apply a training encoder to a frame and return a CPU Float64 feature
+  matrix. Unknown categories, constant numeric columns and missing numeric
+  values map to zeros. Missing categories select their own indicator."
+  [data encoder]
+  (def cols @[])
+  (each spec encoder
+    (def xs (column data (spec :name)))
+    (if-let [levels (spec :levels)]
+      (each level levels
+        (array/push cols (mapv |(if (= level $) 1 0) xs)))
+      (array/push cols (mapv |(if (or (nil? $) (zero? (spec :sd)))
+                                0 (/ (- $ (spec :mean)) (spec :sd))) xs))))
+  (la/t (la/tensor cols)))
+
 (defn drop-missing
   "Keep rows with no missing cells, preserving order and renumbering from zero."
   [data]

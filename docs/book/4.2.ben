@@ -1,0 +1,60 @@
+(import bender.dl.mlp :as mlp)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+(defn now [] (os/clock :monotonic))
+# %%
+# Use 32 hidden units for the offline CPU experiment.
+(defn layer [d h rng]
+  {:w (la/mul (math/sqrt (/ 2 d)) (la/randn d h :rng rng)) :b (la/zeros 1 h)})
+(def rng (la/rng 16))
+(def scratch [(layer 784 32 rng) (layer 32 10 rng)])
+# %%
+(defn relu [x]
+  (la/from-array (mapv |(max 0 $) (la/to-array x)) #@(la/shape x)))
+# %%
+(defn hidden [model x] (relu (cls/logits (first model) x)))
+(defn forward [model x] (cls/logits (last model) (hidden model x)))
+# %%
+(def [train valid] (cls/fashion "fashion.bin"))
+(def sample (la/slice (train 0) [0 4]))
+(pp [(la/shape (hidden scratch sample)) (la/shape (forward scratch sample))])
+# %%
+(def epochs 10)
+(defn fit [layers]
+  (def start (now))
+  (def result (mlp/train layers train epochs 128 0.1 |(mlp/accuracy $ valid)))
+  (assoc result :seconds (/ (- (now) start) epochs)))
+(def first-run (fit scratch))
+# %%
+(defn network [widths] (mlp/network widths (la/rng 16)))
+(def concise (network [784 32 10]))
+(assert (deep= (la/to-array (forward scratch sample)) (la/to-array (mlp/forward concise sample))))
+# %%
+(def runs [first-run (fit concise) (fit (network [784 10]))])
+(def names ["Scratch" "Concise" "Softmax"])
+(def curves (mapv |($ :history) runs))
+# %%
+(spit "accuracy.svg" (plot/line (range 1 (inc epochs)) curves :legend names
+                                :xlabel "Epoch" :ylabel "Validation accuracy"))
+# %%
+(for j 0 3 (pp [(names j) (/ (reduce + 0 (drop (- epochs 5) (curves j))) 5)]))
+# %%
+(def tops [0 2 4 6])
+(def [X y] valid)
+(each run runs
+  (def predicted (mapv cls/argmax (la/to-nested (mlp/forward (run :model) X))))
+  (def N (cls/confusion predicted y 10))
+  (pp (mapv (fn [j] (mapv |(la/at N $ j) tops)) tops)))
+# %%
+(def [one two] (first-run :model))
+(def W1 (one :w))
+(def W2 (two :w))
+# %%
+(defn strength [j] (def col (la/slice W1 :all j)) (la/dot col col))
+(def units (take 10 (reverse (sort-by strength (range 32)))))
+(def features (la/hcat #@(mapv |(la/reshape (la/slice W1 :all $) 28 28) units)))
+(spit "features.svg" (plot/heatmap (la/to-nested features) :title "Strongest hidden units"))
+(each j units (pp [j (cls/labels (cls/argmax (la/to-array (la/slice W2 j))))]))
+# %%
+(for i 0 3 (pp [(names i) ((runs i) :seconds)]))

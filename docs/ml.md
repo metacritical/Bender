@@ -41,6 +41,23 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Multilayer perceptrons
+
+`bender.dl.mlp` represents a network as a vector of weight and bias
+structs. `mlp/forward` uses ReLU in hidden layers and produces raw scores.
+`mlp/gradients` records intermediate matrices during the forward pass,
+then reuses the same dropout masks in reverse. Pass probabilities for
+hidden layers only. `mlp/step` returns new weights and biases. The CPU
+examples use Float64. Section 4.3 checks every parameter on a small
+network against a numerical derivative.
+
+In [Chapter 4](b2l-04.md), `csv/fit-encoder` learns column means,
+sample deviations and category levels from each training fold.
+`csv/encode` reuses that information for the validation fold. The
+house price program uses generated rows if neither CSV is present and
+fails if only one exists. Run it in a new directory to protect earlier
+predictions. It writes `submission.csv` without uploading anything.
+
 ## CSV columns and device choice
 
 [Section 1.2](b2l-01.md) prepares ten houses. `bender.csv` returns a

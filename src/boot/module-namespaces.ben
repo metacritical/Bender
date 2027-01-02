@@ -20,6 +20,7 @@
    "bender.plot" "bender/plot"
    "bender.csv" "bender/csv"
    "bender.dl" "bender/dl"
+   "bender.dl.mlp" "bender/dl/mlp"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})
 

@@ -1,0 +1,33 @@
+(import bender.math.linalg :as la)
+(import bender.dl.mlp :as mlp)
+(import bender.ml.classification :as cls)
+# The backward pass multiplies the softmax residual by each transposed
+# weight matrix and masks inactive ReLU units. Bias gradients sum rows.
+(defn backward [model x labels decay]
+  (mlp/gradients model x (cls/one-hot labels 3) :classification decay))
+# %%
+# Compare every parameter with a centered finite difference on a small model.
+(def rng (la/rng 17))
+(def model (mlp/network [5 4 3] rng))
+(def x (la/randn 8 5 :rng rng))
+(def labels [0 1 2 0 2 1 1 0])
+(def decay 0.001)
+(defn objective []
+  (def scores (la/to-nested (mlp/forward model x)))
+  (defn penalty [layer] (def w (layer :w)) (la/sum (la/mul w w)))
+  (+ (/ (reduce + 0 (cls/nll scores labels)) 8)
+     (* 0.5 decay (reduce + 0 (mapv penalty model)))))
+(def grads (backward model x labels decay))
+(var worst 0)
+(for k 0 2
+  (each key [:w :b]
+    (def p ((model k) key))
+    (def [n d] (la/shape p))
+    (for i 0 n (for j 0 d
+      (def old (la/at p i j))
+      (defn shifted [h] (la/set-at! p (+ old h) i j) (objective))
+      (def numeric (/ (- (shifted 1e-5) (shifted -1e-5)) 2e-5))
+      (la/set-at! p old i j)
+      (set worst (max worst (math/abs (- numeric (la/at ((grads k) key) i j)))))))))
+(pp worst)
+(assert (< worst 1e-6))

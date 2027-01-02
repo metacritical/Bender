@@ -1,0 +1,85 @@
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+(import bender.dl.mlp :as mlp)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(def [[X y] test] (cls/fashion "fashion.bin"))
+# %%
+(defn rows [x y start stop] [(la/slice x [start stop]) (tuple/slice y start stop)])
+(def train (rows X y 0 200))
+(def valid (rows X y 200 400))
+# %%
+(defn network [] (mlp/network [784 48 10] (la/rng 10)))
+# %%
+(def order (math/rng 29))
+(defn corrupt [labels p]
+  (mapv |(if (< (math/rng-uniform order) p) (math/rng-int order 10) $) labels))
+(each p [0 0.2 1]
+  (def noisy [(train 0) (corrupt (train 1) p)])
+  (def result (mlp/train (network) noisy 10 50 0.1 |(mlp/accuracy $ valid)))
+  (pp [p (mlp/accuracy (result :model) noisy) (last (result :history))]))
+# %%
+# Scale the interpolation experiment to 40 rows and up to 160 random features.
+(def rng (la/rng 13))
+(def W (la/mul (math/sqrt (/ 2 784)) (la/randn 784 160 :rng rng)))
+(def sample (la/slice X [0 40]))
+(def mean (la/matmul (la/fill (/ 1 40) 1 40) sample))
+(defn hidden [x] (dl/relu (la/matmul (la/sub x mean) W)))
+(def H (hidden sample))
+(def H-test (hidden (test 0)))
+(def targets (cls/one-hot (take 40 y) 10))
+(defn error-rate [a w labels]
+  (- 1 (cls/accuracy (mapv cls/argmax (la/to-nested (la/matmul a w))) labels)))
+# %%
+# Diagonalize the smaller Gram matrix and discard numerical null directions.
+(defn solve [a b]
+  (def [n d] (la/shape a))
+  (def left (if (< n d) a (la/t a)))
+  (def [mu v] (reg/principal-directions (la/matmul left (la/t left))))
+  (def inverse (la/tensor (mapv |(if (> $ (* (last mu) 1e-10)) (/ 1 $) 0) mu)))
+  (def pinv (la/matmul (la/mul v inverse) (la/t v)))
+  (def op (if (< n d) (la/matmul (la/t a) pinv) (la/matmul pinv (la/t a))))
+  [(la/matmul op b) (math/sqrt (max 0 (first mu)))])
+(def widths [10 20 32 38 40 42 48 60 80 120 160])
+(defn experiment [h]
+  (def a (la/slice H :all [0 h]))
+  (def [w small] (solve a targets))
+  [(error-rate a w (take 40 y)) (error-rate (la/slice H-test :all [0 h]) w (test 1))
+   small (math/sqrt (la/sum (la/mul w w)))])
+(def results (mapv experiment widths))
+(spit "widths.svg" (plot/line widths [(mapv |($ 0) results) (mapv |($ 1) results)]
+                               :legend ["Train" "Test"] :xlabel "Width" :ylabel "Error rate"))
+# %%
+(for i 0 (length widths)
+  (pp [(widths i) ((results i) 2) ((results i) 3)]))
+# %%
+(each n [20 40]
+  (def [w _] (solve (la/slice H [0 n] [0 40]) (la/slice targets [0 n])))
+  (pp [n (error-rate (la/slice H-test :all [0 40]) w (test 1))]))
+# %%
+(def a (la/randn 20 100 :rng rng))
+(def b (la/randn 20 1 :rng rng))
+(def optimum (reg/least-squares a b))
+(defn norm [x] (math/sqrt (la/sum (la/mul x x))))
+(defn residual [w] (la/sub (la/matmul a w) b))
+(def rate (/ 1 (last (first (reg/principal-directions (la/matmul a (la/t a)))))))
+(each start [(la/zeros 100 1) (la/randn 100 1 :rng rng)]
+  (var w start)
+  (repeat 200 (set w (la/sub w (la/mul rate (la/matmul (la/t a) (residual w))))))
+  (pp [(norm (residual w)) (norm w) (norm (la/sub w optimum))]))
+# %%
+(def noisy (corrupt (train 1) 0.2))
+(defn subset [same]
+  (def ids (filterv |(= same (= (noisy $) ((train 1) $))) (range 200)))
+  (def xs (la/to-nested (train 0)))
+  [(la/tensor (mapv xs ids)) (mapv noisy ids)])
+(def sets [(subset true) (subset false) valid test])
+(defn scores [m] (mapv |(mlp/accuracy m $) sets))
+(def history ((mlp/train (network) [(train 0) noisy] 30 50 0.1 scores) :history))
+(def curves (mapv (fn [i] (mapv |($ i) history)) (range 4)))
+(spit "memorization.svg" (plot/line (range 1 31) curves :legend ["Clean" "Corrupt" "Valid" "Test"]
+                                     :xlabel "Epoch" :ylabel "Accuracy"))
+# %%
+(def best (cls/argmax (curves 2)))
+(pp {:best-epoch (inc best) :test-at-best ((curves 3) best) :final-test (last (curves 3))})

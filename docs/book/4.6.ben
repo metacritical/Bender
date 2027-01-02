@@ -1,0 +1,41 @@
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.dl.mlp :as mlp)
+(import bender.plot :as plot)
+(def rng (la/rng 30))
+(defn dropout [x p] (mlp/dropout x p rng))
+# %%
+(def X (la/from-array (range 16) 2 8))
+(each p [0 0.5 1] (pp (la/to-nested (dropout X p))))
+# %%
+(defn hidden [layer x p]
+  (dropout (ml/relu (cls/logits layer x)) p))
+(defn training-forward [[a b c] x [p q]]
+  (cls/logits c (hidden b (hidden a x p) q)))
+# %%
+(def [data valid] (cls/fashion "fashion.bin"))
+(defn init [] (mlp/network [784 48 32 10] (la/rng 9)))
+(def sample (la/slice (data 0) [0 4]))
+(def rates [0.2 0.5])
+(pp (la/shape (training-forward (init) sample rates)))
+# %%
+# Training receives rates, evaluation is deterministic.
+(defn fit [train probabilities epochs measure]
+  (mlp/train (init) train epochs 100 0.1 measure :rates probabilities))
+(pp ((fit data rates 5 |(mlp/accuracy $ valid)) :history))
+# %%
+(def order (math/rng 13))
+(def labels (take 300 (data 1)))
+(def noisy (mapv |(if (< (math/rng-uniform order) 0.4) (math/rng-int order 10) $) labels))
+(def train [(la/slice (data 0) [0 300]) noisy])
+(def wrong (filterv |(not= (labels $) (noisy $)) (range 300)))
+(def rows (la/to-nested (train 0)))
+(def mislabeled [(la/tensor (mapv rows wrong)) (mapv noisy wrong)])
+# %%
+(defn track [model] [(mlp/accuracy model mislabeled) (mlp/accuracy model valid)])
+(defn curves [p]
+  (def history ((fit train [p p] 30 track) :history))
+  [(mapv first history) (mapv last history)])
+(spit "dropout.svg" (plot/line (range 1 31) [#@(curves 0) #@(curves 0.5)]
+      :legend ["No dropout: wrong" "No dropout: valid" "Dropout: wrong" "Dropout: valid"]
+      :xlabel "Epoch" :ylabel "Accuracy"))
