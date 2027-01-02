@@ -1,0 +1,138 @@
+# Prove exact denominators in straight-line, two-argument numeric kernels.
+# Use twice the coefficients of 1, j, x, j², j*x, x², where j is the
+# increasing index. AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn- need [x] (unless x (error :unsupported-differences)))
+
+# Every accepted instruction has nonnegative coefficients with sum <= 2^16.
+# For j,x <= 2^15 this bounds every scaled value by 2^46. Even a rejected
+# product has coefficient sum <= 2^32 during analysis. All polynomial
+# arithmetic is exact, including the half-integers, with positive zero.
+(defn- bounded [p]
+  (need (<= (reduce + 0 p) 65536))
+  p)
+
+(defn- literal [n]
+  (need (<= 0 n 32768))
+  [(* 2 n) 0 0 0 0 0])
+
+(defn- divide [p n]
+  (need (has-value? [2 4 8 16] n))
+  (each k p (need (= 0 (% k n))))
+  (map |(/ $ n) p))
+
+(defn- times [p q]
+  (def [a b c d e f] p)
+  (def [u v w r s t] q)
+  (need (and (or (= 0 (+ d e f)) (= 0 (+ v w r s t)))
+             (or (= 0 (+ r s t)) (= 0 (+ b c d e f)))))
+  (divide [(* a u) (+ (* a v) (* b u)) (+ (* a w) (* c u))
+           (+ (* a r) (* b v) (* d u))
+           (+ (* a s) (* b w) (* c v) (* e u))
+           (+ (* a t) (* c w) (* f u))] 2))
+
+(defn- analyze [kernel first-index]
+  (def rows (kernel :rows))
+  (def last-op (- (length rows) 2))
+  (need (and (= :kernel-inline (kernel :kind)) (= 2 (kernel :arity))
+             (<= 1 last-op 22) (= 'ret (get-in rows [(inc last-op) :op]))))
+  (def values-by-slot @{})
+  (put values-by-slot (if first-index 0 1) [0 2 0 0 0 0])
+  (put values-by-slot (if first-index 1 0) [0 0 2 0 0 0])
+  (defn operand [row i]
+    (or (get values-by-slot ((row :uses) i)) (error :unknown-input)))
+  (for pc 0 last-op
+    (def row (rows pc))
+    (def op (row :op))
+    (def args (row :args))
+    (defn lhs [] (operand row 0))
+    (defn rhs [] (operand row 1))
+    (def result
+      (case op
+        'ldi (literal (args 1))
+        'movn (lhs)
+        'movf (lhs)
+        'add (map + (lhs) (rhs))
+        'addd (map + (lhs) (rhs))
+        'addim (map + (lhs) (literal (args 2)))
+        'mul (times (lhs) (rhs))
+        'muld (times (lhs) (rhs))
+        'mulim (times (lhs) (literal (args 2)))
+        'divim (divide (lhs) (args 2))
+        (error :unsupported-operation)))
+    (put values-by-slot (first (row :defs)) (bounded result)))
+  (def quotient (rows last-op))
+  (need (and (has-value? '[div divd] (quotient :op))
+             (= (first (quotient :defs)) (get-in rows [(inc last-op) :uses 0]))))
+  (def numerator (operand quotient 0))
+  (def den (operand quotient 1))
+  (need (and (> (numerator 0) 0) (= (numerator 0) (reduce + 0 numerator))
+             (> (den 0) 0) (> (+ (den 1) (den 3) (den 4)) 0)))
+  {:twice-numerator (numerator 0) :coefficients den})
+
+(defn plan
+  "Return the exact scaled numerator and polynomial, or nil on refusal.
+   The caller supplies the integer facts and enforces the bounds at entry."
+  [kernel first-index]
+  (try (analyze kernel first-index) ([_] nil)))
+
+(defn- emit-pairs [out numerator d accumulator recv]
+  # For a two-index advance, p(j+2)-p(j) = 2*delta+d. The adjacent
+  # lane starts 2*d higher. Both differences then grow by 4*d. The
+  # scalar tail keeps even the unused final lane within index 32768.
+  # FPCR is zero in the enclosing strip. Only products are independent;
+  # consume both lanes in order before advancing the sum.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (out "#if defined(__clang__) && defined(__aarch64__) && defined(__ARM_NEON) && !defined(BENDER_FOLD_SCALAR)")
+  (out "    /* Paired polynomial products, ordered additions. */")
+  (out "    typedef double FoldPair __attribute__((vector_size(16)));")
+  (out "    const double second = " d ".0;")
+  (out "    FoldPair values = {den, den + delta};")
+  (out "    FoldPair steps = {2.0 * delta + second, 2.0 * delta + 3.0 * second};")
+  (out "    const FoldPair advance = {4.0 * second, 4.0 * second};")
+  (out "    const FoldPair numerators = {" numerator ", " numerator "};")
+  (out "#pragma clang loop unroll_count(4)")
+  (out "    for (int32_t k = 0; k < count; k += 2) {")
+  (out "      FoldPair inputs = {bender_unwrap_number(nxls_e" recv "_[j+k]),")
+  (out "                         bender_unwrap_number(nxls_e" recv "_[j+k+1])};")
+  (out "      FoldPair terms = numerators / values;")
+  (out "      values += steps;")
+  (out "      steps += advance;")
+  (out "      FoldPair products = terms * inputs;")
+  (out "      " accumulator " += products[0];")
+  (out "      " accumulator " += products[1];")
+  (out "    }")
+  (out "#else"))
+
+(defn emit
+  "Emit a guarded prefix before the usual four-product loop. Consume only
+   complete groups covered by its existing reservation. Rebuild the first
+   difference at each entry, including reentry after a suspension."
+  [out proof ix fixed bound accumulator recv reach]
+  (def [a b c d e f] (map string (proof :coefficients)))
+  (def numerator (string "(" (proof :twice-numerator) ".0 * 0.5)"))
+  (def paired (= "1" (os/getenv "BENDER_WPO_FOLD_PAIRS")))
+  (out "/* Exact polynomial differences, scaled by two. */")
+  (out "if ((uint64_t)" fixed "l < 32768 && (uint64_t)" bound "l <= 32768 &&")
+  (out "    " ix "l >= 0 && " ix "l < " bound "l && !__builtin_signbit(" ix ") && !__builtin_signbit(" fixed ")) {")
+  (out "  int32_t count = (int32_t)(" bound "l - " ix "l - 1);")
+  (out "  int32_t room = (nxls_cap_ - nxls_last_ - nxls_done_ - " (string reach) ") / 3;")
+  (out "  if (count > room) count = room;")
+  (out "  if (count >= 4) {")
+  (out "    count &= ~3;")
+  (out "    const int64_t j = " ix "l, x = " fixed "l;")
+  (out "    double den = 0.5 * (double)(" a " + j * (" b " + " d " * j + " e " * x) + x * (" c " + " f " * x));")
+  (out "    double delta = 0.5 * (double)(" b " + " d " * (2*j + 1) + " e " * x);")
+  (when paired (emit-pairs out numerator d accumulator (string recv)))
+  (out "#if defined(__clang__)\n#pragma clang loop unroll_count(4)\n#endif")
+  (out "    for (int32_t k = 0; k < count; ++k) {")
+  (out "      double term = " numerator " / den;")
+  (out "      den += delta;")
+  (out "      delta += " d ".0;")
+  (out "      " accumulator " += term * bender_unwrap_number(nxls_e" (string recv) "_[j+k]);")
+  (out "    }")
+  (when paired (out "#endif"))
+  (out "    " ix "l += count; " ix " = (double)" ix "l;")
+  (out "    nxls_done_ += 3 * count;")
+  (out "  }")
+  (out "} else"))

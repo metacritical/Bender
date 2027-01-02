@@ -1,0 +1,91 @@
+# Vectorize the outer dimension of a pair of independent ordered sums.
+# Require a complete counted nest, a read-only input and a single bounded
+# output store. AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn plan
+  "Extend an already verified ordered fold at h. The caller proves the
+   inner kernel, operands, pure numeric input, integer shadows and cost."
+  [p h i n fixed sum recv]
+  (unless (and (= (p :H) (- h 5)) (= (p :L) (+ h 12))
+               (= 2 (get-in p [:reach h])) (= 1 (length (p :inner))))
+    (break nil))
+  (defn op [k] (get-in p [:rows (+ h k) :op]))
+  (defn args [k] (get-in p [:rows (+ h k) :args]))
+  (def [test outer limit] (args -5))
+  (def dest (first (args 10)))
+  (def scratch (map |(first (args $)) [0 4 5 6]))
+  (def roles [i n fixed sum recv test outer dest #@scratch])
+  # The last product of the second row will restore all temporary slots.
+  # Require the handle load to use the same slot as the indexed read.
+  (when (and (= 'lt (op -5)) (= limit n)
+             (= 'jmpno (op -4)) (deep= [test 17] (args -4))
+             (= 'movn (op -3)) (deep= [fixed outer] (args -3))
+             (= 'ldi (op -2)) (deep= [sum 0] (args -2))
+             (= 'ldi (op -1)) (deep= [i 0] (args -1))
+             (= (length roles) (length (distinct roles)))
+             (= (first (args 3)) (first (args 5)) ((args 4) 1))
+             (= 'put (op 10)) (deep= [dest fixed sum] (args 10))
+             (= 'addim (op 11)) (deep= [outer outer 1] (args 11))
+             (= 'jmp (op 12)) (deep= [-17] (args 12))
+             (get-in p [:int-facts h outer])
+             (= :arr (get-in p [:receivers dest]))
+             (= dest (get-in p [:ro-bounds :wp (+ h 10)]))
+             (= n (get-in p [:ro-bounds :wo dest])))
+    {:outer outer :dest dest}))
+
+(defn emit
+  "At the first column only, stage both rows in registers. A missed
+   reservation restores FPSR and falls through to the original fold.
+   Commit row one and leave one ordinary iteration in row two."
+  [out proof pair local ix fixed bound accumulator recv]
+  (def [a b c d e f] (map string (proof :coefficients)))
+  (def num (string "(" (proof :twice-numerator) ".0 * 0.5)"))
+  (def outer (local (pair :outer) :num))
+  (def src (string "nxls_e" recv "_"))
+  (def dst (string "nxls_e" (pair :dest) "_"))
+  (out "#if NXLS_DIRECT_PUT && defined(__clang__) && defined(__aarch64__) && defined(__ARM_NEON) && !defined(BENDER_FOLD_SCALAR) && !defined(BENDER_NATIVE_RETIRE_HOOK)")
+  (out "/* Independent ordered rows: stage through the penultimate column. */")
+  (out "if (" ix "l == 0 && " bound "l >= 16 && " bound "l <= 32768 &&")
+  (out "    " fixed "l >= 0 && " fixed "l < " bound "l - 1 && !__builtin_signbit(" fixed ") &&")
+  (out "    (uintptr_t)" src " - (uintptr_t)" dst " >= sizeof(Bender) * (uintptr_t)" bound "l &&")
+  (out "    (uintptr_t)" dst " - (uintptr_t)" src " >= sizeof(Bender) * (uintptr_t)" bound "l &&")
+  (out "    bender_native_array_elision_ok()) {")
+  (out "  const int32_t n = (int32_t)" bound "l, required = nxls_done_ + 6 * n;")
+  (out "  if (bender_native_view_room(&nxls_view_, required)) {")
+  (out "    uint64_t saved_status;")
+  (out "    __asm__ volatile(\"mrs %0, fpsr\" : \"=r\"(saved_status) :: \"memory\");")
+  (out "    typedef double RowPair __attribute__((vector_size(16)));")
+  (out "    const int64_t x = " fixed "l, y = x + 1;")
+  (out "    const RowPair num = {" num ", " num "}, second = {" d ".0, " d ".0};")
+  (defn den [r] (string "0.5 * (double)(" a " + " r " * (" c " + " f " * " r "))"))
+  (defn delta [r] (string "0.5 * (double)(" b " + " d " + " e " * " r ")"))
+  (out "    RowPair divisor = {" (den "x") ", " (den "y") "};")
+  (out "    RowPair step = {" (delta "x") ", " (delta "y") "}, sums = {0.0, 0.0};")
+  (out "    int32_t j = 0;")
+  # At most 64 pairs (384 original polls) between live interrupt checks.
+  # A rejected pair has no observable stores, polls or FP exceptions.
+  (out "    do {")
+  (out "      const int32_t end = j + 64 < n - 1 ? j + 64 : n - 1;")
+  (out "#pragma clang loop unroll_count(4)")
+  (out "      for (; j < end; ++j) {")
+  (out "        double v = bender_unwrap_number(" src "[j]);")
+  (out "        RowPair terms = num / divisor;")
+  (out "        divisor += step; step += second;")
+  (out "        sums += terms * (RowPair){v, v};")
+  (out "      }")
+  (out "    } while (j < n - 1 && bender_native_view_room(&nxls_view_, required));")
+  (out "    if (j == n - 1 && bender_native_view_room(&nxls_view_, required)) {")
+  (out "      double term = " num " / divisor[0];")
+  (out "      double total = sums[0] + term * bender_unwrap_number(" src "[j]);")
+  (out "      ((Bender *)" dst ")[x] = bender_wrap_number(total);")
+  (out "      " outer "l = " fixed "l = y; " outer " = " fixed " = (double)y;")
+  (out "      " accumulator " = sums[1]; " ix "l = j; " ix " = (double)j;")
+  # 3*n + 1 + 3*(n-1) paid. The last two reserved calls restore the
+  # scratch slots, then the existing inner latch must rechunk or exit.
+  (out "      nxls_it_ = 1; nxls_cap_ = required; nxls_last_ = 0; nxls_done_ = required - 2;")
+  (out "    } else {")
+  (out "      __asm__ volatile(\"msr fpsr, %0\" :: \"r\"(saved_status) : \"memory\");")
+  (out "    }")
+  (out "  }")
+  (out "}")
+  (out "#endif"))

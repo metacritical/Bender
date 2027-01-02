@@ -907,6 +907,129 @@ errors, bitwise results, forced fallback and quantum expiry. Independent
 measurements must include startup and I/O for applications. Keep scalar
 kernel timings, prototype C edits and complete application results separate.
 
+## Exact polynomial divisors
+
+The opt-in `BENDER_WPO_FOLD_DIFFERENCES=1` pass in
+`tools/wpo/fold-differences.ben` analyzes decoded instructions in two-input
+inlined kernels. It requires a final division of a positive constant by
+a strictly positive polynomial. For every intermediate before division,
+it tracks twice the coefficients of `1, j, x, j², j*x, x²`. Coefficients
+must be nonnegative integers with sum at most 65,536. Products above
+degree two, unsupported branches, unknown inputs and inexact coefficient
+division all reject the proof. On the guarded interval `0..32767` every
+scaled value, including evaluation one step ahead at 32,768, is bounded
+by 2^46. All inputs have established integer shadows; negative zero
+refuses the shortcut.
+
+For scaled coefficients `a,b,c,d,e,f`, the first difference of the
+divisor is `(b+d*(2*j+1)+e*x)/2`, and the second is `d`. Each entry
+recomputes these from the current indices. Each product still executes
+the binary64 division, multiplication and ordered addition. The ordinary
+strip checks FPCR and reserves polls. A batch takes three polls per term
+and leaves the same scalar tail as the four-product loop. The opt-in
+changes neither the reservation size nor the checked path. The analyzer,
+emitter and tests are AI-authored by OpenAI GPT-6.3 Astra.
+
+Use the clean native ARM64 Clang build above, then run:
+
+```sh
+build/bender --no-jit test/suite-wpo-fold-differences.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-fold-differences
+BENDER_WPO_FOLD_DIFFERENCES=1 build/bender build bench/benchmarksgame/spectralnorm.ben --production --backend c --no-pgo --no-jit --no-incremental -o build/norm
+build/norm 100
+```
+
+The linked probe requires Python 3. It compares both argument orders,
+floating-point bits and exception flags, every remaining budget from
+0 through 384, bounds, suspended frames, GC, forced fallback, telemetry
+and retirement census. The example prints `1.274219991`. Keep larger
+poll-window and vector scheduling experiments separate from this proof.
+
+### Paired products in the existing reservation
+
+To try the ARM64 Clang version, add `BENDER_WPO_FOLD_PAIRS=1` to the
+build command above. It requires `BENDER_WPO_FOLD_DIFFERENCES=1`.
+`--no-wpo` disables both. A C build with `-DBENDER_FOLD_SCALAR` keeps
+the scalar recurrence. The original four-term grouping, 384-poll
+reservation in spectral norm and final scalar iteration are unchanged.
+
+Let `D` be the current divisor, `delta` its first difference and `d`
+its constant second difference. The two lanes begin at `D` and
+`D + delta`. A stride of two advances them by `2*delta + d` and
+`2*delta + 3*d`. Add `4*d` to both increments after each pair.
+The last unused divisor is at most one index beyond the scalar tail.
+Each lane still divides and multiplies in binary64. The two additions
+execute serially in their original order. FPCR must be zero, so no trap
+can expose the changed order of independent operations.
+
+`test-wpo-fold-differences` compares the original prefix against the
+scalar recurrence, paired recurrence and C scalar control. Each mode
+checks 110,028 prefixes, including signed zeros, subnormals, infinities
+and NaNs. It also checks for vector division and multiplication and
+rejects fused operations. The AI-authored implementation and experiments
+by OpenAI GPT-6.3 Astra remain opt-in.
+
+In a separate scalar-only session at `729051fc1` on Apple M2 Pro,
+the original, differences and Rust medians were 1,209.548, 1,185.701
+and 1,190.550 ms at 5500, and 524.656, 515.554 and 508.124 ms at 3600.
+The differences build won 17/18 and 16/18 rounds over the original,
+but only 9/18 and 0/18 over Rust. All 114 fresh processes passed output
+checks, including the six warmups. This comparison includes startup and
+exit, uses one worker, and disables JIT and PGO. Peak one-minute load
+reached 7.06. A lower main-input median alone does not establish parity.
+The same revision passed 189,382 checks with zero skips across 528
+suite logs and 48 examples. These results cover scalar differences only.
+
+### Independent output rows
+
+`tools/wpo/fold-rows.ben` places successive rows of a counted loop
+in separate ARM64 vector lanes. Each lane visits columns from left to
+right, with a binary64 division, multiplication and addition for every
+term. Both lanes load the same input element. The existing proof of
+exact polynomial divisors applies to each row independently. This
+experiment and its tests are AI-authored by OpenAI GPT-6.3 Astra under
+Pankaj Doharey's direction.
+
+The outer loop must copy its row index, start the sum and column at
+zero, store the result once into a bounded array and advance by one.
+Both loops must use the same bound `n`. The planner checks all twelve
+slot roles, the inner call and scratch layout, loop transfers, integer
+facts and bounds. Entry requires two rows left, column zero,
+`16 <= n <= 32768`, disjoint input and output storage over the accessed
+prefixes, a prechecked numeric input and FPCR zero. Both the generated
+unit and runtime must permit immediate array writes without barriers.
+Telemetry, retirement census and commit probes exclude the shortcut.
+
+The first row costs `3*n + 1` polls including its outer latch. The
+second prefix costs `3*(n-1)`. Reserve `6*n` polls plus outstanding
+work, including room for the two calls in the last scalar iteration.
+Check the live interrupt flag after at most 64 column pairs (384
+original polls), including a final check before publication. On
+refusal, restore FPSR and continue with the original reservation and
+untouched rows. On acceptance, finish and store the first row, charge
+`6*n - 2`, and enter the last ordinary iteration of the second row.
+Its two calls reconstruct the temporaries; the normal latches handle
+the remaining polls and any suspension. A single row or insufficient
+room still permits the ordinary ordered fold.
+
+Use a clean native ARM64 Clang build with Python 3, then run:
+
+```sh
+build/bender --no-jit test/suite-wpo-fold-rows.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-fold-rows
+BENDER_WPO_FOLD_DIFFERENCES=1 BENDER_WPO_FOLD_ROWS=1 build/bender build bench/benchmarksgame/spectralnorm.ben --production --backend c --no-pgo --no-jit --no-incremental -o build/norm-rows
+build/norm-rows 100
+```
+
+Expect `1.274219991`. The linked test compares the generated loops
+with the original ordered strips, including every budget across three
+rows, successive pairs, transient and persistent interrupts, overlap,
+exception flags, PC, frame slots and remaining quantum. It compares
+suspended application output with the interpreter, checks the assembly
+for vector arithmetic without contraction, and checks commit-probe
+exclusion in the preprocessed unit. `-DBENDER_FOLD_SCALAR` disables
+both vector paths. `--no-wpo` disables all three experiments.
+
 ## First-match threshold searches
 
 The AI-authored `tools/wpo/state-first-match.ben` pass verifies the

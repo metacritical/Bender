@@ -755,6 +755,8 @@ install_data(
   'tools/wpo/slot-storage-i32.ben',
   'tools/wpo/slot-induction-bounds.ben',
   'tools/wpo/packed-reverse.ben',
+  'tools/wpo/fold-differences.ben',
+  'tools/wpo/fold-rows.ben',
   'tools/wpo/physical-scan.ben',
   'tools/wpo/early-machine.ben',
   'tools/wpo/early-machine-contract.ben',

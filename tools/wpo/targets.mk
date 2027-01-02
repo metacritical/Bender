@@ -114,8 +114,8 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
 
-.PHONY: test-wpo-byte-path test-wpo-countdown-pairs
-test-wpo-byte-path test-wpo-countdown-pairs: $(NATIVE_TEST_RUNTIME)
+.PHONY: test-wpo-byte-path test-wpo-countdown-pairs test-wpo-fold-differences test-wpo-fold-rows
+test-wpo-byte-path test-wpo-countdown-pairs test-wpo-fold-differences test-wpo-fold-rows: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires host ARM64 NATIVE_EXECUTORS=1' >&2; exit 1; }
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/$(patsubst test-%,%,$@).py
 
@@ -233,6 +233,7 @@ WPO_TOOLS+=tools/wpo/aot-region-cost.ben
 WPO_TOOLS+=tools/wpo/aot-machine-strips.ben tools/wpo/aot-machine-helper.ben
 WPO_TOOLS+=tools/wpo/slot-induction-bounds.ben
 WPO_TOOLS+=tools/wpo/packed-reverse.ben
+WPO_TOOLS+=tools/wpo/fold-differences.ben tools/wpo/fold-rows.ben
 WPO_TOOLS+=tools/wpo/aot-machine-arm64.ben tools/wpo/aot-machine-recovery.ben tools/wpo/aot-machine-recovery-values.ben
 WPO_TOOLS+=tools/wpo/early-machine-entry.ben tools/wpo/early-machine-c.ben tools/wpo/early-machine-c-check.ben
 WPO_TOOLS+=tools/wpo/early-machine-nan.ben tools/wpo/early-machine-copies.ben

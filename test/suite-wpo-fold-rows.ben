@@ -1,0 +1,36 @@
+# Verify all outer operations and live roles around an already admitted
+# ordered fold. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/wpo/fold-rows :as pairs)
+(import ../tools/native-tvec-decode :as dec)
+(start-suite)
+
+(defn weight [x j] (/ 1 (+ x j 1)))
+(defn apply-weights [n v w]
+  (for x 0 n
+    (var total 0)
+    (for j 0 n (+= total (* (weight x j) (v j))))
+    (put w x total))
+  w)
+(def body (disasm apply-weights))
+(def rows (map |(dec/decode body $) (range (length (body :bytecode)))))
+(def p {:H 1 :L 18 :rows rows :inner {6 15} :int-facts {6 {3 [0 32767]}}
+        :receivers {1 :seq 2 :arr} :reach {6 2}
+        :ro-bounds {:wp {16 2} :wo {2 0}}})
+(defn check [region] (pairs/plan region 6 7 0 5 6 1))
+(assert (= {:outer 3 :dest 2} (check p)))
+(each [field value] [[:H 0] [:L 19] [:inner {6 15 8 10}] [:reach {6 3}]
+                   [:int-facts {6 {}}] [:receivers {2 :seq}]
+                   [:ro-bounds {:wp {16 1} :wo {2 0}}]
+                   [:ro-bounds {:wp {16 2} :wo {2 1}}]]
+  (assert (not (check (assoc p field value)))))
+(each [pc field value]
+      [[1 :op 'lte] [1 :args [4 3 5]] [1 :args [7 3 0]] [2 :op 'jmpif]
+       [2 :args [4 16]] [3 :op 'movf] [3 :args [5 4]] [4 :op 'ldc]
+       [4 :args [6 1]] [5 :args [7 1]] [6 :args [3 7 0]] [9 :args [3 0]]
+       [10 :args [10 5]] [12 :args [2 10 9]] [16 :op 'puti] [16 :args [2 5 9]]
+       [16 :args [2 3 6]] [17 :op 'subim] [17 :args [3 3 2]] [18 :args [-16]]]
+  (def changed (array/slice rows))
+  (put changed pc (assoc (rows pc) field value))
+  (assert (not (check (assoc p :rows changed)))))
+(end-suite)
