@@ -15,7 +15,10 @@
      :compile ["-fms-runtime-lib=dll" "-I" (string root "/src/conf")]
      # The clang driver can still pass -defaultlib:libcmt despite
      # emitting /MD objects. Preserve function identities like build_win.
+     # Use -l for SDK imports so link.exe searches LIB. Clang checks
+     # bare *.lib inputs in the current directory before calling the linker.
+     # AI-authored by OpenAI GPT-6.3 Astra.
      :libs ["-Wl,/nodefaultlib:libcmt,/defaultlib:msvcrt,/opt:noicf"
-            "ws2_32.lib" "mswsock.lib" "psapi.lib" "advapi32.lib"]}
+            "-lws2_32" "-lmswsock" "-lpsapi" "-ladvapi32"]}
     (error "expected a Windows AOT host")))
   (assoc settings :binary binary))

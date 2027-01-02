@@ -973,11 +973,11 @@ The hybrid case uses an explicit override. The Linux host cross-links
 both images; Wine checks their output against the interpreter. This
 does not exercise Windows-hosted profile publication or MSVC linking.
 
-The [Windows AOT options](../../tools/aot-pe.ben) match the runtime ABI
-for plain images, hybrid images and the header probe. The MinGW DLL
-import library has the same name as the MSVC static runtime; selecting
-by host avoids confusing them. The Wine smoke test now uses the emitted
-MinGW link suffix and checks replacement of staged files. On a native
+The [Windows AOT options](../../tools/aot-pe.ben) select the runtime by
+host ABI. The MinGW import library and MSVC static archive share a name.
+On MSVC, Clang forwards SDK libraries with `-l` so `link.exe` searches
+`LIB`. Bare `.lib` names failed Clang's local file check before linking.
+Wine checks the MinGW suffix and staged file replacement. On a native
 Windows build run `bender.exe --no-jit test/suite-aot-pe.ben` and
 `bender.exe --no-jit test/suite-aot-multiseed.ben` (use `build/bender.exe`
 for MinGW). The latter requires a guest compiler and checks multiple

@@ -13,8 +13,9 @@
 (assert (= "D:/repo with spaces/build/libbender.lib" (win :archive)))
 (assert (= ["-fms-runtime-lib=dll" "-I" "D:/repo with spaces/src/conf"] (win :compile)))
 (assert (has-value? (win :libs) "-Wl,/nodefaultlib:libcmt,/defaultlib:msvcrt,/opt:noicf"))
-(each lib ["ws2_32.lib" "mswsock.lib" "psapi.lib" "advapi32.lib"]
-  (assert (has-value? (win :libs) lib)))
+(each lib ["ws2_32" "mswsock" "psapi" "advapi32"]
+  (assert (has-value? (win :libs) (string "-l" lib)) "forward SDK library search to link.exe")
+  (assert (not (has-value? (win :libs) (string lib ".lib"))) "no local SDK file required"))
 (assert (= "gcc" (gnu :cc)))
 (assert (= "app.EXE" (gnu :binary)))
 (assert (nil? (gnu :archive)) "never link the MinGW DLL import library as a static archive")
