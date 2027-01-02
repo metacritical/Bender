@@ -344,6 +344,15 @@ are proved on the actual entry edge and rejects an extra loop-carried
 value, a later write or an unsupported indexed read. AI-authored by
 OpenAI GPT-6.3 Astra.
 
+For an interval whose high endpoint comes from an immediate destination
+read, the packed writer can duplicate the original byte directly from
+its NEON register. Every incoming path must prove the same unchanged
+lane. Mixed lanes, arithmetic and stale reads keep the scalar endpoint.
+Define `BENDER_RETAIN_SCALAR_ENDPOINT` while compiling the generated C
+to control this one choice. `test-wpo-retain-i32` also compares 344,115
+cases in each endpoint mode, using lane 1 with variable lower bounds.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

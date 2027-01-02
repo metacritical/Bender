@@ -1020,3 +1020,28 @@ The linked test checks every shift budget at lengths 30, 31, 32, 33, 64
 and 127 after three caller polls. It checks all slots, resume PCs,
 array contents, GC and mutation before VM replay. Broader profitability
 and the remaining gap to Rust are open; production defaults are unchanged.
+
+### Reusing a byte in a packed reversal
+
+An independent diagnostic on the same host used 20 balanced rounds per
+size and one warmup, 420 checked launches in total. The starting retained
+unit took 310.552 / 39.623 ms. Borrowing the poll view once took
+277.835 / 36.638 ms. A version with local slots, invariant checks, integer
+mirrors, a borrowed view and short copies took 245.129 / 33.036 ms.
+Changing just the high endpoint from a general register broadcast to
+`dup.16b` from a vector lane gave 178.627 / 27.483 ms. Aligned Rust
+took 162.536 / 20.042 ms and won every round. This diagnostic includes
+edits to generated C that are absent from the compiler.
+
+`tools/wpo/packed-reverse.ben` now follows the initial high endpoint
+through moves and incoming SSA values for at most 64 edges. Each path
+must end in a read of the same destination lane without crossing a store
+or another reversal. Failure keeps the scalar broadcast. The original
+endpoint still controls bounds, latch count, poll charge and live-out
+values. Neither runtime eligibility nor the retained caller switches
+change. After a clean native build, run
+`build/bender --no-jit test/suite-wpo-induction-bounds.ben` and
+`make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32` for the proof,
+stale reads and linked comparisons. On ARM64 Clang, compare with
+`-DBENDER_RETAIN_SCALAR_ENDPOINT` using the same launcher and runtime.
+AI-authored by OpenAI GPT-6.3 Astra.

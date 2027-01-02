@@ -84,4 +84,26 @@
   (def cells (merge @{} (interval :bounded)))
   (put cells pc nil)
   (assert (nil? (packed/select p f (assoc b :entries (table [9 10] (assoc interval :bounded cells)))))))
+
+# A lane remains current only if every path since its last definition
+# preserves the packed array. AI-authored by OpenAI GPT-6.3 Astra.
+(each lane [0 1 7 15]
+  (assert (= lane (get-in (reversal [9 ['calli 6 0 lane]]) [:headers 10 :lane]))))
+(each edit '[[9 (calli 6 1 0)] [9 (ldi 6 7)]]
+  (def header (get-in (reversal edit) [:headers 10]))
+  (assert header)
+  (assert (nil? (header :lane))))
+(defn outer [reload]
+  (def words [#@(slice code 0 8)
+              #@'[(ldi 3 0) (calli 6 0 2) (neqim 4 6 0) (jmpno 4 14)
+                  (ldi 3 0) (movn 8 6) (lt 4 3 8) (jmpno 4 8)
+                  (call1 5 0 3) (call1 7 0 8) (put 0 3 7) (put 0 8 5)
+                  (addim 3 3 1) (subim 8 8 1) (jmp -8)]
+              reload '(jmp -14) '(ret 6)])
+  (get-in (packed/select #@(writer words)) [:headers 14]))
+(assert (= 2 ((outer '(calli 6 0 2)) :lane)))
+(each ins '[(calli 6 0 3) (calli 6 1 2) (movn 6 6) (addim 6 6 0)]
+  (def header (outer ins))
+  (assert header)
+  (assert (nil? (header :lane))))
 (end-suite)

@@ -148,6 +148,7 @@ def qualify(work):
     assert "bender_native_is_not_cfun(bender_unwrap_cfunction(d->constants[" in code
     assert "memcpy(frame, local, sizeof local)" in code
     assert "Packed interval reversal" in code and "vqtbx1q_u8" in code
+    assert "vdupq_laneq_u8(lanes, 0)" in code
     packed = int(PACKED.findall(probe.stderr)[0])
     assert packed == 0 or packed == int(COUNTS.findall(probe.stderr)[0][1])
     if platform.system() == "Darwin" and platform.machine() == "arm64" and packed:
@@ -202,9 +203,20 @@ def qualify(work):
 (print (string/format "%q %q" src dst))
 """)
     reverse_image = compile_program("reverse", reverse, bounds=True)
-    assert "Packed interval reversal" in (work / "reverse-native/native.c").read_text()
+    original = (work / "reverse-native/native.c").read_text()
+    assert "Packed interval reversal" in original and "vdupq_laneq_u8(lanes," not in original
     for flags in (["-DREVERSE_INTERVAL"], ["-DREVERSE_INTERVAL", "-DBENDER_RETAIN_SCALAR"]):
         check_linked("reverse", reverse.read_text().split("(def args")[0], flags)
+    # Read the high endpoint from the newly copied destination. Exercise
+    # a nonzero lane and a lower endpoint that need not be zero.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    lane = work / "lane.ben"
+    lane.write_text(reverse.read_text().replace("(var j (src 1))", "(var j (dst 1))"))
+    compile_program("lane", lane, bounds=True)
+    assert "vdupq_laneq_u8(lanes, 1)" in (work / "lane-native/native.c").read_text()
+    for extra in ([], ["-DBENDER_RETAIN_SCALAR_ENDPOINT"]):
+        check_linked("lane", lane.read_text().split("(def args")[0],
+                     ["-DREVERSE_INTERVAL", "-DDEST_ENDPOINT", *extra])
     for v in ("0", "3", "9", "256", "-0.0", "9.25"):
         args = ["11", v]
         expected = run(CLI, "--no-jit", reverse, *args, BENDER_NATIVE_EXECUTORS="0").stdout

@@ -29,6 +29,11 @@ static void check_reversals(void) {
                         expected[right--] = temp;
                         ticks += 3;
                     }
+#ifdef DEST_ENDPOINT
+                    /* Reading dst[1] requires two copied cells. The source
+                     * still has n+1. AI-authored by OpenAI GPT-6.3 Astra. */
+                    if (n < 2) valid = 0;
+#endif
                     for (int budget = 0; budget <= ticks + 1; budget++) {
                         int32_t spent = -1;
                         double result = -99;
