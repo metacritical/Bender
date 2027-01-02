@@ -2,65 +2,50 @@
 # interpreters, while its own run still writes a useful cached profile.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-aot-profile-env-" (os/getpid)))
-(os/mkdir tmp-iso)
 
-# AI-authored: this suite checks auto-PGO, which BENDER_NO_PROFILE turns
-# off. A value inherited from the caller (benchmark and gate shells set it)
-# must not reach the children, so drop it for everything spawned below.
-(os/setenv "BENDER_NO_PROFILE" nil)
-
-(def cache (string tmp-iso "/bender-aot-profile-env-cache"))
-(def source (string tmp-iso "/bender-aot-profile-env-source.ben"))
-(def binary (string tmp-iso "/bender-aot-profile-env-binary"))
-(def child (string tmp-iso "/bender-aot-profile-env-child.ben"))
-(os/execute ["/bin/rm" "-rf" cache] :p)
+# Use argv and borrowed files so neither the fixture nor the test depends
+# on a shell, path quoting or a particular CLI layout.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def tmp-iso (scratch-dir (string (os/getenv "BENDER_AOT_TEST_ROOT" (os/getenv "TMPDIR" "/tmp"))
+                                  "/bender-aot-profile-env-" (os/getpid))))
+(def cache (string tmp-iso "/cache"))
+(def child (string tmp-iso "/profile child.ben"))
+(def cli (os/realpath (dyn :executable)))
 (os/mkdir cache)
 (spit child "(print :child-ok)\n")
-(spit source (string
-  "(defn hot [x] (+ x 1))\n"
-  "(for i 0 20 (hot i))\n"
-  "(print :parent-ok)\n"
-  (string "(print (os/execute [\"./build/bender\" \"" tmp-iso "/bender-aot-profile-env-child.ben\"] :p))\n")))
-(assert (= 0 (os/execute ["./build/bender" "--aot" source "-o" binary] :p))
-        "fixture AOT builds")
-# Set the cache before launching the image, not within it: the launcher
-# selects its profile destination before executing the embedded program.
-(def command (string "XDG_CACHE_HOME=" cache " BENDER_AUTO_PGO_MIN_CALLS=0 "
-                     binary (string " > " tmp-iso "/bender-aot-profile-env-output 2>&1")))
-(assert (= 0 (os/execute ["/bin/sh" "-c" command] :p)) "image and child run")
-(def output (slurp (string tmp-iso "/bender-aot-profile-env-output")))
-(assert (string/find "parent-ok" output) "parent ran")
-(assert (string/find "child-ok" output) "child interpreter ran")
-(assert (string/find "\n0\n" output) "child succeeded without inherited profile")
-(assert (nil? (string/find "profiling not active" output)) "child has no stray dump")
-(def profile (string cache "/bender/pgo/bender-aot-profile-env-binary.jdn"))
-(assert (not (nil? (os/stat profile))) "normal-return auto-PGO dump exists")
-(assert (> (length (parse (slurp profile))) 0) "normal-return dump contains calls")
 
+# The launcher selects its destination before the embedded code runs.
+# Drop BENDER_NO_PROFILE even if the caller normally disables profiling.
+(def env (merge @{} (os/environ) {"XDG_CACHE_HOME" cache "BENDER_AUTO_PGO_MIN_CALLS" "0"}))
+(put env "BENDER_NO_PROFILE" nil)
+
+(defn check-parent [label exit?]
+  (def stem (string tmp-iso "/" label))
+  (def source (string stem ".ben"))
+  (def binary (test-executable stem))
+  (def output (string stem ".output"))
+  (def profile (string cache "/bender/pgo/" label ".jdn"))
+  (def marker (if exit? "exit-parent-ok" "parent-ok"))
+  (spit source (string
+    "(defn hot [x] (+ x 1))\n"
+    "(for i 0 20 (hot i))\n"
+    "(print :" marker ")\n"
+    (string/format "(print (os/execute [%j %j] :p))\n" cli child)
+    (if exit? "(os/exit 0)\n" "")))
+  (assert (= 0 (os/execute [cli "--aot" source "-o" binary] :e env))
+          (string label " AOT builds"))
+  (with [file (file/open output :w)]
+    (assert (= 0 (os/execute [binary] :e (merge @{} env {:out file :err file})))
+            (string label " image and child run")))
+  (def text (string/replace-all "\r\n" "\n" (slurp output)))
+  (assert (string/find marker text) (string label " parent ran"))
+  (assert (string/find "child-ok" text) (string label " child interpreter ran"))
+  (assert (string/find "\n0\n" text) (string label " child succeeded without inherited profile"))
+  (assert (nil? (string/find "profiling not active" text)) (string label " child has no stray dump"))
+  (assert (os/stat profile) (string label " auto-PGO dump exists"))
+  (assert (> (length (parse (slurp profile))) 0) (string label " dump contains calls")))
+
+(check-parent "normal-return" false)
 # os/exit calls bender_deinit directly, bypassing generated main's return.
-# It must still publish an independently collected profile without leaking
-# its private output setting to the interpreter it spawned.
-(def exit-source (string tmp-iso "/bender-aot-profile-env-exit-source.ben"))
-(def exit-binary (string tmp-iso "/bender-aot-profile-env-exit-binary"))
-(spit exit-source (string
-  "(defn hot [x] (+ x 1))\n"
-  "(for i 0 20 (hot i))\n"
-  "(print :exit-parent-ok)\n"
-  (string "(print (os/execute [\"./build/bender\" \"" tmp-iso "/bender-aot-profile-env-child.ben\"] :p))\n")
-  "(os/exit 0)\n"))
-(assert (= 0 (os/execute ["./build/bender" "--aot" exit-source "-o" exit-binary] :p))
-        "os/exit fixture AOT builds")
-(def exit-command (string "XDG_CACHE_HOME=" cache " BENDER_AUTO_PGO_MIN_CALLS=0 "
-                          exit-binary (string " > " tmp-iso "/bender-aot-profile-env-exit-output 2>&1")))
-(assert (= 0 (os/execute ["/bin/sh" "-c" exit-command] :p)) "os/exit image and child run")
-(def exit-output (slurp (string tmp-iso "/bender-aot-profile-env-exit-output")))
-(assert (string/find "exit-parent-ok" exit-output) "os/exit parent ran")
-(assert (string/find "child-ok" exit-output) "os/exit child interpreter ran")
-(assert (string/find "\n0\n" exit-output) "os/exit child succeeded")
-(assert (nil? (string/find "profiling not active" exit-output)) "os/exit child has no stray dump")
-(def exit-profile (string cache "/bender/pgo/bender-aot-profile-env-exit-binary.jdn"))
-(assert (not (nil? (os/stat exit-profile))) "os/exit auto-PGO dump exists")
-(assert (> (length (parse (slurp exit-profile))) 0) "os/exit dump contains calls")
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
+(check-parent "explicit-exit" true)
 (end-suite)

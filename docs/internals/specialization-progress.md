@@ -996,6 +996,16 @@ This inspects COFF objects and both link plans without a Windows SDK.
 Native Windows runs still need `build_win test` on both a normal build
 and a clean `SANITIZE=1` build. AI-authored by OpenAI GPT-6.3 Astra.
 
+The pending-sidecar fixture compares five runs against the interpreter's
+exact output, allowing the Windows interpreter to emit a CRLF line ending.
+The profile-environment suite runs the current interpreter as a child via
+an argument vector, including a path with a space. It checks profile
+isolation on normal return and `os/exit`. Both suites use the test harness
+for cleanup. Run `test/suite-aot-pending-sidecar.ben`,
+`test/suite-aot-profile-env.ben` and `test/suite-aot-profile-env-inherited.ben`
+using the same CLI as above with a host C compiler available.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 On MinGW, only the CLI link writes `build/bender.lib`. The shared runtime
 owns `build/libbender.lib`. The eight allocation and sweep parity links
 formerly inherited the CLI output flag; simultaneous links could fail to

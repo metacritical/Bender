@@ -26,28 +26,35 @@
   [status out])
 
 (spit (path "tiny.ben") "(print \"tiny\")\n")
+# Use the interpreter's exact pipe bytes, including a possible Windows
+# text-mode CRLF, as the oracle. AI-authored by OpenAI GPT-6.3 Astra.
+(def binary (test-executable (path "tiny")))
+(def disabled (merge @{} base-env {"BENDER_NO_PROFILE" "1"}))
+(def [status expected] (capture ["./build/bender" "--no-jit" (path "tiny.ben")] disabled))
+(assert (and (= 0 status)
+             (or (= "tiny\n" expected)
+                 (and (has-value? [:windows :mingw] (os/which)) (= "tiny\r\n" expected))))
+        "interpreter prints exactly one tiny line")
 (def build-log (file/open (path "build.log") :w))
-(def built (os/execute ["./build/bender" "--aot" (path "tiny.ben") "-o" (path "tiny")]
-                       :ep (merge @{} base-env {"BENDER_NO_PROFILE" "1"
-                                                :out build-log :err build-log})))
+(def built (os/execute ["./build/bender" "--aot" (path "tiny.ben") "-o" binary]
+                       :ep (merge @{} disabled {:out build-log :err build-log})))
 (file/close build-log)
-(assert (= 0 built) "tiny AOT image builds")
+(assert (= 0 built) (string "tiny AOT image builds: " (slurp (path "build.log"))))
 (def aot-cache (string cache "/bender/pgo"))
 (defn pending [] (filter (fn [n] (string/has-suffix? ".pending" n))
                          (if (os/stat aot-cache) (os/dir aot-cache) @[])))
 (for _ 0 3
-  (def [s o] (capture [(path "tiny")] base-env))
-  (assert (and (= 0 s) (= "tiny\n" o)) "tiny AOT run succeeds"))
+  (def [s o] (capture [binary] base-env))
+  (assert (and (= 0 s) (= expected o)) "tiny AOT run succeeds"))
 (assert (os/stat aot-cache) "below-floor AOT runs did reserve in the cache")
 (assert (empty? (pending)) "below-floor AOT runs leave no pending reservation")
 (assert (nil? (os/stat (string aot-cache "/tiny.jdn"))) "below-floor AOT runs publish no profile")
-(def [s5 o5] (capture [(path "tiny")] (merge @{} base-env {"BENDER_AUTO_PGO" "1"})))
-(assert (and (= 0 s5) (= "tiny\n" o5)) "forced below-floor AOT run succeeds")
+(def [s5 o5] (capture [binary] (merge @{} base-env {"BENDER_AUTO_PGO" "1"})))
+(assert (and (= 0 s5) (= expected o5)) "forced below-floor AOT run succeeds")
 (assert (empty? (pending)) "forced below-floor AOT run leaves no pending sidecar")
-(def [s6 o6] (capture [(path "tiny")] (merge @{} base-env {"BENDER_AUTO_PGO_MIN_CALLS" "0"})))
-(assert (and (= 0 s6) (= "tiny\n" o6)) "collecting AOT run succeeds")
+(def [s6 o6] (capture [binary] (merge @{} base-env {"BENDER_AUTO_PGO_MIN_CALLS" "0"})))
+(assert (and (= 0 s6) (= expected o6)) "collecting AOT run succeeds")
 (assert (os/stat (string aot-cache "/tiny.jdn")) "an AOT run above the floor still publishes")
 (assert (empty? (pending)) "a published AOT run leaves no pending reservation")
 
-(os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)
