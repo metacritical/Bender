@@ -76,12 +76,42 @@
   [kernel first-index]
   (try (analyze kernel first-index) ([_] nil)))
 
+(defn- emit-pairs [out numerator d accumulator recv]
+  # For a two-index advance, p(j+2)-p(j) = 2*delta+d. The adjacent
+  # lane starts 2*d higher. Both differences then grow by 4*d. The
+  # scalar tail keeps even the unused final lane within index 32768.
+  # FPCR is zero in the enclosing strip. Only products are independent;
+  # consume both lanes in order before advancing the sum.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (out "#if defined(__clang__) && defined(__aarch64__) && defined(__ARM_NEON) && !defined(BENDER_FOLD_SCALAR)")
+  (out "    /* Paired polynomial products, ordered additions. */")
+  (out "    typedef double FoldPair __attribute__((vector_size(16)));")
+  (out "    const double second = " d ".0;")
+  (out "    FoldPair values = {den, den + delta};")
+  (out "    FoldPair steps = {2.0 * delta + second, 2.0 * delta + 3.0 * second};")
+  (out "    const FoldPair advance = {4.0 * second, 4.0 * second};")
+  (out "    const FoldPair numerators = {" numerator ", " numerator "};")
+  (out "#pragma clang loop unroll_count(4)")
+  (out "    for (int32_t k = 0; k < count; k += 2) {")
+  (out "      FoldPair inputs = {bender_unwrap_number(nxls_e" recv "_[j+k]),")
+  (out "                         bender_unwrap_number(nxls_e" recv "_[j+k+1])};")
+  (out "      FoldPair terms = numerators / values;")
+  (out "      values += steps;")
+  (out "      steps += advance;")
+  (out "      FoldPair products = terms * inputs;")
+  (out "      " accumulator " += products[0];")
+  (out "      " accumulator " += products[1];")
+  (out "    }")
+  (out "#else"))
+
 (defn emit
   "Emit a guarded prefix before the usual four-product loop. Consume only
    complete groups covered by its existing reservation. Rebuild the first
    difference at each entry, including reentry after a suspension."
   [out proof ix fixed bound accumulator recv reach]
   (def [a b c d e f] (map string (proof :coefficients)))
+  (def numerator (string "(" (proof :twice-numerator) ".0 * 0.5)"))
+  (def paired (= "1" (os/getenv "BENDER_WPO_FOLD_PAIRS")))
   (out "/* Exact polynomial differences, scaled by two. */")
   (out "if ((uint64_t)" fixed "l < 32768 && (uint64_t)" bound "l <= 32768 &&")
   (out "    " ix "l >= 0 && " ix "l < " bound "l && !__builtin_signbit(" ix ") && !__builtin_signbit(" fixed ")) {")
@@ -93,13 +123,15 @@
   (out "    const int64_t j = " ix "l, x = " fixed "l;")
   (out "    double den = 0.5 * (double)(" a " + j * (" b " + " d " * j + " e " * x) + x * (" c " + " f " * x));")
   (out "    double delta = 0.5 * (double)(" b " + " d " * (2*j + 1) + " e " * x);")
+  (when paired (emit-pairs out numerator d accumulator (string recv)))
   (out "#if defined(__clang__)\n#pragma clang loop unroll_count(4)\n#endif")
   (out "    for (int32_t k = 0; k < count; ++k) {")
-  (out "      double term = (" (string (proof :twice-numerator)) ".0 * 0.5) / den;")
+  (out "      double term = " numerator " / den;")
   (out "      den += delta;")
   (out "      delta += " d ".0;")
   (out "      " accumulator " += term * bender_unwrap_number(nxls_e" (string recv) "_[j+k]);")
   (out "    }")
+  (when paired (out "#endif"))
   (out "    " ix "l += count; " ix " = (double)" ix "l;")
   (out "    nxls_done_ += 3 * count;")
   (out "  }")

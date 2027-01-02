@@ -2,6 +2,7 @@
  * Compiled by test/wpo-fold-differences.py. AI-authored by OpenAI GPT-6.3 Astra. */
 #include <assert.h>
 #include <fenv.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -86,6 +87,12 @@ int main(void) {
         }
     }
     for (int j = 0; j < 32768; ++j) check(32768, 32767 - j, j, 14, 0, 0);
+    /* All exception flags must match even if adjacent operands generate
+     * infinities of opposite signs, subnormals or a quiet NaN. */
+    const double special[] = {INFINITY, -INFINITY, NAN, 0x1p-1074, -0.0, 0x1.fffffffffffffp+1023};
+    for (int i = 0; i < 256; ++i) nxls_e1_[i] = bender_wrap_number(special[i % 6]);
+    for (int first = 0; first < 6; ++first)
+        for (int room = 14; room <= 384; ++room) check(256, 1, first, room, 0, 0);
     printf("%d exact prefix comparisons, %d accepted batches\n", cases, hits);
     return 0;
 }

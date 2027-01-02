@@ -13,6 +13,7 @@ BUILD = Path(os.environ.get("WPO_MACHINE_BUILD", ROOT / "build")).resolve()
 CLI = BUILD / "bender"
 SOURCE = ROOT / "test/fixtures/wpo-fold-differences.ben"
 MARK = "/* Exact polynomial differences, scaled by two. */"
+PAIRS = "/* Paired polynomial products, ordered additions. */"
 ORDERED = "/* Ordered numeric fold: reserve the scalar tail. */"
 COUNTERS = """
 #include <stdio.h>
@@ -63,22 +64,27 @@ def check(work):
         return res
 
     units = []
-    for switch in ("0", "1"):
-        base = work / ("fold" + switch)
+    for switch, pairs in (("0", "0"), ("0", "1"), ("1", "0"), ("1", "1")):
+        base = work / ("fold" + switch + pairs)
         run(CLI, "--aot", SOURCE, "--native", "--no-jit", "--no-auto-pgo", "-c", "-o", base,
-            BENDER_WPO_FOLD_DIFFERENCES=switch)
+            BENDER_WPO_FOLD_DIFFERENCES=switch, BENDER_WPO_FOLD_PAIRS=pairs)
         path = Path(str(base) + "-native/native.c")
         code = path.read_text()
         assert code.count(MARK) == 2 * int(switch) and code.count(ORDERED) == 2
+        assert code.count(PAIRS) == 2 * int(switch) * int(pairs)
         units.append(code)
+    assert units[0] == units[1]
     cc = [*shlex.split(os.environ.get("CC", "clang")), "-O3", "-std=c99", "-fno-fast-math",
           "-ffp-contract=off", "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf"]
     libs = shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread"))
-    replay(run, cc, libs, work, *units)
+    replay(run, cc, libs, work, units[0], units[2])
+    replay(run, cc, libs, work, units[0], units[3])
+    replay(run, [*cc, "-DBENDER_FOLD_SCALAR"], libs, work, units[0], units[3])
     cc.append("-DBENDER_AOT_NATIVE_INIT")
     run(*cc, "-DBENDER_NATIVE_TELEMETRY=0", "-S", path, "-o", work / "fold.s")
     asm = (work / "fold.s").read_text()
-    assert "fdiv" in asm and not re.search(r"\bf(n?m(add|sub)|ml[as])\b", asm)
+    assert "fdiv.2d" in asm and "fmul.2d" in asm
+    assert not re.search(r"\bf(n?m(add|sub)|ml[as])\b", asm)
     for i in range(2):
         code = code.replace("count &= ~3;", f"++hits[{i}]; count &= ~3 /* checked */;", 1)
     path.write_text(COUNTERS + code)

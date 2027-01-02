@@ -828,6 +828,39 @@ floating-point bits and exception flags, every remaining budget from
 and retirement census. The example prints `1.274219991`. Keep larger
 poll-window and vector scheduling experiments separate from this proof.
 
+### Paired products in the existing reservation
+
+To try the ARM64 Clang version, add `BENDER_WPO_FOLD_PAIRS=1` to the
+build command above. It requires `BENDER_WPO_FOLD_DIFFERENCES=1`.
+`--no-wpo` disables both. A C build with `-DBENDER_FOLD_SCALAR` keeps
+the scalar recurrence. The original four-term grouping, 384-poll
+reservation in spectral norm and final scalar iteration are unchanged.
+
+Let `D` be the current divisor, `delta` its first difference and `d`
+its constant second difference. The two lanes begin at `D` and
+`D + delta`. A stride of two advances them by `2*delta + d` and
+`2*delta + 3*d`. Add `4*d` to both increments after each pair.
+The last unused divisor is at most one index beyond the scalar tail.
+Each lane still divides and multiplies in binary64. The two additions
+execute serially in their original order. FPCR must be zero, so no trap
+can expose the changed order of independent operations.
+
+`test-wpo-fold-differences` compares the original prefix against the
+scalar recurrence, paired recurrence and C scalar control. Each mode
+checks 110,028 prefixes, including signed zeros, subnormals, infinities
+and NaNs. It also checks for vector division and multiplication and
+rejects fused operations. The AI-authored implementation and experiments
+by OpenAI GPT-6.3 Astra remain opt-in.
+
+In a separate scalar-only session at `729051fc1` on Apple M2 Pro,
+the original, differences and Rust medians were 1,209.548, 1,185.701
+and 1,190.550 ms at 5500, and 524.656, 515.554 and 508.124 ms at 3600.
+The differences build won 17/18 and 16/18 rounds over the original,
+but only 9/18 and 0/18 over Rust. All 114 fresh processes passed output
+checks, including the six warmups. This comparison includes startup and
+exit, uses one worker, and disables JIT and PGO. Peak one-minute load
+reached 7.06. A lower main-input median alone does not establish parity.
+
 ## First-match threshold searches
 
 The AI-authored `tools/wpo/state-first-match.ben` pass verifies the
