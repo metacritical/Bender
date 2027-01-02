@@ -1,0 +1,11 @@
+# Prevent accidental pairwise loss by rejecting mismatched shapes.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+
+(defn mse
+  "Mean squared error over all entries of two equal-shaped nonempty tensors."
+  [prediction target]
+  (assert (deep= (la/shape prediction) (la/shape target)) "mse: shapes must match")
+  (assert (pos? (la/numel target)) "mse: empty target")
+  (def residual (la/sub prediction target))
+  (la/mean (la/mul residual residual)))

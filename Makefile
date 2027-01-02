@@ -2901,6 +2901,7 @@ test-bender-doc: $(BENDER_TARGET)
 .PHONY: test-ways
 test-ways: all
 	$(PYTHON) -B test/ways.py ./$(BENDER_TARGET)
+	$(PYTHON) -B test/ml-book.py ./$(BENDER_TARGET)
 
 build/doc.html: $(BENDER_TARGET) tools/gendoc.ben tools/doc-markdown.ben tools/doc-bend.ben \
 	tools/doc-highlight.ben tools/doc-theme.ben tools/doc-mascot.ben
@@ -2945,6 +2946,10 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp lib/bender/spec/tester.ben lib/bender/spec/fixture-rows.ben lib/bender/spec/vector-fixtures.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/spec/tree-fixtures.ben lib/bender/spec/structured.ben lib/bender/spec/shrinking.ben lib/bender/spec/stateful.ben lib/bender/spec/modes.ben '$(DESTDIR)$(BENDER_PATH)/bender/spec/'
 	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
+	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/ml' '$(DESTDIR)$(BENDER_PATH)/bender/dl'
+	cp lib/bender/dl.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
+	cp lib/bender/dl/tardigrad.ben '$(DESTDIR)$(BENDER_PATH)/bender/dl/'
+	cp lib/bender/ml/*.ben '$(DESTDIR)$(BENDER_PATH)/bender/ml/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
 	if test $(UNAME) = Darwin ; then \
@@ -3008,6 +3013,10 @@ uninstall:
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj/spec'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ui.ben' '$(DESTDIR)$(BENDER_PATH)/bender/reader.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml/linear.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/metrics.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/preprocessing.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/dl.ben' '$(DESTDIR)$(BENDER_PATH)/bender/dl/tardigrad.ben'
+	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/dl'
+	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/ml'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/math'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender'

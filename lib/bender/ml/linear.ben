@@ -1,0 +1,21 @@
+# Explicit design matrices let callers decide whether to add an intercept.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ./metrics :as metrics)
+(import ../dl/tardigrad :as tg)
+
+(defn fit-linear
+  "Fit a CPU f64 linear model from zero by full-batch gradient descent on MSE.
+  Return a weight column. Optional decay adds decay times the squared norm
+  of all weights; center the data first to avoid penalizing an intercept."
+  [x y steps rate &opt decay]
+  (assert (and (= 2 (la/ndim x)) (deep= (la/shape y) [((la/shape x) 0) 1])) "expected [n d] and [n 1]")
+  (assert (and (int? steps) (pos? steps)) "expected positive step count")
+  (def penalty (if (nil? decay) 0 decay))
+  (assert (and (number? penalty) (>= penalty 0) (< penalty math/inf)) "invalid decay")
+  (defn objective [w]
+    (def cost (metrics/mse (la/matmul x w) y))
+    (if (= 0 penalty) cost (la/add cost (la/mul penalty (la/sum (la/mul w w))))))
+  (var weights (la/zeros ((la/shape x) 1) 1))
+  (repeat steps (set weights (tg/step weights objective rate)))
+  weights)

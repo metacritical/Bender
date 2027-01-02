@@ -1,0 +1,28 @@
+# Shared edges must contribute once per use, even on a repeated backward pass.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../lib/bender/dl/tardigrad :as tg :exit true)
+(start-suite)
+(assert (= (module/namespaces "bender.dl.tardigrad") "bender/dl/tardigrad"))
+(def x (tg/value 3))
+(def y (tg/mul x x))
+(def z (tg/add y (tg/mul y x)))
+(repeat 2
+  (tg/backward! z)
+  (assert (= 36 (z :data)))
+  (assert (= 4 (y :grad)))
+  (assert (= 33 (x :grad))))
+(each n [-1 0 1]
+  (def leaf (tg/value n))
+  (tg/backward! (tg/relu leaf))
+  (assert (= (leaf :grad) (max n 0))))
+(def w (linalg/from-array [2 -3] 2 1))
+(defn loss [p] (linalg/sum (linalg/mul p p)))
+(def [cost gradient] (tg/value-and-grad w loss))
+(assert (= cost 13))
+(assert (= (linalg/at gradient 1 0) -6))
+(assert (= 0 (loss (tg/step w loss 0.5))))
+(assert (= (loss w) 13))
+(each rate [0 -1 math/inf math/nan]
+  (assert (try (do (tg/step w loss rate) false) ([_] true))))
+(end-suite)

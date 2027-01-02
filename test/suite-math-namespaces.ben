@@ -2,6 +2,7 @@
 (import ./helper :prefix "" :exit true)
 (import ../lib/bender/math/linalg :as la :exit true)
 (import ../lib/bender/ml :as model :exit true)
+(import ../lib/bender/dl :as dl :exit true)
 (start-suite)
 
 # Each public binding keeps the underlying function identity and documentation.
@@ -9,7 +10,8 @@
   (def env (require path))
   (var n 0)
   (eachp [name entry] env
-    (when (and (symbol? name) (not (entry :private)))
+    (when (and (symbol? name) (not (entry :private))
+               (not (and (= prefix "ml/") (has-value? '[fit-mean impute mse fit-linear] name))))
       (++ n)
       (def old (get (curenv) (symbol prefix name)))
       (assert (and old (= (entry :value) (old :value))) (string "alias identity: " name))
@@ -19,6 +21,17 @@
 
 (check-exports "../lib/bender/math/linalg" "linalg/" '[gemm-task native-attach] 60)
 (check-exports "../lib/bender/ml" "ml/" '[private-mps-graph-run] 24)
+(check-exports "../lib/bender/dl" "ml/" '[private-mps-graph-run fit-linear] 24)
+(assert (= model/linear dl/linear ml/linear))
+(assert (= 3 (model/fit-mean [2 nil 4])))
+(assert (= 0 (la/at (model/impute [0 nil] 3) 0 0)))
+(assert (= 3 (la/at (model/impute [0 nil] 3) 1 0)))
+(assert (try (do (model/fit-mean [nil]) false) ([_] true)))
+(assert (try (do (model/mse (la/zeros 2 1) (la/zeros 1 2)) false) ([_] true)))
+(def design (la/from-array [-1 1] 2 1))
+(def labels (la/mul design 2))
+(assert (= 0 (model/mse (model/linear design (model/fit-linear design labels 1 0.5)) labels)))
+(assert (= 1 (la/at (model/fit-linear design labels 2 0.25 1) 0 0)))
 (assert (deep= (la/to-array (la/matmul (la/eye 2) (la/ones [2 2]))) @[1 1 1 1]))
 (assert (deep= (la/to-array (model/relu (la/tensor [-1 2 -3]))) @[0 2 0]))
 (assert (get-in (la/devices) [:cpu :available]))

@@ -1,0 +1,21 @@
+# Fit statistics on training rows and reuse them on unseen rows.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+
+(defn fit-mean
+  "Average observed numeric entries in a column. Only nil denotes missing data."
+  [rows]
+  (def known (filter |(not (nil? $)) rows))
+  (assert (pos? (length known)) "fit-mean: no observations")
+  (assert (all number? known) "fit-mean: expected numbers or nil")
+  (/ (reduce + 0 known) (length known)))
+
+(defn impute
+  "Return an n by 2 tensor of [value missing-indicator] using a previously fitted mean."
+  [rows avg]
+  (assert (and (number? avg) (pos? (length rows))) "impute: expected rows and numeric mean")
+  (def data @[])
+  (each x rows
+    (assert (or (nil? x) (number? x)) "impute: expected numbers or nil")
+    (array/push data (or x avg) (if (nil? x) 1 0)))
+  (la/from-array data (length rows) 2))

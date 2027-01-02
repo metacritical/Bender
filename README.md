@@ -23,6 +23,7 @@ or use it for scripting.
 [Getting started](docs/getting-started.md) ·
 [Ways of the Bender](docs/ways-of-the-bender.md) ·
 [ML tutorials](docs/ml-tutorials.md) ·
+[Bender ML Book](https://selfdotsend.com/Bender/g-b2l.html) ·
 [Cheat sheet](docs/bender-cheatsheet.md) ([PDF](docs/bender-cheatsheet.pdf)) ·
 [Benchmarks](#benchmarks) · [Downloads](#downloads)
 

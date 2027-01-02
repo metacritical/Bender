@@ -1,0 +1,64 @@
+# Scalar edges store the local derivative at forward time. Tensor operations
+# reuse the runtime's reverse pass. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+
+(defn value
+  "Create a scalar leaf. Treat :data and :edges as read-only; backward! writes :grad."
+  [x]
+  (assert (number? x) "expected a number")
+  @{:data x :grad 0 :edges []})
+
+(defn- node [data & edges]
+  (def out (value data))
+  (put out :edges edges)
+  out)
+
+(defn add
+  "Add two scalar nodes."
+  [a b]
+  (node (+ (a :data) (b :data)) [a 1] [b 1]))
+
+(defn mul
+  "Multiply two scalar nodes, retaining both edges when the inputs coincide."
+  [a b]
+  (node (* (a :data) (b :data)) [a (b :data)] [b (a :data)]))
+
+(defn relu
+  "Take the positive part of a scalar node. The derivative at zero is zero."
+  [a]
+  (node (max 0 (a :data)) [a (if (pos? (a :data)) 1 0)]))
+
+(defn backward!
+  "Reset reachable gradients, seed the scalar output with one and accumulate in reverse topological order. Return the output."
+  [out]
+  (def seen @{})
+  (def order @[])
+  (def stack @[[out false]])
+  (while (not (empty? stack))
+    (def [v done] (array/pop stack))
+    (if done
+      (array/push order v)
+      (unless (get seen v)
+        (put seen v true)
+        (put v :grad 0)
+        (array/push stack [v true])
+        (each [parent _] (v :edges)
+          (array/push stack [parent false])))))
+  (put out :grad 1)
+  (each v (reverse order)
+    (each [parent slope] (v :edges)
+      (put parent :grad (+ (parent :grad) (* slope (v :grad))))))
+  out)
+
+(defn value-and-grad
+  "Return [loss gradient] for a CPU f64 tensor and a scalar-valued loss function."
+  [weights loss]
+  (def [cost grads] (la/value-and-grad loss [weights]))
+  [cost (grads 0)])
+
+(defn step
+  "Take one full gradient descent step on a tensor. Return new weights without mutating the input."
+  [weights loss rate]
+  (assert (and (number? rate) (> rate 0) (< rate math/inf)) "expected a finite positive learning rate")
+  (def [_ gradient] (value-and-grad weights loss))
+  (la/sub weights (la/mul rate gradient)))

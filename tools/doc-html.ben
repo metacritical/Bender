@@ -135,6 +135,8 @@
   (chrome/page site (module-href m) (m :title)
         (string "<p class=\"eyebrow\">" (case (m :origin) :core "Core API" :bundled "Bundled module" :library "Importable library" "Module") "</p>"
                 "<h1>" (md/escape (m :title)) "</h1>\n"
+                (when (and (= (m :id) "bender.dl.tardigrad") (get (site :downloads) "b2l-tardigrad.svg"))
+                  "<img src=\"b2l-tardigrad.svg\" width=\"320\" style=\"max-width:100%\" alt=\"Tardigrad, the water bear following a gradient\">")
                 (if (empty? (or (m :doc) "")) "" (string "<div class=\"doc lead-doc\">" (render-doc (m :doc)) "</div>\n"))
                  (if (m :overview) (string "<div class=\"overview prose\">" (render-doc (m :overview) true) "</div>\n") "")
                  (unless (empty? items)
@@ -178,6 +180,22 @@
               (string/join (map |($ 2) (md/headings (old :text) true)) " ")
               "\" href=\"" (guide-href old) "\">Browse the historical results</a>"))))
 
+# Keep notebook cells out of the main reading path. Render the imported
+# Markdown with the same escaping as the guides. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- guide-body [render-doc g]
+  (defn render [text] (render-doc text true (g :file)))
+  (if (not (g :book))
+    (render (g :text))
+    (let [parts (string/split "\n## " (g :text))]
+      (string "<div class=\"book-body\">" (render (first parts))
+              (string/join
+                (seq [i :range [1 (length parts)]]
+                  (string (render (string "## " (parts i)))
+                          (when-let [extra (get (g :book) (- i 1))]
+                            (string "<details class=\"book-extra\"><summary>Original D2L figures and Python notebook cells</summary>"
+                                    "<p>These reference cells share notebook state and may need the D2L package, data files and earlier cells. The paired examples above run independently.</p>"
+                                    (render extra) "</details>")))) "") "</div>"))))
+
 (defn- guide-page [site render-doc g]
   (chrome/page site (guide-href g) (g :title)
                (string "<p class=\"eyebrow\">" (md/escape (g :section)) "</p>"
@@ -186,7 +204,7 @@
                        (when (and (= (g :id) "bender-cheatsheet")
                                   (get (site :downloads) "bender-cheatsheet.pdf"))
                          "<p><a class=\"btn\" href=\"bender-cheatsheet.pdf\">Printable two-page PDF</a></p>")
-                       (render-doc (g :text) true (g :file)) (archive-links site g)
+                       (guide-body render-doc g) (archive-links site g)
                        (chrome/pager site g))
                {:kind "guide" :toc (md/headings (g :text))}))
 

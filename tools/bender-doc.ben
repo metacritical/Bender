@@ -39,7 +39,7 @@
    "file" "Buffered file handles."
    "linalg" "Original tensor and linear-algebra bindings. New code can import `bender.math.linalg`."
    "math" "Numeric functions and constants."
-   "ml" "Original machine-learning bindings. New code can import `bender.ml`."
+   "ml" "Machine learning: built-in operations and the `bender.ml` library."
    "module" "Module loading, caching and search paths."
    "net" "TCP and UDP networking."
    "os" "Operating-system services: processes, files, time and environment."
@@ -104,12 +104,20 @@
                text (string (slurp path))]
             {:id (string id-prefix base)
              :section (case base
+                        "b2l" "ML Book"
+                        "b2l-01" "ML Book"
+                        "b2l-02" "ML Book"
                         "benchmarks" "Benchmarks"
                         "benchmark-legacy" "Benchmark archive"
                         "benchmark-performance" "Benchmark archive"
                         "benchmark-archive" "Benchmark archive"
                         "benchmark-history" "Benchmark archive"
                         section)
+             :book (when-let [chapter (case base "b2l" 0 "b2l-01" 1 "b2l-02" 2 nil)]
+                     (seq [i :range [1 (get [2 7 8] chapter)]
+                           :let [supplement (string dir "/d2l/" chapter "-" i ".md")]
+                           :when (os/stat supplement :mode)]
+                       (string (slurp supplement))))
              :text text
              :file (string "docs/" (if (empty? id-prefix) "" "internals/") base ".md")
             :title (string/replace-all "`" "" (or (md/title text) base))}))
@@ -148,6 +156,12 @@
                   "bender.math.linalg" "linalg" "bender.ml" "ml"})
   (def variants @[])
   (each lib libraries
+    # Keep the existing ml reference canonical. List library-only functions
+    # alongside the built-ins once. AI-authored by OpenAI GPT-6.3 Astra.
+    (when (= "bender.ml" (lib :id))
+      (each item (lib :items)
+        (unless (item :original)
+          (array/push variants (assoc item :module "ml")))))
     (when (= "bender.clj.core" (lib :id))
       (each item (lib :items)
         (def sym (symbol (string/slice (item :label) 4)))
@@ -163,6 +177,14 @@
   (def portrait (string docs "/../assets/bender.png"))
   (def data (array/slice (if (and core? (o :internals)) (bench/downloads docs) [])))
   (when core?
+    # Only package reviewed book assets. AI-authored by OpenAI GPT-6.3 Astra.
+    (def book-dir (string docs "/d2l"))
+    (each name (if (os/stat book-dir :mode) (os/dir book-dir) [])
+      (def path (string docs "/d2l/" name))
+      (when (and (peg/match ~(* (+ "LICENSE-SAMPLECODE" "LICENSE"
+                                   (* (some (+ (range "az" "09") "-")) (+ ".svg" ".txt"))) -1) name)
+                 (= :file (os/stat path :mode)))
+        (array/push data [(string "docs/d2l/" name) (string "b2l-" name) (slurp path)])))
     (each name ["tensors.ben" "gradient.ben" "regression.ben" "trends.ben" "alarms.ben"]
       (def example (string "examples/ml/" name))
       (def path (string docs "/../" example))
@@ -184,7 +206,8 @@
   {:title (get o :title (if core? (string "Bender " bender/version) "Documentation"))
     :core? core?
     :source-url (o :source-url)
-    :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 "benchmarks" 1 2) ($ :title)] guides)
+    :guides (sort-by |[(case ($ :id) "index" 0 "getting-started" 1 "benchmarks" 1 2)
+                       (if (= ($ :section) "ML Book") ($ :id) ($ :title))] guides)
     :downloads (merge (tabseq [[_ name bytes] :in data] name bytes)
                       (if (and core? (= :file (os/stat portrait :mode)))
                         {"bender.png" (slurp portrait)} {})

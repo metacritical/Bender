@@ -47,6 +47,11 @@ jobs:
           test -s build/site/g-benchmarks.html
           test -s build/site/g-ways-of-the-bender.html
           test -s build/site/g-ml-tutorials.html
+          test -s build/site/g-b2l.html
+          test -s build/site/g-b2l-01.html
+          test -s build/site/g-b2l-02.html
+          test -s build/site/m-bender.dl.tardigrad.html
+          cmp docs/d2l/cover.svg build/site/b2l-cover.svg
           for program in tensors gradient regression trends alarms; do
             cmp "examples/ml/$program.ben" "build/site/$program.ben"
           done

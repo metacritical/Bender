@@ -272,6 +272,14 @@
 (def string-page (string (slurp (string core-dir "/m-string.html"))))
 (assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
+(each [page marker] [["index" "href=\"g-b2l.html\">Bender ML Book"]
+                     ["g-b2l" "b2l-cover.svg"] ["g-b2l" "<h4>ML Book</h4>"]
+                     ["g-b2l-01" "b2l-autograd-comp-graph.svg"]
+                     ["g-b2l-02" "b2l-mdl-linreg-ridge-geometry.svg"]
+                     ["g-b2l-02" "Adapted for Bender by Pankaj Doharey."]
+                     ["m-bender.dl.tardigrad" "b2l-tardigrad.svg"]
+                     ["m-bender.dl" "dl/relu"] ["m-ml" "ml/fit-linear"]]
+  (assert (contains? (string (slurp (string core-dir "/" page ".html"))) marker) marker))
 (def getting-started (string (slurp (string core-dir "/g-getting-started.html"))))
 (assert (not (contains? getting-started "&lt;!--")) "getting started hides author comments")
 (each marker ["began as a fork of" "href=\"https://janet-lang.org\">Janet</a>"

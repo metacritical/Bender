@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 240" width="480" height="240" role="img" aria-labelledby="title">
+<title id="title">Tardigrad, a little water bear following a gradient downhill</title>
+<!-- Original illustration for the library, AI-authored by OpenAI GPT-6.3 Astra. -->
+<defs>
+ <linearGradient id="shell" x2="0" y2="1"><stop stop-color="#bff9df"/><stop offset="1" stop-color="#20b5aa"/></linearGradient>
+ <g id="paw" stroke="#102f48" stroke-width="4" stroke-linecap="round">
+  <path d="M0 0q-8 35 12 34q18 0 13-33" fill="#53cbbb"/>
+  <path d="m5 31-3 6m11-4-1 6m9-9 2 6" fill="none"/>
+ </g>
+</defs>
+<rect width="480" height="240" rx="24" fill="#102f48"/>
+<path d="M0 110 Q250 245 480 198" fill="none" stroke="#ffb36b" stroke-width="4" stroke-dasharray="6 6"/>
+<g transform="translate(110 17) rotate(13 125 100)">
+ <g transform="translate(24 108)" opacity=".82"><use href="#paw"/><use href="#paw" x="57"/><use href="#paw" x="114"/><use href="#paw" x="171"/></g>
+ <g fill="url(#shell)" stroke="#102f48" stroke-width="4">
+  <ellipse cx="54" cy="92" rx="51" ry="53"/><ellipse cx="102" cy="86" rx="53" ry="63"/>
+  <ellipse cx="154" cy="84" rx="51" ry="65"/><ellipse cx="211" cy="85" rx="62" ry="61"/>
+ </g>
+ <g transform="translate(43 121)"><use href="#paw"/><use href="#paw" x="57"/><use href="#paw" x="114"/><use href="#paw" x="171"/></g>
+ <g fill="#102f48"><circle cx="201" cy="77" r="8"/><circle cx="252" cy="77" r="8"/></g>
+ <g fill="white"><circle cx="203" cy="74" r="3"/><circle cx="254" cy="74" r="3"/></g>
+ <ellipse cx="229" cy="98" rx="19" ry="14" fill="#ffb36b" stroke="#102f48" stroke-width="4"/>
+ <path d="M220 96q9 11 18 0" fill="none" stroke="#102f48" stroke-width="4" stroke-linecap="round"/>
+ <path d="M32 84 90 58 135 91 90 109 32 84M90 58v51" fill="none" stroke="#164662" stroke-width="3"/>
+ <g fill="#fff5cd" stroke="#164662" stroke-width="3"><circle cx="32" cy="84" r="7"/><circle cx="90" cy="58" r="7"/><circle cx="90" cy="109" r="7"/><circle cx="135" cy="91" r="7"/></g>
+</g>
+<g fill="none" stroke="#9be6db" stroke-width="3"><circle cx="413" cy="61" r="13"/><circle cx="392" cy="88" r="6"/><circle cx="78" cy="47" r="8"/></g>
+</svg>

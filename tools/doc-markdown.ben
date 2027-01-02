@@ -41,9 +41,11 @@
   (defn image [alt url]
     (def name (rw url))
     (if (and name opts (opts :figures) (get (opts :figures) name)
-             (peg/match ~(* "flow-" (some (range "az" "09")) ".svg" -1) name))
+             (peg/match ~(* (+ (* "flow-" (some (range "az" "09")) ".svg")
+                               (* "b2l-" (some (+ (range "az" "09") "-")) (+ ".svg" ".jpg" ".png"))) -1) name))
       (string "<a class=\"flowchart\" href=\"" name "\"><span class=\"flow-frame\"><img src=\"" name
-              "\" alt=\"" (escape alt) "\"></span><span>Open full-size diagram</span></a>")
+              "\" alt=\"" (escape alt) "\"></span><span>"
+              (if (string/has-prefix? "b2l-" name) (escape alt) "Open full-size diagram") "</span></a>")
       (escape alt)))
   (var render nil)
   (def wrap (fn [tag] (fn [t] (string "<" tag ">" (render t) "</" tag ">"))))
@@ -57,7 +59,8 @@
       :strong (cmt (* "**" (<- (some (if-not "**" 1))) "**") ,(wrap "strong"))
       :em (cmt (* "*" (<- (some (if-not (set "*\n") 1))) "*") ,(wrap "em"))
       :styled ,(if emph ~(+ :strong :em) ~(not 0))
-      :image (cmt (* "![" (<- (some (if-not "]" 1))) "](" (<- (* (? "../") "compiler/flow-" (some (range "az" "09")) ".svg")) ")") ,image)
+      :image (cmt (* "![" (<- (some (if-not "]" 1))) "](" (<- (+ (* (? "../") "compiler/flow-" (some (range "az" "09")) ".svg")
+                       (* "d2l/" (some (+ (range "az" "09") "-")) (+ ".svg" ".jpg" ".png")))) ")") ,image)
       :plain (cmt (<- (some (if-not (+ "![" (set "`[*")) 1))) ,escape)
       :one (cmt (<- 1) ,escape)
       :main (% (any (+ :code :image :link :styled :plain :one)))})

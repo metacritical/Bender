@@ -1,5 +1,8 @@
 # Machine learning with Bender: five tutorials
 
+For the textbook and paired Python and Bender examples, open the
+[Bender ML Book](b2l.md).
+
 Your thermometer reports a raw number. A reference thermometer reports
 degrees Celsius. Can you learn the conversion from five pairs of readings?
 Once you can, try two different questions: is the temperature rising, and
@@ -219,23 +222,23 @@ can use either extreme as evidence for an alarm.
 
 ```bender
 (import bender.math.linalg :as la)
-(import bender.ml :as ml)
+(import bender.dl :as dl)
 
 (def train (la/from-array [-3 1  -2 1  -0.5 1  0.5 1  2 1  3 1] [1 6 2]))
 (defn model [x p]
-  (def hidden (ml/relu (ml/linear x (p :input))))
-  (ml/linear hidden (p :output)))
+  (def hidden (dl/relu (dl/linear x (p :input))))
+  (dl/linear hidden (p :output)))
 (defn loss [p]
-  (ml/cross-entropy (model train p) [[1 1 0 0 1 1]]
+  (dl/cross-entropy (model train p) [[1 1 0 0 1 1]]
                     :valid [[true true true true true true]]))
 
 (def initial {:input (la/from-array [1 -1 0  0 0 1] 2 3)
               :output (la/zeros 3 2)})
 (def options {:lr 0.05 :beta1 0.9 :beta2 0.999 :eps 1e-8})
-(var state (ml/adam-init initial))
+(var state (dl/adam-init initial))
 (for step 0 80
-  (def [_ grads] (ml/value-and-grad (state :params) loss))
-  (set state (ml/adam-step state grads options)))
+  (def [_ grads] (dl/value-and-grad (state :params) loss))
+  (set state (dl/adam-step state grads options)))
 
 (def trained (state :params))
 (def scores (model (la/from-array [-2.5 1  0 1  2.5 1] [1 3 2]) trained))
@@ -245,10 +248,10 @@ can use either extreme as evidence for an alarm.
 ```
 
 You should see `alarm`, `safe`, `alarm` on separate lines. Both matrices
-are trainable. `ml/value-and-grad` returns a structure with the same
+are trainable. `dl/value-and-grad` returns a structure with the same
 `:input` and `:output` keys as the parameters. **Adam** keeps running
 averages of gradients and squared gradients to scale each update.
-`ml/adam-step` returns a new state. Keep that state between steps so the
+`dl/adam-step` returns a new state. Keep that state between steps so the
 optimizer retains its history.
 
 **Try it:** initialize `:input` with `(la/zeros 2 3)` as well. The loss

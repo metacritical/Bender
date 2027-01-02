@@ -15,6 +15,8 @@
     "Tensors, linear algebra, and explicit compute devices. The original linalg/ names remain available."]
    ["bender.ml" "ml" "ml"
     "Model operations, losses, optimizers, and training policies. The original ml/ names remain available."]
+   ["bender.dl" "dl" "ml" "Neural layers, attention, losses and training. These share the original ml/ implementations."]
+   ["bender.dl.tardigrad" "tg" nil "Scalar reverse-mode differentiation and tensor gradient descent."]
    ["bender.ui" "ui" nil
     "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 
@@ -76,6 +78,12 @@
      :overview (string "```bender\n(import " title " :as " alias ")\n```\n\n"
                        "Names below use this alias. A plain import uses `" title "/` instead.")
      :items (->> (cond
+                   (= title "bender.ml")
+                   (array/concat (alias-items path prefix legacy)
+                     (mapcat (fn [part]
+                               (def file (string "lib/bender/ml/" part ".ben"))
+                               ((ex/source-module (string docs "/../" file) file) :items))
+                             ["linear" "metrics" "preprocessing"]))
                    prefix (alias-items path prefix legacy)
                    (= title "bender.clj.core") (clj-items docs path legacy)
                    ((ex/source-module path rel) :items))

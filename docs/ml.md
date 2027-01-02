@@ -1,22 +1,24 @@
 # Tensors and machine learning
 
-Start with [five runnable ML tutorials](ml-tutorials.md). Learn a
+Read the [Bender ML Book](b2l.md) or start with
+[five runnable ML tutorials](ml-tutorials.md). Learn a
 temperature conversion from five readings, check the gradient numerically,
 then use cross-entropy and Adam to train a two-layer classifier.
 
-Import the registered library names `bender.math.linalg` and `bender.ml`:
+Use `bender.math.linalg` for tensors of any rank, including matrices
+(rank two). Choose `bender.ml` for classical models and `bender.dl`
+for neural networks. Import only what the example uses:
 
 ```bender
 (import bender.math.linalg :as la)
-(import bender.ml :as ml)
+(import bender.dl :as dl)
 
 (def a (la/from-array [1 -2 -3 4] 2 2 :dtype :f32))
 (def p (la/matmul a (la/eye 2 :dtype :f32)))
-(la/to-array (ml/relu p))  # => @[1 0 0 4]
+(la/to-array (dl/relu p))  # => @[1 0 0 4]
 ```
 
-These AI-authored namespace modules point to the existing engine, not
-separate implementations. Existing unimported `linalg/` and `ml/` names
+The libraries share the existing tensor engine. Unimported `linalg/` and `ml/` names
 still work. New code should use explicit imports; `:as` chooses the call-site
 prefix. Use `bender -m "$PWD/lib" script.ben` from the repository or import
 directly after a normal Make or Meson install.
@@ -25,7 +27,9 @@ directly after a normal Make or Meson install.
 |---|---|
 | `bender.math.linalg` | Tensors, algebra, graph evaluation and differentiation, and device selection for those operations. |
 | `bender.math.*` | Space for other math libraries. This change does not add an umbrella module. |
-| `bender.ml` | Model operations, losses, parameter-tree gradients, optimizers, training, and ML-specific data and reporting helpers. |
+| `bender.ml` | Preprocessing, regression and metrics. Earlier neural operations remain available for compatibility. |
+| `bender.dl` | Neural layers, losses, parameter-tree gradients, optimizers and training. |
+| `bender.dl.tardigrad` | Inspect scalar graphs or take a tensor descent step using the existing differentiation engine. |
 
 ## Where the work runs
 
@@ -38,7 +42,7 @@ directly after a normal Make or Meson install.
   and [MPS](internals/mps-f32-backend.md) contracts.
 - **ANE:** `la/ane-info` and `la/ane-matmul` expose an opt-in
   [private prototype](internals/linalg-ane-prototype.md), not a generally
-  supported tensor device. `ml/compile-step` also has an experimental
+  supported tensor device. `dl/compile-step` also has an experimental
   `:ane-hybrid` policy; state and non-projection work stay on CPU. A successful
   private call is not proof of physical ANE execution.
 - **CUDA:** Capability metadata only; there is no CUDA execution backend yet.
