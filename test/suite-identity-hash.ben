@@ -1,0 +1,30 @@
+# Table capacities are powers of two. Check the bits that used to
+# reproduce pointer alignment on 32-bit VMs without allocating a huge
+# table or depending on a wall clock. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn check-keys [kind make-key]
+  (def sectors @[0 0 0 0])
+  (def keys-by-id @[])
+  (def ids @{})
+  (for i 0 2048
+    (def k (make-key))
+    (array/push keys-by-id k)
+    (put ids k i)
+    (def sector (band (brshift (hash k) 16) 3))
+    (put sectors sector (inc (sectors sector))))
+  (assert (= 2048 (length ids)) kind)
+  (assert (all |(>= $ 128) sectors)
+          (string/format "%s identity hash bits 16..17: %q" kind sectors))
+  (gccollect)
+  (var good true)
+  (eachp [i k] keys-by-id
+    (unless (= i (get ids k)) (set good false))
+    (put ids k nil))
+  (assert good kind)
+  (assert (empty? ids) kind))
+
+(check-keys "fiber" (fn [] (fiber/new (fn [] nil))))
+(check-keys "array" (fn [] @[]))
+(end-suite)

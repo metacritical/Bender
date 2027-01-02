@@ -888,6 +888,31 @@ GPT-6.3 Astra. They leave production WPO defaults unchanged.
 
 ### ARM32 Linux under QEMU
 
+The VM now applies the existing 64-bit mixer to a zero-extended pointer
+on narrow targets. The previous 16-bit rotation moved alignment zeros
+into bits 16–18 for eight-byte-aligned fiber keys. At 160,000 live keys
+per lane, the 524,288-bucket active-task table consequently had only
+65,536 possible initial buckets. Linear probing then made insertion
+and removal expensive even with plenty of empty space.
+
+This changes process-local identity hashes and can change iteration
+order for those keys on 32-bit builds. It preserves equality, the
+64-bit calculation, numeric and string hashes and custom abstract
+hashes. The [regression](../../test/suite-identity-hash.ben) checks
+the affected bits and lookup after collection. For the full density
+check allow at least 3 GB of headroom and leave `BENDER_SKIP_DENSITY`
+unset. After the clean build below, run:
+
+```sh
+BENDER_NO_PROFILE=1 $SUBRUN build/bender --no-jit test/suite-identity-hash.ben
+BENDER_NO_PROFILE=1 BENDER_STOP_TRACE=1 timeout 2100 $SUBRUN build/bender test/suite-lanes.ben
+```
+
+The lane test still submits 640,000 processes, requires `lanes-stop`
+within 60 seconds, and checks a restart and round trip. The restart
+deadline is 180 seconds under recognized ARM32 emulation and 30 seconds
+natively. The hash change and regression are AI-authored by OpenAI GPT-6.3 Astra.
+
 `start-suite` forwards the `-L` root from `SUBRUN` to nested binfmt
 processes unless `QEMU_LD_PREFIX` is already set. A recognized
 `qemu-arm` or `qemu-arm-static` command on ARM Linux also gives tiny

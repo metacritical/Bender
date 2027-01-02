@@ -385,18 +385,17 @@ BENDER_HOT int32_t bender_hash(Bender x) {
             }
         }
         /* fallthrough */
-        default:
-            if (sizeof(double) == sizeof(void *)) {
-                /* Assuming 8 byte pointer (8 byte aligned) */
-                uint64_t i = murmur64(bender_u64(x));
-                hash = (int32_t)(i >> 32);
-            } else {
-                /* Assuming 4 byte pointer (or smaller) */
-                uintptr_t diff = (uintptr_t) bender_unwrap_pointer(x);
-                uint32_t hilo = (uint32_t) diff * 2654435769u;
-                hash = (int32_t)((hilo << 16) | (hilo >> 16));
-            }
+        default: {
+            /* Mix the full address before masking into a table. Rotating a
+             * 32-bit product by 16 put pointer alignment zeros in bits 16..18,
+             * clustering large sets of fiber keys. On narrow targets use only
+             * the pointer, never the unused bytes of a tagged union.
+             * AI-authored by OpenAI GPT-6.3 Astra. */
+            uint64_t bits = sizeof(double) == sizeof(void *)
+                            ? bender_u64(x) : (uint64_t)(uintptr_t)bender_unwrap_pointer(x);
+            hash = (int32_t)(murmur64(bits) >> 32);
             break;
+        }
     }
     return hash;
 }
