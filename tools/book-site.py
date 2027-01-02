@@ -112,10 +112,16 @@ def notebook(body, number, filename):
                       'Random streams and timings can differ from the Python examples.</p>')
             if requires_fashion:
                 panel += ('<p>Save <a download href="fashion.bin">fashion.bin</a> beside the program. '
-                          'This offline example uses 100 training and 100 validation images per class. '
+                          'The file contains 100 training and 100 validation images per class. '
                           'Its scores apply only to this sample. '
                           '<a href="https://github.com/zalandoresearch/fashion-mnist">Fashion-MNIST</a> '
                           '© 2017 Zalando SE · <a href="FASHION-LICENSE">MIT license</a>.</p>')
+            if number.startswith("7."):
+                n = re.search(r'fashion-small "fashion.bin" (\d+)', source)[1]
+                panel += (f'<p>This CPU experiment averages 4×4 blocks to make 7×7 images. It uses '
+                          f'{n} training images and {n} validation images total. These short runs '
+                          'illustrate how the blocks work. Use the full training protocol in the '
+                          'Python panel for architecture comparisons.</p>')
             if number == "4.7":
                 panel += ('<p>The offline output uses generated demonstration rows. To run on the '
                           'competition data, place both D2L files in your working directory: '

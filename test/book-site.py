@@ -59,7 +59,7 @@ for page in site.glob("*.html"):
         coverage.feed(text)
         assert not coverage.panels
         print(f"{page.stem}: {coverage.paired} paired Python blocks, {coverage.remaining} unpaired")
-        if int(page.stem[-2:]) <= 6:
+        if int(page.stem[-2:]) <= 7:
             assert coverage.remaining == 0, page
         chapters += 1
         assert len(anchors) == len(ids[page.name]), page
@@ -83,7 +83,10 @@ for origin, name, frag in links:
     assert (site / name).is_file(), (origin, name)
     assert not frag or frag in ids[name], (origin, name, frag)
 assert counts == [287, 6554, 232], counts
-assert (chapters, examples) == (30, 712), (chapters, examples)
+assert (chapters, examples) == (30, 813), (chapters, examples)
+modern = (site / "g-b2l-07.html").read_text()
+for section, cells in enumerate([7, 17, 10, 18, 13, 11, 9, 16], 1):
+    assert modern.count(f'id="example-7-{section}-notebook-') == 2 * cells
 vision = (site / "g-b2l-06.html").read_text()
 for section, cells in enumerate([11, 5, 7, 11, 11], 2):
     assert vision.count(f'id="example-6-{section}-notebook-') == 2 * cells
@@ -112,4 +115,4 @@ assert all(x in chapter for x in ["3.285714", "556.421104", "76128.710455", "4 c
 assert len(figures) == 1778
 for chapter, stem in [(1, "b2l-1.4-loss-tangent"), (10, "positions"), (19, "review-lengths"), (30, "ratings")]:
     assert f'src="{stem}.svg"' in (site / f"g-b2l-{chapter:02}.html").read_text(encoding="utf8")
-print("Verified 287 readings, 6,554 original Python blocks, 232 pairs, 482 notebook cells including preface, 1,778 figures and", len(links), "links")
+print("Verified 287 readings, 6,554 original Python blocks, 232 pairs, 583 notebook cells including preface, 1,778 figures and", len(links), "links")

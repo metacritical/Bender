@@ -1,0 +1,300 @@
+# Square NHWC images, stored as one matrix row per pixel. Reverse passes
+# scatter overlapping patches by addition. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+(import ../ml/classification :as cls)
+
+(defn- transform [f x] (la/from-array (mapv f (la/to-array x)) #@(la/shape x)))
+(defn- sum-rows [x] (la/matmul (la/ones 1 (first (la/shape x))) x))
+(defn- average [x] (la/div (sum-rows x) (first (la/shape x))))
+(defn- square [x] (la/mul x x))
+
+(defn- offsets [side out k stride pad]
+  (def ids @[])
+  (for i 0 out (for j 0 out
+    (for r 0 k (for c 0 k
+      (def y (- (+ (* i stride) r) pad))
+      (def x (- (+ (* j stride) c) pad))
+      (array/push ids (if (and (<= 0 y) (< y side) (<= 0 x) (< x side))
+                        (+ (* y side) x) -1))))))
+  (vec ids))
+
+(defn- gather [x ids pixels width]
+  (def [rows d] (la/shape x))
+  (def src (la/to-array x))
+  (def buf @[])
+  (for i 0 (div rows pixels)
+    (each id ids
+      (if (neg? id)
+        (repeat d (array/push buf 0))
+        (let [base (* (+ (* i pixels) id) d)]
+          (for j 0 d (array/push buf (src (+ base j))))))))
+  (la/from-array buf (div (length buf) width) width))
+
+(defn- scatter [dy ids pixels rows d]
+  (def src (la/to-array dy))
+  (def out (array/new-filled (* rows d) 0))
+  (var offset 0)
+  (for i 0 (div rows pixels)
+    (each id ids
+      (unless (neg? id)
+        (def base (* (+ (* i pixels) id) d))
+        (for j 0 d
+          (def idx (+ base j))
+          (put out idx (+ (out idx) (src (+ offset j))))))
+      (+= offset d)))
+  (la/from-array out rows d))
+
+(defn- affine [x op weights grads]
+  (def [idx b] (op :indices))
+  (def w (weights idx))
+  (def ids (op :ids))
+  (def pixels (op :pixels))
+  (def [n d] (la/shape x))
+  (def p (if ids (gather x ids pixels (first (la/shape w))) x))
+  [(la/add (la/matmul p w) (weights b))
+   (fn [dy]
+     (put grads idx (la/matmul (la/t p) dy))
+     (put grads b (sum-rows dy))
+     (def dp (la/matmul dy (la/t w)))
+     (if ids (scatter dp ids pixels n d) dp))])
+
+(defn- normalize [x op weights grads stats training]
+  (def [gain bias] (op :indices))
+  (def layer? (= (op :kind) :layer))
+  (def rows (if layer? (la/t x) x))
+  (defn orient [a] (if layer? (la/t a) a))
+  (def id (op :state))
+  (def live (or training layer?))
+  (def mu (if live (average rows) ((stats id) 0)))
+  (def delta (la/sub rows mu))
+  (def variance (if live (average (square delta)) ((stats id) 1)))
+  (when (and training (not layer?))
+    (defn blend [a b] (la/add (la/mul 0.9 a) (la/mul 0.1 b)))
+    (put stats id (mapv blend (stats id) [mu variance])))
+  (def inv (transform |(/ 1 (math/sqrt (+ $ 1e-5))) variance))
+  (def z (la/mul delta inv))
+  [(la/add (la/mul (orient z) (weights gain)) (weights bias))
+   (fn [dy]
+     (put grads gain (sum-rows (la/mul dy (orient z))))
+     (put grads bias (sum-rows dy))
+     (def g (orient (la/mul dy (weights gain))))
+     (def dz (la/sub (la/sub g (average g)) (la/mul z (average (la/mul g z)))))
+     (orient (la/mul dz inv)))])
+
+(defn- activation [kind x]
+  (if (= kind :relu)
+    [(dl/relu x) (fn [dy] (la/mul dy (transform |(if (pos? $) 1 0) x)))]
+    (do
+      # Tanh approximation to GELU and its exact derivative.
+      (defn t [a] (math/tanh (* 0.79788456 (+ a (* 0.044715 a a a)))))
+      (defn slope [a]
+        (def v (t a))
+        (* 0.5 (+ 1 v (* a (- 1 (* v v)) 0.79788456 (+ 1 (* 0.134145 a a))))))
+      [(transform |(* 0.5 $ (+ 1 (t $))) x) (fn [dy] (la/mul dy (transform slope x)))])))
+
+(defn- pool [x op]
+  (def ids (op :ids))
+  (def k (op :size))
+  (def [rows d] (la/shape x))
+  (def patches (gather x ids (op :pixels) (* k d)))
+  (def src (la/to-array patches))
+  (def out @[])
+  (def winners @[])
+  (for i 0 (first (la/shape patches))
+    (for j 0 d
+      (def base (+ (* i k d) j))
+      (var best base)
+      (for r 1 k
+        (def ix (+ base (* r d)))
+        (when (> (src ix) (src best)) (set best ix)))
+      (array/push winners best)
+      (array/push out (src best))))
+  [(la/from-array out (div (length out) d) d)
+   (fn [dy]
+     (def buf (array/new-filled (length src) 0))
+     (def g (la/to-array dy))
+     (for i 0 (length winners) (put buf (winners i) (g i)))
+     (scatter (la/from-array buf (length buf)) ids (op :pixels) rows d))])
+
+(defn- global-mean [x pixels]
+  (def [n d] (la/shape x))
+  (def a (la/reshape x -1 pixels d))
+  (def flat (la/reshape (la/transpose a [0 2 1]) -1 pixels))
+  [(la/reshape (la/matmul flat (la/fill (/ 1 pixels) pixels 1)) -1 d)
+   (fn [dy]
+     (la/reshape (la/mul (la/reshape dy -1 1 d) (la/fill (/ 1 pixels) 1 pixels 1)) n d))])
+
+(defn- run [ops input params grads stats training]
+  (var x input)
+  (def tape @[])
+  (each op ops
+    (def kind (op :kind))
+    (defn branch [steps a] (run steps a params grads stats training))
+    (def [y back]
+      (case kind
+        :conv (affine x op params grads)
+        :batch (normalize x op params grads stats training)
+        :layer (normalize x op params grads stats training)
+        :max (pool x op)
+        :global (global-mean x (op :pixels))
+        :flatten (let [shape (la/shape x)]
+                   [(la/reshape x -1 (op :width)) (fn [dy] (la/reshape dy #@shape))])
+        :scale (let [s (op :value)] [(la/mul s x) (fn [dy] (la/mul s dy))])
+        :add (let [[a da] (branch (op :left) x) [b db] (branch (op :right) x)]
+               [(la/add a b) (fn [dy] (la/add (da dy) (db dy)))])
+        :concat (let [[a da] (branch (op :left) x) [b db] (branch (op :right) x)
+                      cut (last (la/shape a)) end (+ cut (last (la/shape b)))]
+                  [(la/hcat a b)
+                   (fn [dy] (la/add (da (la/slice dy :all [0 cut]))
+                                    (db (la/slice dy :all [cut end]))))])
+        :groups (let [paths (op :paths) d (op :width)
+                      outputs (mapv (fn [i] (branch (paths i) (la/slice x :all [(* i d) (* (inc i) d)])))
+                                    (range (length paths)))]
+                  [(la/hcat #@(mapv first outputs))
+                   (fn [dy]
+                     (la/hcat #@(mapv (fn [i] ((last (outputs i)) (la/slice dy :all [(* i d) (* (inc i) d)])))
+                                      (range (length paths)))))])
+        (activation kind x)))
+    (set x y)
+    (when training (array/push tape back)))
+  [x (fn [dy] (reduce (fn [g f] (f g)) dy (reverse tape)))])
+
+(defn network
+  "Compile a sequence of layer specifications for square images. Use
+  [:conv outputs kernel stride padding], [:max kernel stride], :relu,
+  :gelu, :batch, :layer, :global, :flatten, [:scale factor],
+  [:add left right], [:concat left right] or [:groups count steps].
+  A group preserves width. An empty branch is identity. Use a 1x1
+  convolution after :global or :flatten for a linear classifier.
+  Returns parameters, running statistics and the shape after each step."
+  [side channels steps seed]
+  (def rng (la/rng seed))
+  (def params @[])
+  (def stats @[])
+  (defn positive [v] (assert (and (int? v) (pos? v))))
+  (positive side)
+  (positive channels)
+  (defn pair [a b]
+    (def i (length params))
+    (array/push params a b)
+    [i (inc i)])
+  (defn plan [size width specs]
+    (var s size)
+    (var d width)
+    (def ops @[])
+    (each spec specs
+      (def kind (if (keyword? spec) spec (first spec)))
+      (def pixels (* s s))
+      (def op
+        (cond
+          (or (= kind :conv) (= kind :max))
+          (do
+            (def conv (= kind :conv))
+            (def [c k stride pad] (if conv (tuple/slice spec 1) [d (spec 1) (spec 2) 0]))
+            (each v [c k stride] (positive v))
+            (assert (and (int? pad) (>= pad 0) (>= (+ s pad pad) k)))
+            (def out (inc (div (- (+ s pad pad) k) stride)))
+            (def ids (when (or (not conv) (not= [k stride pad] [1 1 0]))
+                       (offsets s out k stride pad)))
+            (def fan (* k k d))
+            (set s out)
+            (set d c)
+            (if conv
+              {:ids ids :pixels pixels
+               :indices (pair (la/mul (math/sqrt (/ 2 fan)) (la/randn fan c :rng rng)) (la/zeros 1 c))}
+              {:ids ids :pixels pixels :size (* k k)}))
+          (or (= kind :batch) (= kind :layer))
+          (let [id (length stats)]
+            (when (= kind :batch) (array/push stats [(la/zeros 1 d) (la/ones 1 d)]))
+            {:indices (pair (la/ones 1 d) (la/zeros 1 d)) :state id})
+          (or (= kind :add) (= kind :concat))
+          (let [[a h u] (plan s d (spec 1)) [b w v] (plan s d (spec 2))]
+            (assert (and (= h w) (or (= kind :concat) (= u v))) "branch shape mismatch")
+            (set s h)
+            (set d (if (= kind :add) u (+ u v)))
+            {:left a :right b})
+          (= kind :groups)
+          (do
+            (def g (spec 1))
+            (positive g)
+            (assert (zero? (mod d g)))
+            (def chunk (/ d g))
+            (def paths (mapv (fn [_] (plan s chunk (spec 2))) (range g)))
+            (assert (= (last (first paths)) chunk))
+            (set s ((first paths) 1))
+            {:width chunk :paths (mapv first paths)})
+          (= kind :global) (do (set s 1) {:pixels pixels})
+          (= kind :flatten) (do (set d (* pixels d)) (set s 1) {:width d})
+          (= kind :scale) {:value (spec 1)}
+          (has-value? [:relu :gelu] kind) {}
+          (errorf "unknown CNN operation %v" spec)))
+      (array/push ops (assoc (assoc op :kind kind) :shape [s s d])))
+    [(vec ops) s d])
+  (def [ops s d] (plan side channels steps))
+  {:input [side side channels] :output [s s d] :ops ops :params (vec params) :stats (vec stats)})
+
+(defn- execute [model x training]
+  (def [s _ c] (model :input))
+  (assert (and (= 2 (la/ndim x)) (= (* s s c) (last (la/shape x)))
+               (= :cpu (la/device x)) (= :f64 (la/dtype x))) "expected flattened NHWC rows")
+  (def params (model :params))
+  (def grads (array/new-filled (length params) nil))
+  (def stats @[#@(model :stats)])
+  (def [y back] (run (model :ops) (la/reshape x -1 c) params grads stats training))
+  [y back grads (vec stats)])
+
+(defn forward
+  "Evaluate flattened NHWC image rows on CPU Float64 using saved statistics.
+  Returns a matrix with one row per output pixel, in batch order."
+  [model x]
+  (first (execute model x false)))
+
+(defn gradients
+  "Compute mean softmax cross-entropy gradients and updated running
+  statistics for a batch. Targets are probability rows, including soft
+  labels. The original model is unchanged."
+  [model x targets]
+  (def [y back grads stats] (execute model x true))
+  (assert (and (= 1 (first (model :output))) (deep= (la/shape y) (la/shape targets))))
+  (def g (la/div (la/sub (dl/softmax y) targets) (first (la/shape x))))
+  (def dx (back g))
+  {:grads (vec grads) :stats stats :scores y :input-gradient (la/reshape dx #@(la/shape x))})
+
+(defn step
+  "Return a new model after an SGD step, updating running statistics."
+  [model x targets rate]
+  (assert (>= rate 0))
+  (def result (gradients model x targets))
+  (def params (mapv (fn [w g] (la/sub w (la/mul rate g))) (model :params) (result :grads)))
+  (assoc (assoc model :params params) :stats (result :stats)))
+
+(defn accuracy
+  "Evaluate a classifier on [flattened NHWC rows, class IDs]."
+  [model [x y]]
+  (cls/accuracy (mapv cls/argmax (la/to-nested (forward model x))) y))
+
+(defn parameter-count
+  "Number of trainable scalars, excluding running statistics."
+  [model]
+  (reduce + 0 (mapv la/numel (model :params))))
+
+(defn cosine
+  "Learning rate function with a linear warmup followed by cosine decay."
+  [peak steps warmup]
+  (assert (and (>= peak 0) (<= 0 warmup) (< warmup steps)))
+  (fn [t]
+    (if (< t warmup) (* peak (/ t warmup))
+      (* 0.5 peak (+ 1 (math/cos (* math/pi (min 1 (/ (- t warmup) (- steps warmup))))))))))
+
+(defn fit
+  "Train on one small full batch for each step. The rate function takes
+  a zero-based step index. Return the model and validation accuracy curve."
+  [model [x labels] valid steps rate]
+  (def y (cls/one-hot labels (last (model :output))))
+  (var net model)
+  (def curve @[])
+  (for i 0 steps
+    (set net (step net x y (rate i)))
+    (array/push curve (accuracy net valid)))
+  [net (vec curve)])

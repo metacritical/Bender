@@ -1,0 +1,69 @@
+(import bender.dl.cnn :as cnn)
+(import bender.dl.mlp :as mlp)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(defn now [] (os/clock :monotonic))
+# %%
+(defn model [steps] (cnn/network 7 1 steps 9))
+(defn depthwise [c] [:groups c [[:conv 1 3 1 1]]])
+(def full (cnn/network 7 8 [[:conv 8 3 1 1]] 12))
+(def separate (cnn/network 7 8 [(depthwise 8) [:conv 8 1 1 0]] 12))
+(assert (= (full :output) (separate :output)))
+(pp (mapv cnn/parameter-count [full separate]))
+# %%
+(defn mobile-block [d c] [(depthwise d) :batch :relu [:conv c 1 1 0] :batch :relu])
+# %%
+(def stem [[:conv 4 3 2 1] :batch :relu])
+(def head [:global [:conv 10 1 1 0]])
+(def mobile (model [#@stem #@(mobile-block 4 6) #@(mobile-block 6 8) #@head]))
+# %%
+(pp [(mobile :output) (cnn/parameter-count mobile)])
+# %%
+(def dense (model [#@stem [:conv 6 3 1 1] :batch :relu [:conv 8 3 1 1] :batch :relu #@head]))
+(pp (cnn/parameter-count dense))
+# %%
+(defn macs [h d c k groups] (/ (* h h k k d c) groups))
+(defn costs [d c] [(macs 4 d c 3 1) (+ (macs 4 d d 3 d) (macs 4 d c 1 1))])
+(def common (+ (macs 4 1 4 3 1) (* 8 10)))
+(pp (mapv + [common common] (costs 4 6) (costs 6 8)))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 80))
+(each net [dense mobile]
+  (pp (last (cnn/fit net train valid 12 (cnn/cosine 0.3 12 1)))))
+# %%
+(defn millis [m]
+  (cnn/forward m (valid 0))
+  (def start (now))
+  (repeat 5 (cnn/forward m (valid 0)))
+  (* 200 (- (now) start)))
+(pp (mapv millis [dense mobile]))
+# %%
+# Squeeze over pixels and gate each feature channel with a learned MLP.
+(def se (mlp/network [8 2 8] (la/rng 17)))
+(defn excite [pixels]
+  (def n (first (la/shape pixels)))
+  (def means (la/matmul (la/fill (/ 1 n) 1 n) pixels))
+  (def logits (la/to-array (mlp/forward se means)))
+  (la/mul pixels (la/tensor (mapv |(/ 1 (+ 1 (math/exp (- $)))) logits))))
+(def x (la/randn 49 8 :rng (la/rng 16)))
+(pp (la/shape (excite x)))
+# %%
+# Combine identity, pointwise, and spatial paths for inference.
+(def rep (cnn/network 7 8 [[:add [] [[:add [[:conv 8 1 1 0] :batch]
+                                           [[:conv 8 3 1 1] :batch]]]]] 7))
+(defn as-image [x] (la/reshape x 1 392))
+# %%
+(defn fuse-bn [[w b gain bias] [mean variance]]
+  (def sd (la/tensor (mapv |(math/sqrt (+ 1e-5 $)) (la/to-array variance))))
+  (def scale (la/div gain sd))
+  [(la/mul w scale) (la/add bias (la/mul scale (la/sub b mean)))])
+# %%
+(def params (rep :params))
+(def [a b] (fuse-bn (take 4 params) ((rep :stats) 0)))
+(def [u v] (fuse-bn (tuple/slice params 4) ((rep :stats) 1)))
+(def empty (la/zeros 32 8))
+(def w (la/add u (la/vcat empty (la/add (la/eye 8) a) empty)))
+(def fused (assoc full :params [w (la/add b v)]))
+(def diff (la/sub (cnn/forward rep (as-image x)) (cnn/forward fused (as-image x))))
+(pp (reduce max 0 (mapv math/abs (la/to-array diff))))
+(assert (< (la/std diff) 1e-10))

@@ -25,6 +25,18 @@
     [(la/from-array pixels 1000 784) y])
   [(read-set 0) (read-set 1000)])
 
+(defn fashion-small
+  "Take n images per split from fashion.bin. Average each 4 by 4 block
+  to one pixel, returning flattened 7 by 7 images. The prefix of the
+  shuffled sample need not be class balanced."
+  [path n]
+  (assert (and (int? n) (<= 1 n 1000)))
+  (defn shrink [[x y]]
+    (def blocks (la/reshape (la/slice x [0 n]) n 7 4 7 4))
+    (def rows (la/reshape (la/transpose blocks [0 1 3 2 4]) -1 16))
+    [(la/reshape (la/matmul rows (la/fill (/ 1 16) 16 1)) n 49) (take n y)])
+  (mapv shrink (fashion path)))
+
 (defn argmax
   "Index of the first maximum."
   [row]

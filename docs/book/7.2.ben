@@ -1,0 +1,51 @@
+(import bender.dl.cnn :as cnn)
+(import bender.ml.classification :as cls)
+(defn vgg-block [n c]
+  [#@(vec (mapcat (fn [_] [[:conv c 3 1 1] :relu]) (range n))) [:max 2 2]])
+# %%
+(def body [#@(vgg-block 1 4) #@(vgg-block 2 8)])
+(defn model [steps] (cnn/network 7 1 steps 23))
+(def dense [:flatten [:conv 16 1 1 0] :relu [:conv 10 1 1 0]])
+(def vgg (model [#@body #@dense]))
+# %%
+(defn summary [net] (pp [(cnn/parameter-count net) (mapv |($ :shape) (net :ops))]))
+(summary vgg)
+# %%
+(def rate (cnn/cosine 0.1 10 1))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 80))
+(defn evaluate [net] (last (cnn/fit net train valid 10 rate)))
+(def vgg-curve (evaluate vgg))
+# %%
+(defn nin-block [c] [[:conv c 3 1 1] :relu [:conv c 1 1 0] :relu [:conv c 1 1 0] :relu])
+# %%
+(def nin (model [#@(nin-block 4) [:max 2 2] #@(nin-block 8) [:conv 10 1 1 0] :global]))
+# %%
+(summary nin)
+# %%
+(def nin-curve (evaluate nin))
+# %%
+(def pooled [:global [:conv 10 1 1 0]])
+# %%
+# Keep a 3x3 grid at the head so spatial averaging changes the parameter count.
+(def trunk (vgg-block 2 6))
+(each head [dense pooled]
+  (def m (model [#@trunk #@head]))
+  (pp [(cnn/parameter-count m) (last (evaluate m))]))
+# %%
+# Each path sees the same input. Bottlenecks reduce width before spatial
+# filtering. The fourth branch uses a projection at this resolution.
+(defn inception [a b c d]
+  [:concat
+   [[:concat [[:conv a 1 1 0] :relu] [[:conv 2 1 1 0] :relu [:conv b 3 1 1] :relu]]]
+   [[:concat [[:conv 2 1 1 0] :relu [:conv c 5 1 2] :relu] [[:conv d 1 1 0] :relu]]]])
+# %%
+(def stages [(inception 2 4 1 1) (inception 3 4 3 2)])
+# %%
+(def google (model [[:conv 4 3 2 1] :relu #@stages #@pooled]))
+# %%
+(summary google)
+# %%
+(def google-curve (evaluate google))
+# %%
+(pp {:vgg (last vgg-curve) :nin (last nin-curve) :inception (last google-curve)})

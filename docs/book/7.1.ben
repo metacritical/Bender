@@ -1,0 +1,32 @@
+(import bender.dl.cnn :as cnn)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+# Five convolutions, two max pools and two hidden dense layers. At 7x7
+# resolution we reduce the first stride and omit the third pool and dropout.
+(def alex [[:conv 6 3 1 1] :relu [:max 2 2] [:conv 8 3 1 1] :relu
+           [:max 2 1] [:conv 10 3 1 1] :relu [:conv 10 3 1 1] :relu
+           [:conv 8 3 1 1] :relu :flatten [:conv 32 1 1 0] :relu
+           [:conv 16 1 1 0] :relu [:conv 10 1 1 0]])
+# %%
+(def net (cnn/network 7 1 alex 4))
+(pp (mapv |($ :shape) (net :ops)))
+# %%
+(def steps 15)
+(def rate (cnn/cosine 0.05 steps 2))
+(pp (mapv rate (range (inc steps))))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 100))
+(defn train-model [model] (cnn/fit model train valid steps rate))
+# %%
+(defn kernels [model]
+  (def weights (la/t (first (model :params))))
+  (la/hcat #@(mapv |(la/reshape (la/slice weights $) 3 3) (range 6))))
+(def before (kernels net))
+# %%
+(def [trained curve] (train-model net))
+(pp curve)
+# %%
+(def change (la/sub (kernels trained) before))
+(pp (la/std change))
+(spit "learned.svg" (plot/heatmap (la/to-nested change) :title "First-layer weight changes"))

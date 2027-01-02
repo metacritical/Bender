@@ -1,0 +1,40 @@
+(import bender.dl.cnn :as cnn)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.dl :as dl)
+# %%
+# Per-pixel channel normalization. Use a fixed residual scale for this run.
+(defn block [d]
+  [:add [] [[:groups d [[:conv 1 7 1 3]]] :layer
+            [:conv (* 4 d) 1 1 0] :gelu [:conv d 1 1 0] [:scale 0.1]]])
+# %%
+(def patch [[:conv 4 2 2 0] :layer])
+(def head [:global :layer [:conv 10 1 1 0]])
+(defn build [stem body] (cnn/network 7 1 [#@stem body body #@head] 3))
+(def next-net (build patch (block 4)))
+# %%
+(pp (la/shape (cnn/forward next-net (la/zeros 2 49))))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 64))
+(defn evaluate [initial]
+  (def rate (cnn/cosine 0.01 12 1))
+  (def labels (la/add (la/mul 0.9 (cls/one-hot (train 1) 10)) 0.01))
+  (var model initial)
+  (var opt (dl/adam-init (initial :params)))
+  (for i 0 12
+    (def g (cnn/gradients model (train 0) labels))
+    (def lr (rate i))
+    (def updated (dl/adam-step opt (g :grads) {:lr lr :beta1 0.9 :beta2 0.999 :eps 1e-8}))
+    (defn decay [w old] (la/sub w (la/mul (* 0.01 lr) old)))
+    (set opt (assoc updated :params (mapv decay (updated :params) (opt :params))))
+    (set model (assoc (assoc model :stats (g :stats)) :params (opt :params))))
+  [(cnn/parameter-count model) (cnn/accuracy model valid)])
+# %%
+(def stem [[:conv 4 3 2 1] :batch :relu])
+(def residual [:add [] [[:conv 4 3 1 1] :batch :relu [:conv 4 3 1 1] :batch]])
+# %%
+(def roadmap [(build stem residual) (build patch residual) (build stem (block 4)) next-net])
+# %%
+(def results (mapv evaluate roadmap))
+# %%
+(each row (mapv tuple ["Residual" "Patch stem" "Modern block" "Both"] results) (pp row))

@@ -1,0 +1,71 @@
+(import bender.dl.cnn :as cnn)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+(defn bottleneck [c stride]
+  (def skip (if (= stride 1) [] [[:conv c 1 stride 0] :batch]))
+  [[:add skip [[:conv c 1 1 0] :batch :relu
+               [:groups (/ c 2) [[:conv 2 3 stride 1]]] :batch :relu
+               [:conv c 1 1 0] :batch]] :relu])
+# %%
+(defn stage [[depth c]]
+  (vec (mapcat |(bottleneck c (if (zero? $) 2 1)) (range depth))))
+# %%
+(defn build [arch]
+  (cnn/network 7 1 [[:conv 4 3 2 1] :batch :relu
+                    #@(vec (mapcat stage arch)) :global [:conv 10 1 1 0]] 9))
+# %%
+(def rate (cnn/cosine 0.2 8 1))
+# %%
+# Group width two; the stem halves the resolution, rounding up.
+(defn macs [arch]
+  (var r 4)
+  (var d 4)
+  (var total (* r r 9 d))
+  (each [depth c] arch
+    (+= total (* r r d c))
+    (set r (math/ceil (/ r 2)))
+    (+= total (* r r (+ (* d c) (* c c (dec (* 2 depth))) (* 18 c depth))))
+    (set d c))
+  (+ total (* d 10)))
+# %%
+(def rng (math/rng 3))
+(def candidates @[])
+(for a 1 6 (for b 1 6 (for i 1 4 (for j 1 4
+  (def arch [[i (* 2 a)] [j (* 2 b)]])
+  (when (and (not= a b) (<= 2800 (macs arch) 4200))
+    (array/push candidates arch))))))
+(defn sample [increasing]
+  (def pool (filterv |(= increasing (< (last (first $)) (last (last $)))) candidates))
+  (pool (math/rng-int rng (length pool))))
+(each flag [true false] (def arch (sample flag)) (pp [arch (macs arch)]))
+# %%
+(defn population [flag train valid]
+  (mapv (fn [_]
+          (def m (build (sample flag)))
+          (- 1 (last (last (cnn/fit m train valid 8 rate))))) (range 5)))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 60))
+(def errors [(population true train valid) (population false train valid)])
+# %%
+(def grid (mapv |(/ $ 100) (range 101)))
+(defn ecdf [xs] (mapv (fn [x] (/ (length (filterv |(<= $ x) xs)) (length xs))) grid))
+(spit "population.svg" (plot/line grid (mapv ecdf errors) :legend ["Increasing" "Decreasing"]
+                                 :xlabel "Error" :ylabel "Fraction at or below"))
+# %%
+(def regnet (build [[4 4] [6 10]]))
+# %%
+(pp (mapv |($ :shape) (regnet :ops)))
+# %%
+(defn evaluate [m] (last (last (cnn/fit m train valid 8 rate))))
+(def acc (evaluate regnet))
+# %%
+(pp [(cnn/parameter-count regnet) acc])
+# %%
+(defn plain-stage [c]
+  (defn path [s] [[:conv c 3 s 1] :batch :relu [:conv c 3 1 1] :batch])
+  [[:add [[:conv c 1 2 0]] (path 2)] :relu [:add [] (path 1)] :relu])
+# %%
+(def residual (cnn/network 7 1 [[:conv 4 3 2 1] :batch :relu #@(plain-stage 4)
+                  #@(plain-stage 8) :global [:conv 10 1 1 0]] 9))
+# %%
+(pp [(cnn/parameter-count residual) (evaluate residual)])

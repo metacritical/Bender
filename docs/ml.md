@@ -53,6 +53,26 @@ zero padding in the denominator for `:mean`. Use concrete CPU Float64
 tensors and keep images small: overlapping windows repeat data in memory.
 See [Chapter 6](b2l-06.md) for the kernel gradient and a training example.
 
+For [Chapter 7](b2l-07.md), `bender.dl.cnn` takes one flattened image per
+row, with adjacent channels for each pixel (NHWC). The network stores
+trainable parameters separately from running statistics. For example:
+
+```bender
+(import bender.dl.cnn :as cnn)
+(import bender.ml.classification :as cls)
+(def [train valid] (cls/fashion-small "docs/book/fashion.bin" 80))
+(def m (cnn/network 7 1 [[:conv 3 3 2 1] :batch :relu :flatten [:conv 10 1 1 0]] 42))
+(def [trained curve] (cnn/fit m train valid 20 (cnn/cosine 0.5 20 2)))
+(pp curve)
+```
+
+Run this example from the repository root. The first convolution has
+three output channels, a 3×3 kernel, stride two and one zero on each edge.
+After flattening, a 1×1 convolution acts as a linear head. `cnn/gradients`
+returns input and parameter gradients, scores and new running statistics.
+`cnn/step` returns a new model. `cnn/forward` uses the saved statistics.
+These examples use square CPU Float64 inputs and full batches.
+
 ## Multilayer perceptrons
 
 `bender.dl.mlp` represents a network as a vector of weight and bias

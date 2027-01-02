@@ -1,0 +1,65 @@
+(import bender.dl.cnn :as cnn)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+(defn residual [d c stride]
+  (def skip (if (and (= d c) (= stride 1)) [] [[:conv c 1 stride 0]]))
+  [[:add skip [[:conv c 3 stride 1] :batch :relu [:conv c 3 1 1] :batch]] :relu])
+# %%
+(def X (la/randn 4 (* 3 8 8) :rng (la/rng 3)))
+(defn shape [steps]
+  (def net (cnn/network 8 3 steps 4))
+  (pp (la/shape (la/reshape (cnn/forward net X) 4 #@(net :output)))))
+(shape (residual 3 3 1))
+# %%
+(shape (residual 3 6 2))
+# %%
+(defn plain [c] [[:conv c 3 1 1] :batch :relu [:conv c 3 1 1] :batch :relu])
+# %%
+(def stem [[:conv 4 3 2 1] :batch :relu])
+(def head [:global [:conv 10 1 1 0]])
+(defn deep [block n]
+  (cnn/network 7 1 [#@stem #@(vec (mapcat (fn [_] block) (range n))) #@head] 6))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 50))
+(defn compare-net [model]
+  (var m model)
+  (def targets (cls/one-hot (train 1) 10))
+  (def losses @[])
+  (repeat 5
+    (def result (cnn/gradients m (train 0) targets))
+    (array/push losses (la/mean (la/tensor (cls/nll (la/to-nested (result :scores)) (train 1)))))
+    (set m (cnn/step m (train 0) targets 0.1)))
+  [losses (cnn/accuracy m valid)])
+(def histories (mapv compare-net [(deep (plain 4) 3) (deep (residual 4 4 1) 3)]))
+# %%
+(spit "skip.svg" (plot/line (range 1 6) (mapv first histories) :legend ["Plain" "Residual"]
+                            :xlabel "Epoch" :ylabel "Training loss"))
+# %%
+(pp (mapv |[(last (first $)) (last $)] histories))
+# %%
+(defn repeat-block [c n] (vec (mapcat (fn [_] (residual c c 1)) (range n))))
+# %%
+(defn stage [d c n]
+  [#@(residual d c (if (= d c) 1 2)) #@(repeat-block c (dec n))])
+# %%
+(defn build [stages] (cnn/network 7 1 [#@stem #@(vec (mapcat identity stages)) #@head] 4))
+# %%
+# Keep all eight blocks, with narrower stages for the small sample.
+(def resnet (build [(stage 4 4 2) (stage 4 6 2) (stage 6 8 2) (stage 8 10 2)]))
+# %%
+(pp (mapv |($ :shape) (resnet :ops)))
+# %%
+(def rate (cnn/cosine 0.03 8 1))
+# %%
+(def [model curve] (cnn/fit resnet train valid 8 rate))
+# %%
+(pp (last curve))
+# %%
+(defn grouped [c groups]
+  (def width (/ c groups))
+  [[:add [] [[:conv c 1 1 0] :batch :relu
+             [:groups groups [[:conv width 3 1 1]]] :batch :relu
+             [:conv c 1 1 0] :batch]] :relu])
+# %%
+(shape [[:conv 32 1 1 0] #@(grouped 32 16)])

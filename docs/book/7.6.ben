@@ -1,0 +1,71 @@
+(import bender.dl.cnn :as cnn)
+(import bender.dl :as dl)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(def rng (math/rng 13))
+# %%
+(defn smooth [y eps] (la/add (la/mul (- 1 eps) y) (/ eps (last (la/shape y)))))
+(def losses (cls/nll [[10 0 0] [10 0 0] [10 0 0]] [0 1 2]))
+(each eps [0 0.1]
+  (def target (smooth (cls/one-hot [0] 3) eps))
+  (pp (reduce + 0 (mapv * losses (la/to-array target)))))
+# %%
+(defn staircase [i] (cond (< i 2) (/ i 2) (< i 10) 1 (< i 16) 0.1 0.01))
+(pp (mapv staircase (range 20)))
+# %%
+# Beta(1,1) is uniform. Mix soft labels with exactly the same permutation.
+(defn blend [a b p] (la/add (la/mul p a) (la/mul (- 1 p) b)))
+(defn mixup [x y]
+  (def perm (reg/permutation rng (first (la/shape x))))
+  (def p (math/rng-uniform rng))
+  (defn mix [a] (blend a (la/tensor (mapv (la/to-nested a) perm)) p))
+  [(mix x) (mix y)])
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 100))
+(def labels (cls/one-hot (train 1) 10))
+(def mixed (mixup (train 0) labels))
+(pp (la/to-array (la/slice (mixed 1) 0)))
+# %%
+(defn drop-path [x p]
+  (assert (and (<= 0 p) (< p 1)))
+  (def n (first (la/shape x)))
+  (def mask (mapv (fn [_] (if (< (math/rng-uniform rng) p) 0 (/ 1 (- 1 p)))) (range n)))
+  (la/mul x (la/from-array mask n 1)))
+(pp (la/to-nested (drop-path (la/ones 5 3) 0.3)))
+# %%
+(defn ema [shadow params] (mapv (fn [a b] (blend a b 0.9)) shadow params))
+# %%
+(def model (cnn/network 7 1 [[:conv 6 3 2 1] :relu
+              [:add [] [[:conv 6 3 1 1] :relu [:conv 6 3 1 1]]]
+              :relu :flatten [:conv 10 1 1 0]] 20))
+# %%
+(defn classic [params velocity grads i]
+  (defn momentum [w v g] (la/add (la/mul 0.9 v) (la/add g (la/mul 5e-4 w))))
+  (def v (mapv momentum params velocity grads))
+  [(mapv (fn [w g] (la/sub w (la/mul (* 0.05 (staircase i)) g))) params v) v])
+(defn modern [state grads rate]
+  (def result (dl/adam-step state grads {:lr rate :beta1 0.9 :beta2 0.999 :eps 1e-8}))
+  (defn decay [w old] (la/sub w (la/mul (* rate 0.01) old)))
+  (assoc result :params (mapv decay (result :params) (state :params))))
+# %%
+(var base model)
+(var velocity (mapv |(la/mul 0 $) (base :params)))
+(for i 0 20
+  (def result (cnn/gradients base (train 0) labels))
+  (def [w v] (classic (base :params) velocity (result :grads) i))
+  (set base (assoc base :params w))
+  (set velocity v))
+(pp (cnn/accuracy base valid))
+# %%
+(var state (dl/adam-init (model :params)))
+(var shadow (model :params))
+(def rate (cnn/cosine 0.01 30 2))
+(for i 0 30
+  (def [x y] (mixup (train 0) (smooth labels 0.1)))
+  (def net (assoc model :params (state :params)))
+  (def result (cnn/gradients net x y))
+  (set state (modern state (result :grads) (rate i)))
+  (set shadow (ema shadow (state :params))))
+(pp [(cnn/accuracy (assoc model :params (state :params)) valid)
+     (cnn/accuracy (assoc model :params shadow) valid)])

@@ -1,0 +1,50 @@
+(import bender.dl.cnn :as cnn)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+# Each row is a pixel, each column a channel.
+(defn mean [x] (def n (first (la/shape x))) (la/matmul (la/fill (/ 1 n) 1 n) x))
+(defn batch-norm [x gamma beta]
+  (def centered (la/sub x (mean x)))
+  (def variance (mean (la/mul centered centered)))
+  (def sd (la/tensor (mapv |(math/sqrt (+ $ 1e-5)) (la/to-array variance))))
+  (la/add (la/mul gamma (la/div centered sd)) beta))
+# %%
+# :batch keeps running estimates for inference in the returned model.
+(def norm (cnn/network 1 6 [:batch] 3))
+(pp (mapv la/shape (first (norm :stats))))
+# %%
+(def X (la/add 2 (la/mul 3 (la/randn 512 6 :rng (la/rng 2)))))
+(def normalized (batch-norm X (la/ones 1 6) (la/zeros 1 6)))
+(pp [(la/mean normalized) (la/std normalized)])
+# %%
+(defn lenet [bn]
+  (def norm (if bn [:batch] []))
+  (cnn/network 7 1 [[:conv 4 3 1 1] #@norm :relu [:max 2 2]
+                    [:conv 6 3 1 1] #@norm :relu :flatten [:conv 10 1 1 0]] 4))
+# %%
+(def [train valid] (cls/fashion-small "fashion.bin" 60))
+(defn evaluate [bn lr] (last (cnn/fit (lenet bn) train valid 10 (cnn/cosine lr 10 1))))
+# %%
+(def curves [(evaluate false 0.1) (evaluate true 0.1)])
+# %%
+(spit "batch.svg" (plot/line (range 1 11) curves :legend ["Plain" "Batch norm"]
+                             :xlabel "Epoch" :ylabel "Validation accuracy"))
+# %%
+(pp (mapv last curves))
+# %%
+(def rates [0.01 0.03 0.1 0.3 1])
+(defn sweep [bn] (mapv |(last (evaluate bn $)) rates))
+(spit "rates.svg" (plot/line rates [(sweep false) (sweep true)] :legend ["Plain" "Batch norm"]
+                             :xlabel "Peak rate" :ylabel "Validation accuracy"))
+# %%
+# Group norm treats each example/group as an independent column.
+(defn group-norm [x groups]
+  (def [n c h w] (la/shape x))
+  (assert (zero? (mod c groups)))
+  (def columns (la/t (la/reshape x (* n groups) -1)))
+  (la/reshape (la/t (batch-norm columns 1 0)) n c h w))
+(def images (la/randn 32 16 8 8 :rng (la/rng 9)))
+(def G (group-norm images 4))
+(pp [(la/mean G) (la/std G)
+     (deep= (la/to-array (la/slice G 0)) (la/to-array (group-norm (la/slice images [0 1]) 4)))])

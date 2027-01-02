@@ -23,6 +23,7 @@
    ["bender.dl.tardigrad" "tg" nil "Scalar reverse-mode differentiation and tensor gradient descent."]
    ["bender.dl.mlp" "mlp" nil "Dense networks, inverted dropout and explicit backpropagation."]
    ["bender.dl.vision" "vision" nil "Image patches, multi-channel correlation, padding and pooling."]
+   ["bender.dl.cnn" "cnn" nil "Trainable CPU convolutional blocks, branches and normalization."]
    ["bender.ui" "ui" nil
     "Reserved and importable. No widgets, lifecycle, or renderer are implemented yet."]])
 
