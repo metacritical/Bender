@@ -328,4 +328,8 @@ the report. Leave `summarize` alone: it already takes the limit.
 3 and a local C toolchain in a temporary directory. It checks output and
 error behavior in source and production builds.
 
+**Next project:** the thermometer now reports raw sensor values. Learn
+their conversion to Celsius in [five machine learning tutorials](ml-tutorials.md),
+then train a network to flag readings outside a comfortable range.
+
 <!-- Tutorial and verification AI-authored by OpenAI GPT-6.3 Astra. -->

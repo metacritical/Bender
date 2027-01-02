@@ -273,6 +273,14 @@
               "g-clj-spec.html" "g-architecture.html" "g-compiler.html"]
   (assert (contains? ways marker) (string "tutorial: " marker)))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-ways-of-the-bender.html\""))
+(def ml-guide (string (slurp (string core-dir "/g-ml-tutorials.html"))))
+(each file ["tensors.ben" "gradient.ben" "regression.ben" "trends.ben" "alarms.ben"]
+  (assert (contains? ml-guide (string "href=\"" file "\"")) (string "ML download: " file))
+  (assert (= (string (slurp (string core-dir "/" file)))
+             (string (slurp (string "examples/ml/" file)))) file))
+(each page ["g-getting-started" "g-ml" "g-ways-of-the-bender"]
+  (assert (contains? (string (slurp (string core-dir "/" page ".html")))
+                     "href=\"g-ml-tutorials.html\"") page))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-getting-started.html\"")
         "guide .md links are rewritten")
 (let [map-page (string (slurp (string core-dir "/m-core.html")))]
@@ -696,7 +704,8 @@
       (assert (contains? text number) (string "current application comparison: " number))))
   (each marker ["Rust for breakfast. Tensors for lunch." "Clojure-inspired Lisp"
                 "href=\"g-benchmarks.html#main-inputs\">all five comparable main inputs</a>"
-                "href=\"g-ml.html\">Train models</a>" "native tensor kernels and automatic differentiation"
+                "href=\"g-ml-tutorials.html\">Train models</a>" "native tensor kernels and automatic differentiation"
+                "href=\"g-benchmarks.html#million-hop-trampoline-wave\"" "648.1 ms" "2,046.0 ms"
                 "Janet by Calvin Rose" "Pankaj Doharey"]
     (assert (contains? home marker) (string "homepage introduction and credits: " marker)))
   (assert (not (contains? home "A dynamic Lisp forked from Janet.")))

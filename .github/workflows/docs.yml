@@ -46,6 +46,10 @@ jobs:
           test -s build/site/index.html
           test -s build/site/g-benchmarks.html
           test -s build/site/g-ways-of-the-bender.html
+          test -s build/site/g-ml-tutorials.html
+          for program in tensors gradient regression trends alarms; do
+            cmp "examples/ml/$program.ben" "build/site/$program.ben"
+          done
           test -s build/site/applications-15a83767d.json
           test -s build/site/wave-3d85e8dc6-refresh.csv
           test -s build/site/wave-3d85e8dc6-game-fibers.csv

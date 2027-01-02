@@ -1,0 +1,20 @@
+# Classify the direction of a temperature change. AI-authored by OpenAI GPT-6.3 Astra.
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
+
+(def pairs (la/from-array [-1 1  1 -1  -2 -1  -1 -2] [1 4 2]))
+(def labels [[1 0 1 0]])
+(defn loss [w]
+  (ml/cross-entropy (ml/linear pairs w) labels :valid [[true true true true]]))
+
+(var w (la/zeros 2 2))
+(printf "initial loss=%.3f" (loss w))
+(for step 0 40
+  (def [_ grad] (ml/value-and-grad w loss))
+  (set w (la/sub w (la/mul 0.25 grad))))
+
+(def scores (ml/linear (la/from-array [1 2  2 1] [1 2 2]) w))
+(defn trend [i]
+  (if (> (la/at scores 0 i 1) (la/at scores 0 i 0)) "rising" "falling"))
+(assert (< (loss w) 0.1))
+(print (trend 0) ", " (trend 1))

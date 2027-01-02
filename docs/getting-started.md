@@ -294,6 +294,7 @@ definitions and `--source-url` to link each item to its source line. Run
 
 ## Next steps
 
+- [Five machine learning tutorials](ml-tutorials.md)
 - [Design principles](design-principles.md)
 - [Cheat sheet](bender-cheatsheet.md), [portable core](clj-core.md), and [tensors and ML](ml.md)
 - [Records](records.md) and [typed vectors](typed-vectors.md)

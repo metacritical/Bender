@@ -1,5 +1,9 @@
 # Tensors and machine learning
 
+Start with [five runnable ML tutorials](ml-tutorials.md). Learn a
+temperature conversion from five readings, check the gradient numerically,
+then use cross-entropy and Adam to train a two-layer classifier.
+
 Import the registered library names `bender.math.linalg` and `bender.ml`:
 
 ```bender

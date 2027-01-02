@@ -2,9 +2,14 @@
 
 <img src="assets/bender.png" alt="Bender Bending Rodríguez" width="168" align="right">
 
-**A dynamic Lisp for scripts, native applications and numerical computing.**
+**Rust for breakfast. Tensors for lunch.**
+
+Bender is a Clojure-inspired dynamic Lisp built on Janet. On an Apple
+M2 Pro it beat Rust on [five of five comparable main inputs](docs/benchmarks.md#main-inputs).
 Explore an idea in the REPL, check it against an executable specification,
-then compile the same `.ben` file to a standalone program.
+or [train a model](docs/ml-tutorials.md) with the bundled tensor kernels
+and automatic differentiation. Compile the same `.ben` file to a
+standalone program.
 
 The Bender compiler packs the REPL, bytecode VM, core image and runtime
 into one executable. See [how to measure it](docs/building.md#what-the-compiler-binary-contains)
@@ -15,6 +20,7 @@ and [three compilation routes](#compiler-architecture).
 [Documentation](https://selfdotsend.com/Bender/) ·
 [Getting started](docs/getting-started.md) ·
 [Ways of the Bender](docs/ways-of-the-bender.md) ·
+[ML tutorials](docs/ml-tutorials.md) ·
 [Cheat sheet](docs/bender-cheatsheet.md) ([PDF](docs/bender-cheatsheet.pdf)) ·
 [Compiler](docs/compiler.md) · [Architecture](docs/architecture.md#how-an-application-reaches-machine-code) ·
 [Benchmarks](docs/benchmarks.md)
@@ -58,7 +64,16 @@ build/bender build examples/quickstart/scores.ben -o build/scores
 ```
 
 Both runs print `16`. Start the REPL with `build/bender` and try `(doc map)`.
+Supported interactive terminals [highlight syntax as you type](docs/getting-started.md#terminal-editing).
 The checkout commands below use that same compiler.
+
+### Learn by building
+
+- [Ways of the Bender](https://selfdotsend.com/Bender/g-ways-of-the-bender.html):
+  turn hourly readings into a tested command-line program in twelve lessons.
+- [Five machine learning tutorials](https://selfdotsend.com/Bender/g-ml-tutorials.html):
+  calibrate a thermometer, check a derivative and train a two-layer network.
+  All five [example programs](examples/ml) run on the CPU with the included libraries.
 
 ### Install on macOS
 
@@ -132,6 +147,31 @@ This channel lives in one VM. Explore [actor mailboxes](examples/mailbox.ben),
 [parallel map](docs/parallel-map.md), [records](docs/records.md),
 [typed vectors](docs/typed-vectors.md) and [tensors and ML](docs/ml.md).
 
+### Train a model
+
+Each row below holds a sensor reading and a constant `1`. The two
+weights represent the slope and offset of a calibration line.
+
+```clojure
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
+
+(def rows (la/from-array [-2 1  0 1  2 1] 3 2))
+(def weights (la/from-array [2 3] 2 1))
+(pp (la/to-array (ml/linear rows weights)))  # @[-1 3 7]
+```
+
+To **learn** those weights from five observations, run:
+
+```sh
+build/bender examples/ml/regression.ben
+```
+
+The loss drops from `17.00` to `2.25` on the first update. After 24
+updates the model predicts `9.000` for a new reading of `3`.
+[Follow the gradient calculation](docs/ml-tutorials.md#gradients) or
+[train a classifier with Adam](docs/ml-tutorials.md#a-two-layer-network).
+
 ## Choose an execution mode
 
 | Command | What runs |
@@ -192,8 +232,25 @@ On an Apple M2 Pro, production Bender at `15a83767d` led Rust on **5/5
 comparable main inputs** and **3/5 small inputs**. Geometric mean process
 time was 27.55% and 24.23% lower respectively. Bender led Clang `-O2`
 on seven of seven at both sizes, taking 49.05% and 41.22% less time.
-Rust still led eleven of twelve in a separate high-load screen and
-won the million-hop wave. See the [tables, methods and exclusions](docs/benchmarks.md).
+Rust led eleven of twelve in a separate [high-load screen](docs/benchmarks.md#wider-workloads).
+
+The [million-hop trampoline wave](https://selfdotsend.com/Bender/g-benchmarks.html#million-hop-trampoline-wave)
+at `3d85e8dc6` measured how long it took to build a chain and pass one
+token through it. Medians in milliseconds over ten balanced rounds:
+
+| Runtime | Create chain | Handoff | In program | Launch to exit |
+|---|---:|---:|---:|---:|
+| Rust/Tokio | 208.0 | 419.0 | 627.0 | 648.1 |
+| Bender fibers, production WPO | 1,328.5 | 476.0 | 1,797.5 | 2,046.0 |
+| Bender fibers, native AOT | 1,346.0 | 521.5 | 1,867.5 | 2,089.8 |
+| Go | 1,444.5 | 561.0 | 1,982.0 | 2,027.9 |
+| Erlang | 1,535.5 | 1,431.5 | 2,994.0 | 3,138.4 |
+
+Each column has its own median. The WPO build accepted the training
+profile and ran the wave bodies as bytecode. See the [full results and methods](docs/benchmarks.md),
+[fiber trials](bench/results/wave-3d85e8dc6-game-fibers.csv),
+[separate actor trials](bench/results/wave-3d85e8dc6-game-actors.csv) and
+[Stage 2 research note](docs/compiler.md#future-stage-2-experiment-fiber-creation).
 
 ## Development
 
@@ -205,6 +262,7 @@ make NATIVE_EXECUTORS=1 test
 make NATIVE_EXECUTORS=1 test-spec-permutation-parity
 make NATIVE_EXECUTORS=1 test-spec-modes
 make test-stage1-report
+make NATIVE_EXECUTORS=1 test-ways
 make NATIVE_EXECUTORS=1 test-bender-doc
 make NATIVE_EXECUTORS=1 docs
 ```

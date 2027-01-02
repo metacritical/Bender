@@ -163,6 +163,11 @@
   (def portrait (string docs "/../assets/bender.png"))
   (def data (array/slice (if (and core? (o :internals)) (bench/downloads docs) [])))
   (when core?
+    (each name ["tensors.ben" "gradient.ben" "regression.ben" "trends.ben" "alarms.ben"]
+      (def example (string "examples/ml/" name))
+      (def path (string docs "/../" example))
+      (when (= :file (os/stat path :mode))
+        (array/push data [example name (slurp path)])))
     (each name ["applications-15a83767d.json" "applications-e52cc71ea.json" "applications-163384f66.json"
                 "wave-3d85e8dc6-game-fibers.csv" "wave-3d85e8dc6-game-actors.csv"
                 "wave-3d85e8dc6-refresh.csv" "wave-3d85e8dc6-production.csv"]
