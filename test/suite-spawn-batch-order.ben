@@ -8,10 +8,9 @@
 # Runs in a child interpreter so BENDER_SPAWN_BATCH applies from startup.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-spawn-batch-order-" (os/getpid)))
-(os/mkdir tmp-iso)
-
-(def script (string (string tmp-iso "/bender-spawn-batch-order-") (os/getpid) ".ben"))
+(import ./gc-child :as child)
+(def tmp-iso (child/scratch "spawn-batch-order"))
+(def script (string tmp-iso "/driver.ben"))
 (spit script ```
 (proc/lanes-start 2)
 (def out (ev/thread-chan 4))
@@ -27,14 +26,7 @@
 (print got)
 (proc/lanes-stop)
 ```)
-(def outf (string script ".out"))
-(def code (os/execute ["/bin/sh" "-c"
-                       (string "env -u BENDER_LANES BENDER_SPAWN_BATCH=8 perl -e 'alarm 20; exec @ARGV' "
-                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-(def text (slurp outf))
-(os/rm script)
-(os/rm outf)
+(def [code text] (child/lane tmp-iso 20 [script] {"BENDER_SPAWN_BATCH" "8"}))
 (assert (= 0 code) (string "the child ran (" code "): " text))
-(assert (= "hello" (string/trim text)) (string "a send through a handle that left before its batch flushed is delivered (" (string/trim text) ")"))
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
+(assert (= "hello" text) (string "a send through a handle that left before its batch flushed is delivered (" text ")"))
 (end-suite)

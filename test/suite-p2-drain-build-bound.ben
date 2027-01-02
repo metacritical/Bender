@@ -13,10 +13,9 @@
 # built procs), not the burst size.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-drain-build-bound-" (os/getpid)))
-(os/mkdir tmp-iso)
-
-(def script (string (string tmp-iso "/bender-p2-drain-build-bound-") (os/getpid) ".ben"))
+(import ./gc-child :as child)
+(def tmp-iso (child/scratch "drain-build-bound"))
+(def script (string tmp-iso "/driver.ben"))
 (spit script ```
 (proc/lanes-start 1)
 (def ready (ev/thread-chan 1))
@@ -42,14 +41,7 @@
 (printf "%d %d" (l1 :runq-max) (l1 :procs-spawned))
 (proc/lanes-stop)
 ```)
-(def outf (string script ".out"))
-(def code (os/execute ["/bin/sh" "-c"
-                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 BENDER_SPAWN_BATCH=64 "
-                               "perl -e 'alarm 120; exec @ARGV' "
-                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-(def text (string/trim (slurp outf)))
-(os/rm script)
-(os/rm outf)
+(def [code text] (child/lane tmp-iso 120 [script] {"BENDER_SPAWN_BATCH" "64"}))
 (assert (= 0 code) (string "child exits cleanly (" code ")"))
 (def f (map scan-number (string/split " " text)))
 (assert (= 2 (length f)) (string "child reported (" text ")"))
@@ -59,5 +51,4 @@
   (assert (<= runq-max 12000)
           (string "the run queue stays near one drain's build bound during a batched burst (max "
                   runq-max ")")))
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
