@@ -1,0 +1,56 @@
+(import bender.dl.recurrence :as rec)
+(import bender.dl.optim :as opt)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(def rng (math/rng 4))
+(defn overwrite [strength rounds]
+  (def labels (mapv (fn [_] (math/rng-int rng 8)) (range (* 8 rounds))))
+  (def k (cls/one-hot (mapv |(mod $ 8) (range (* 8 rounds))) 8))
+  (def v (cls/one-hot labels 8))
+  (def a (array/new-filled (length labels) 1))
+  (def beta (when strength (array/new-filled (length labels) strength)))
+  (def state (last (rec/memory k k v a beta)))
+  (cls/accuracy (mapv cls/argmax (la/to-nested state)) (tuple/slice labels (- (length labels) 8))))
+# %%
+(defn delta [beta n] (/ (reduce + 0 (mapv (fn [_] (overwrite beta n)) (range 20))) 20))
+# %%
+(each rule [nil 0.5 1] (pp [rule (mapv |(delta rule $) [1 2 4 8])]))
+# %%
+# Within a chunk the writes solve a lower triangular system.
+(def stream (la/rng 7))
+(def k (la/div (la/randn 31 8 :rng stream) 3))
+(def v (la/randn 31 4 :rng stream))
+(def a (array/new-filled 31 0.95))
+(def beta (la/to-array (la/rand 31 :rng stream)))
+(def lower (la/mul (rec/decay-mask a) (la/matmul k (la/t k))))
+(pp (la/to-nested (la/slice lower [0 4] [0 4])))
+# %%
+(defn chunk [size] (rec/chunked-memory k k v a size beta))
+# %%
+(def sequential (rec/memory k k v a beta))
+# %%
+(each size [1 4 8 31] (pp [size (opt/norm (mapv la/sub sequential (chunk size)))]))
+# %%
+(defn gated [scale]
+  (def rates (mapv |(/ scale (inc (math/exp (- (reduce + 0 $))))) (la/to-nested k)))
+  (rec/chunked-memory k k v a 8 rates))
+(pp (opt/rms (first (gated 1))))
+# %%
+# Rebind half the keys; the others retain their first labels.
+(defn rebind [strength gap]
+  (def ids [#@(range 8) #@(array/new-filled gap 8) 0 1 2 3])
+  (def labels [#@(range 8) #@(array/new-filled gap 0) 4 5 6 7])
+  (def keys-in (cls/one-hot ids 9))
+  (def n (length ids))
+  (def state (last (rec/memory keys-in keys-in (cls/one-hot labels 8)
+                   (array/new-filled n 0.99) (when strength (array/new-filled n strength)))))
+  (mapv cls/argmax (la/to-nested state)))
+# %%
+(defn by-kind [pred]
+  (mapv |(cls/accuracy (tuple/slice pred $ (+ $ 4)) [4 5 6 7]) [0 4]))
+(each strength [nil 0.5 1] (pp [strength (by-kind (rebind strength 4))]))
+# %%
+# Allow gates above one, so the old component can change sign.
+(pp (opt/rms (first (gated 2))))
+# %%
+(each gap [1 4 16 64] (pp [gap (mapv |(by-kind (rebind $ gap)) [0.5 1 1.5])]))

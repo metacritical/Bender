@@ -124,6 +124,52 @@
     (+= i stride))
   (vec rows))
 
+(defn- overlap [xs ys n]
+  (def a (frequencies (windows xs n)))
+  (def b (frequencies (windows ys n)))
+  (reduce + 0 (mapv |(min (a $) (get b $ 0)) (keys a))))
+
+(defn- characters [s]
+  (def out @[])
+  (for i 0 (length s)
+    (def b (s i))
+    (when (and (not= b 32) (or (< b 128) (>= b 192)))
+      (def size (cond (< b 128) 1 (< b 224) 2 (< b 240) 3 4))
+      (array/push out (string/slice s i (+ i size)))))
+  (vec out))
+
+(defn chrf
+  "Character n-gram F-score on UTF-8 strings with spaces removed.
+  As in the book, unavailable orders contribute zero. Defaults: n=6, beta=2."
+  [prediction reference &opt n beta]
+  (default n 6)
+  (default beta 2)
+  (assert (and (int? n) (pos? n) (pos? beta)))
+  (def x (characters prediction))
+  (def y (characters reference))
+  (var precision 0)
+  (var recall 0)
+  (for j 0 (min n (length x) (length y))
+    (def hits (overlap x y (inc j)))
+    (+= precision (/ hits (* n (- (length x) j))))
+    (+= recall (/ hits (* n (- (length y) j)))))
+  (if (zero? precision) 0
+    (/ (* (inc (* beta beta)) precision recall) (+ (* beta beta precision) recall))))
+
+(defn bleu
+  "D2L's single-reference BLEU variant on space-separated words.
+  Clips n-gram counts and weights log precision by 2^(-n)."
+  [prediction reference k]
+  (assert (and (int? k) (pos? k)))
+  (when (zero? (length prediction)) (break 0))
+  (def x (string/split " " prediction))
+  (def y (string/split " " reference))
+  (def n (length x))
+  (var score (math/exp (min 0 (- 1 (/ (length y) n)))))
+  (for j 0 (min k n)
+    (set score (* score (math/pow (/ (overlap x y (inc j)) (- n j)) (math/pow 0.5 (inc j))))))
+  score)
+
 (defn- contexts [counts]
   (def result @{})
   (eachp [gram n] counts

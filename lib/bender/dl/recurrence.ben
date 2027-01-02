@@ -1,0 +1,165 @@
+# Affine scans and sequence memories. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+
+(defn prefixes
+  "Inclusive ordered scan by pair reduction and prefix expansion.
+  combine must be associative. This implementation evaluates each level
+  sequentially and preserves the order of noncommutative operands."
+  [combine xs]
+  (def n (length xs))
+  (when (< n 2) (break (vec xs)))
+  (def reduced (mapv |(combine (xs (dec $)) (xs $)) (range 1 n 2)))
+  (def sums (prefixes combine reduced))
+  (defn at [i]
+    (cond (zero? i) (first xs)
+          (odd? i) (sums (div i 2))
+          (combine (sums (dec (div i 2))) (xs i))))
+  (mapv at (range n)))
+
+(defn compose
+  "Compose affine scalar updates in chronological order."
+  [[a b] [c d]] [(* c a) (+ (* c b) d)])
+
+(defn scan
+  "Return scalar states h[t] = a[t] h[t-1] + b[t], starting at zero
+  by default. Optionally use the associative order of evaluation."
+  [a b &opt initial tree]
+  (default initial 0)
+  (assert (= (length a) (length b)))
+  (if tree
+    (mapv |(+ (* initial ($ 0)) ($ 1)) (prefixes compose (mapv tuple a b)))
+    (do
+      (var h initial)
+      (mapv (fn [x y] (set h (+ (* x h) y))) a b))))
+
+(defn adjoint
+  "Reverse a scan given one loss derivative per returned state.
+  Return [decay gradients, write gradients, initial-state derivative]."
+  [a b dy &opt initial]
+  (default initial 0)
+  (def states [initial #@(scan a b initial)])
+  (def n (length a))
+  (assert (= n (length dy)))
+  (def da (array/new-filled n 0))
+  (def db (array/new-filled n 0))
+  (var carry 0)
+  (each i (reverse (range n))
+    (+= carry (dy i))
+    (put db i carry)
+    (put da i (* carry (states i)))
+    (set carry (* carry (a i))))
+  [(vec da) (vec db) carry])
+
+(defn contributions
+  "Individual writes after decay to the final time. Handles resets."
+  [a b]
+  (assert (= (length a) (length b)))
+  (var retention 1)
+  (def out (array/new-filled (length a) 0))
+  (each i (reverse (range (length a)))
+    (put out i (* retention (b i)))
+    (set retention (* retention (a i))))
+  (vec out))
+
+(defn discretize
+  "Exact zero-order hold for a scalar continuous decay rate and time
+  interval dt. The input is constant over that interval."
+  [rate dt]
+  (assert (>= dt 0))
+  [(math/exp (* rate dt)) (if (zero? rate) dt (/ (math/expm1 (* rate dt)) rate))])
+
+(defn filter-sequence
+  "Apply a real diagonal state space model to scalar inputs. A state
+  has [rate input-gain output-gain]. Provide a nonnegative step size or
+  one size per input, and optionally a vector of initial states."
+  [model xs dt &opt initial]
+  (var h (or initial (array/new-filled (length model) 0)))
+  (assert (and (= (length model) (length h)) (or (number? dt) (= (length xs) (length dt)))))
+  (defn step [i]
+    (def interval (if (number? dt) dt (dt i)))
+    (defn advance [[rate gain _] previous]
+      (def [a b] (discretize rate interval))
+      (+ (* a previous) (* b gain (xs i))))
+    (set h (mapv advance model h))
+    (reduce + 0 (mapv * h (mapv last model))))
+  [(mapv step (range (length xs))) (vec h)])
+
+(defn convolve
+  "Causal convolution of two scalar sequences. Truncate to input length."
+  [kernel xs]
+  (defn at [i]
+    (reduce + 0 (mapv |(* (kernel $) (xs (- i $))) (range (min (inc i) (length kernel))))))
+  (mapv at (range (length xs))))
+
+(defn decay-mask
+  "Lower triangular products L[i,j] = a[j+1] ... a[i]."
+  [a]
+  (def n (length a))
+  (defn row [i]
+    (def xs (array/new-filled n 0))
+    (put xs i 1)
+    (each j (reverse (range i)) (put xs j (* (xs (inc j)) (a (inc j)))))
+    xs)
+  (la/tensor (mapv row (range n))))
+
+(defn- layout [q k v a beta state]
+  (def [n d] (la/shape q))
+  (def width (last (la/shape v)))
+  (assert (and (pos? n) (deep= (la/shape q) (la/shape k))
+               (= 2 (la/ndim q)) (= 2 (la/ndim v)) (= n (first (la/shape v)))
+               (= n (length a)) (or (nil? beta) (= n (length beta)))
+               (or (nil? state) (deep= (la/shape state) [d width]))))
+  (or state (la/zeros d width)))
+
+(defn memory
+  "Matrix recurrence on [time features] rows. Decay a [key value]
+  memory, add the outer product of key and value, then read with q.
+  With beta, write beta times the prediction error (delta rule) instead.
+  Returns [outputs final-state] for continuation."
+  [q k v a &opt beta initial]
+  (var state (layout q k v a beta initial))
+  (defn step [i]
+    (defn row [x] (la/slice x [i (inc i)]))
+    (def current-key (row k))
+    (set state (la/mul (a i) state))
+    (def write (if beta (la/mul (beta i) (la/sub (row v) (la/matmul current-key state))) (row v)))
+    (set state (la/add state (la/matmul (la/t current-key) write)))
+    (la/matmul (row q) state))
+  [(la/vcat #@(mapv step (range (length a)))) state])
+
+(defn- writes [k v beta prefix lower state]
+  # Solve the unit lower triangular system for corrected writes.
+  (def gram (la/to-nested (la/mul lower (la/matmul k (la/t k)))))
+  (def rhs (la/to-nested (la/sub v (la/mul prefix (la/matmul k state)))))
+  (def out @[])
+  (for i 0 (length beta)
+    (def row (rhs i))
+    (for j 0 i
+      (def coeff ((gram i) j))
+      (for c 0 (length row) (put row c (- (row c) (* coeff ((out j) c))))))
+    (array/push out (mapv |(* (beta i) $) row)))
+  (la/tensor out))
+
+(defn chunked-memory
+  "Chunked equivalent of memory. Each chunk uses a dense causal
+  product and an optional triangular solve. Partial final chunks work."
+  [q k v a size &opt beta initial]
+  (assert (and (int? size) (pos? size)))
+  (var state (layout q k v a beta initial))
+  (defn chunk [start]
+    (def end (min (length a) (+ start size)))
+    (def n (- end start))
+    (defn rows [x] (la/slice x [start end]))
+    (def keys-in (rows k))
+    (def queries (rows q))
+    (def rates (tuple/slice a start end))
+    (def lower (decay-mask rates))
+    (def products (prefixes * rates))
+    (def prefix (la/from-array products n 1))
+    (def u (if beta (writes keys-in (rows v) (tuple/slice beta start end) prefix lower state) (rows v)))
+    (def within (la/matmul (la/mul lower (la/matmul queries (la/t keys-in))) u))
+    (def prior (la/mul prefix (la/matmul queries state)))
+    (def tail (la/t (la/slice lower [(dec n) n])))
+    (set state (la/add (la/mul (last products) state) (la/matmul (la/t keys-in) (la/mul tail u))))
+    (la/add prior within))
+  [(la/vcat #@(mapv chunk (range 0 (length a) size))) state])

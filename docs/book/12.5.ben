@@ -1,0 +1,87 @@
+(import bender.dl.recurrence :as rec)
+(import bender.ml.regression :as reg)
+(import bender.ml.classification :as cls)
+(import bender.ml.text :as txt)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def rng (math/rng 13))
+(defn copy-example [_]
+  (def places (sorted (take 4 (reg/permutation rng 32))))
+  (def x (array/new-filled 32 0))
+  (each i places (put x i (inc (math/rng-int rng 4))))
+  [(vec x) (mapv x places)])
+(pp (copy-example 0))
+# %%
+# Learn a readout for each of four query positions. Use a bank of
+# exponential filters on each of the four one-hot symbol channels.
+(def data (mapv copy-example (range 160)))
+(defn channel [x j] (mapv |(if (= $ j) 1 0) x))
+# %%
+(defn evaluate [features]
+  (def train (take 120 data))
+  (def held (drop 120 data))
+  (def x (la/tensor (mapv |(features (first $)) train)))
+  (def test (la/tensor (mapv |(features (first $)) held)))
+  (defn score [j]
+    (defn target [example] (dec ((last example) j)))
+    (def model (cls/train [x (mapv target train)] 4 12 24 0.5 (math/rng 7)))
+    (def y (mapv cls/argmax (la/to-nested (cls/logits model test))))
+    (cls/accuracy y (mapv target held)))
+  (mapv score (range 4)))
+# %%
+(defn last-write [x] (mapv |(if (= $ (last (filterv pos? x))) 1 0) (range 1 5)))
+(pp [:last (evaluate last-write)])
+# %%
+(def a [0.9 0.4 0.8 0.6 0.3])
+(def b [1 0 2 -1 3])
+(def dy [1 1 1 1 1])
+(def [da db dh] (rec/adjoint a b dy))
+# %%
+(defn loss [rates] (reduce + 0 (rec/scan rates b)))
+(defn finite [i]
+  (defn shift [h] (loss (assoc a i (+ (a i) h))))
+  (/ (- (shift 1e-5) (shift -1e-5)) 2e-5))
+(pp (mapv - da (mapv finite (range 5))))
+# %%
+(defn coefficients [x rate selective]
+  (mapv |(if (and selective (zero? $)) 1 rate) x))
+# %%
+(defn features [x selective]
+  (seq [symbol :range [1 5] rate :in [0.1 0.5 0.8 0.97]]
+    (last (rec/scan (coefficients x rate selective) (channel x symbol)))))
+# %%
+# With a selective step size of zero the filler preserves the state.
+(defn selective-model [x]
+  (first (rec/filter-sequence [[-1 1 1] [-2 1 1]] x (mapv |(if (zero? $) 0 0.1) x))))
+(pp (selective-model (first (first data))))
+# %%
+(each flag [true false] (pp [flag (evaluate |(features $ flag))]))
+# %%
+(defn contributions [x flag] (rec/contributions (coefficients x 0.6 flag) x))
+# %%
+(def x (first (first data)))
+(pp [(reduce + 0 (contributions x false)) (last (rec/scan (coefficients x 0.6 false) x))])
+# %%
+(defn trace [flag] (mapv |(contributions (first $) flag) (take 16 data)))
+# %%
+(defn around [row]
+  (mapv |(tuple/slice row (max 0 (- $ 2)) (min 32 (+ $ 3))) (filterv |(pos? (row $)) (range 32))))
+(pp (around x))
+# %%
+(spit "writes.svg" (plot/heatmap [#@(trace false) #@(trace true)]
+                     :xlabel "Position" :ylabel "Fixed then selective"))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def ids (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes (string/slice text 0 1025))))
+# %%
+# Test a fixed versus a space-conditioned transition on text. Classify
+# the next character from the current symbol and the filtered state.
+(defn text-model [flag]
+  (def filtered (rec/scan (coefficients ids 0.5 flag) (mapv |(/ $ 26) ids)))
+  (def design (la/hcat (cls/one-hot (take 1024 ids) 27) (la/from-array (take 1024 filtered) 1024 1)))
+  (def y (tuple/slice ids 1))
+  (def model (cls/train [(la/slice design [0 768]) (take 768 y)] 27 3 32 0.4 (math/rng 1)))
+  (def rows (la/to-nested (cls/logits model (la/slice design [768 1024]))))
+  (/ (reduce + 0 (cls/nll rows (drop 768 y))) 256))
+# %%
+(pp (mapv text-model [false true]))

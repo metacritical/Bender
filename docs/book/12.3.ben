@@ -1,0 +1,54 @@
+(import bender.dl.recurrence :as rec)
+(import bender.dl.gated :as gate)
+(import bender.dl.rnn :as rnn)
+(import bender.dl.optim :as opt)
+(import bender.ml.text :as txt)
+(import bender.math.linalg :as la)
+(pp (rec/prefixes + [1 2 3 4 5]))
+# %%
+(def rng (la/rng 3))
+(def a (la/to-array (la/rand 129 :rng rng)))
+(def b (la/to-array (la/randn 129 :rng rng)))
+(defn diff [x y] (reduce max 0 (mapv math/abs (mapv - x y))))
+(pp (diff (rec/scan a b) (rec/scan a b 0 true)))
+# %%
+# The minimal GRU reads the token alone, so its keep and write terms
+# can be evaluated for every time step before the scan.
+(def p (gate/network :min-gru 27 12 7))
+(defn coefficients [p ids j]
+  (defn activation [i w] (+ (la/at w i j) (la/at w 27 j)))
+  (def z (mapv |(/ 1 (inc (math/exp (- (activation $ (p 0)))))) ids))
+  [z (mapv (fn [i f] (* (- 1 f) (math/tanh (activation i (p 1))))) ids z)])
+# %%
+(def ids [1 2 0 4 7 6 2 0 3])
+(defn scan [p ids j] (rec/scan #@(coefficients p ids j) 0 true))
+(def result (gate/forward :min-gru p (mapv |[$] ids)))
+(pp (diff (mapv |(la/at (first $) 0 0) (result :tape)) (scan p ids 0)))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn encode [s] (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes s)))
+(def batches (rnn/batches (encode (string/slice text 0 1281)) 4 8))
+(def trained ((opt/train (opt/init p :adam) (gate/objective :min-gru) batches (fn [_] 0.04)) :params))
+# %%
+(def held (encode (string/slice text 140000 140064)))
+(defn reset [steps]
+  (def [z u] (coefficients trained held 0))
+  (rec/scan (mapv |(if (zero? (mod $ steps)) 0 (z $)) (range 64)) u))
+# %%
+(each n [1 4 8 16 32] (pp [n (diff (reset 64) (reset n))]))
+# %%
+(defn share [net half-life]
+  (def threshold (math/pow 0.5 (/ 1 half-life)))
+  (defn fraction [j]
+    (/ (length (filterv |(> $ threshold) (first (coefficients net held j)))) 64))
+  (/ (reduce + 0 (mapv fraction (range 12))) 12))
+(each h [1 2 4 8] (pp [h (share p h) (share trained h)]))
+# %%
+(defn time-ms [n tree]
+  (def z (la/to-array (la/rand n :rng rng)))
+  (def start (os/clock :monotonic))
+  (repeat 5 (rec/scan z z 0 tree))
+  (* 200 (- (os/clock :monotonic) start)))
+# %%
+# Tree order exposes parallelism. The library evaluates the levels on CPU.
+(each n [128 512 2048 8192] (pp [n (time-ms n false) (time-ms n true)]))

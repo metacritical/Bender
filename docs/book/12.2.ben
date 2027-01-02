@@ -1,0 +1,47 @@
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.dl.gated :as gate)
+(import bender.dl.optim :as opt)
+(import bender.math.linalg :as la)
+# %%
+(def chrf txt/chrf)
+# %%
+(def bleu txt/bleu)
+# %%
+(def reference "we will visit our grandparents tomorrow")
+(each s [reference "we will visits our grandparents tomorrow" "we are going to see our grandparents tomorrow"]
+  (pp [s (chrf s reference) (bleu s reference 4)]))
+# %%
+(def rng (math/rng 13))
+(defn reversal [n steps]
+  (defn row [_] (mapv (fn [_] (math/rng-int rng 4)) (range n)))
+  (def x (mapv row (range steps)))
+  (def y (vec (reverse x)))
+  [[#@x (array/new-filled n 4) #@(tuple/slice y 0 (dec steps))] [#@(array/new-filled steps nil) #@y]])
+(pp (reversal 2 4))
+# %%
+# Share the GRU between encoding and decoding. Use teacher forcing
+# during training and feed the predictions back during evaluation.
+(defn reverse-ids [p rows]
+  (var state ((gate/forward :gru p rows) :state))
+  (var ids (array/new-filled (length (first rows)) 4))
+  (def outputs @[])
+  (repeat (length rows)
+    (def pass (gate/forward :gru p [ids] state))
+    (set state (pass :state))
+    (set ids (mapv cls/argmax (la/to-nested (first (pass :scores)))))
+    (array/push outputs ids))
+  outputs)
+# %%
+(defn accuracy [width steps]
+  (def train (mapv (fn [_] (reversal 8 steps)) (range 80)))
+  (def state (opt/init (gate/network :gru 5 width 3) :adam))
+  (def p ((opt/train state (gate/objective :gru) train (fn [_] 0.04) :clip 1) :params))
+  (def [x y] (reversal 32 steps))
+  (def guesses (reverse-ids p (take steps x)))
+  (def expected (drop steps y))
+  (defn exact [i] (all identity (mapv (fn [a b] (= (a i) (b i))) guesses expected)))
+  [(/ (length (filterv exact (range 32))) 32)
+   (/ (reduce + 0 (mapv cls/accuracy guesses expected)) steps)])
+# %%
+(each steps [2 4] (each width [8 16] (pp [steps width (accuracy width steps)])))

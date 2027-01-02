@@ -26,6 +26,8 @@
    ["bender.dl.cnn" "cnn" nil "Trainable CPU convolutional blocks, branches and normalization."]
    ["bender.ml.text" "txt" nil "Byte pair encoding, vocabularies and n-gram language models."]
    ["bender.dl.rnn" "rnn" nil "Recurrent networks, backpropagation through time and text generation."]
+   ["bender.dl.gated" "gate" nil "Trainable LSTM, GRU and minimal gated sequence models."]
+   ["bender.dl.recurrence" "rec" nil "Associative scans, state space filters and matrix memories."]
    ["bender.dl.transformer" "tr" nil "Causal language modeling with learned embeddings and attention."]
    ["bender.dl.attention" "att" nil "Attention maps, masking, relative position and streaming inference."]
    ["bender.dl.encoder" "enc" nil "Bidirectional self-attention, cross-attention and patch sequences."]

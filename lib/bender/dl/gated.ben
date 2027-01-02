@@ -1,0 +1,122 @@
+# Gated recurrence with explicit reverse steps over time-major token rows.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+(import ../ml/classification :as cls)
+
+(defn- gates [kind]
+  (case kind :lstm 4 :gru 3 :min-gru 2 (error "expected :lstm, :gru or :min-gru")))
+
+(defn network
+  "Initialize CPU matrices [keep, other gates, candidate, readout].
+  Input columns are token indicators, a constant and (except for
+  :min-gru) the previous hidden row. :lstm also carries a cell state."
+  [kind vocab width seed &opt keep-bias]
+  (default keep-bias 0)
+  (each d [vocab width] (assert (and (int? d) (pos? d))))
+  (def rng (la/rng seed))
+  (def dim (+ vocab 1 (if (= kind :min-gru) 0 width)))
+  (defn weight [a b] (la/div (la/randn a b :rng rng) (math/sqrt a)))
+  (defn gate [i]
+    (def w (weight dim width))
+    (for j 0 width (la/set-at! w (if (zero? i) keep-bias 0) vocab j))
+    w)
+  [#@(mapv gate (range (gates kind))) (weight width vocab)])
+
+(defn- pointwise [f x] (la/from-array (mapv f (la/to-array x)) #@(la/shape x)))
+(defn- sigmoid [x] (pointwise |(/ 1 (inc (math/exp (- $)))) x))
+(defn- tanh [x] (pointwise math/tanh x))
+(defn- one-minus [x] (la/sub 1 x))
+(defn- dsig [x g] (la/mul g (la/mul x (one-minus x))))
+(defn- dtanh [x g] (la/mul g (one-minus (la/mul x x))))
+(defn- grad [x g] (la/matmul (la/t x) g))
+(defn- back [g w] (la/matmul g (la/t w)))
+
+(defn- advance [kind p ids [h c]]
+  (def [width vocab] (la/shape (last p)))
+  (def a (la/hcat (cls/one-hot ids vocab) (la/ones (length ids) 1)))
+  (def x (if (= kind :min-gru) a (la/hcat a h)))
+  (def f (sigmoid (la/matmul x (p 0))))
+  (defn recurrent [g w]
+    (la/slice (back g w) :all [(inc vocab) (+ 1 vocab width)]))
+  (case kind
+    :lstm
+    (do
+      (def i (sigmoid (la/matmul x (p 1))))
+      (def o (sigmoid (la/matmul x (p 2))))
+      (def u (tanh (la/matmul x (p 3))))
+      (def next-c (la/add (la/mul f c) (la/mul i u)))
+      (def y (tanh next-c))
+      (defn reverse-step [dh dc]
+        (def total (la/add dc (dtanh y (la/mul dh o))))
+        (def gs [(dsig f (la/mul total c)) (dsig i (la/mul total u))
+                 (dsig o (la/mul dh y)) (dtanh u (la/mul total i))])
+        (def parts (mapv recurrent gs (take 4 p)))
+        [(reduce la/add (first parts) (drop 1 parts)) (la/mul total f) (mapv |(grad x $) gs)])
+      [[(la/mul o y) next-c] reverse-step f])
+    (do
+      (def full (= kind :gru))
+      (def r (when full (sigmoid (la/matmul x (p 1)))))
+      (def input (if full (la/hcat a (la/mul r h)) a))
+      (def w (p (if full 2 1)))
+      (def u (tanh (la/matmul input w)))
+      (defn reverse-step [dh dc]
+        (def df (dsig f (la/mul dh (la/sub h u))))
+        (def du (dtanh u (la/mul dh (one-minus f))))
+        (def prev (la/mul dh f))
+        (if full
+          (let [d (recurrent du w)
+                dr (dsig r (la/mul d h))]
+            [(reduce la/add prev [(la/mul d r) (recurrent df (p 0)) (recurrent dr (p 1))])
+             dc [(grad x df) (grad x dr) (grad input du)]])
+          [prev dc [(grad x df) (grad input du)]]))
+      [[(la/add (la/mul f h) (la/mul (one-minus f) u)) c] reverse-step f])))
+
+(defn forward
+  "Return time-major :scores, :keep gates, :state [hidden cell] and a
+  reverse tape. Optionally start with the final state of a previous run."
+  [kind p rows &opt initial]
+  (assert (and (= (inc (gates kind)) (length p)) (pos? (length rows))))
+  (def zeros (la/zeros (length (first rows)) (first (la/shape (last p)))))
+  (var state (or initial [zeros zeros]))
+  (def tape @[])
+  (def scores @[])
+  (def retention @[])
+  (each ids rows
+    (def [s reverse-step f] (advance kind p ids state))
+    (set state s)
+    (array/push scores (la/matmul (first s) (last p)))
+    (array/push retention f)
+    (array/push tape [(first state) reverse-step]))
+  {:scores (vec scores) :keep (vec retention) :state state :tape (vec tape)})
+
+(defn objective
+  "Create an opt/train objective for [time-major IDs, time-major labels].
+  A nil label row skips the entire time step's loss. Its recurrent state
+  still receives gradients from later predictions."
+  [kind]
+  (fn [p [rows targets]]
+    (def result (forward kind p rows))
+    (def [d vocab] (la/shape (last p)))
+    (def n (length (first rows)))
+    (def total (* n (length (filterv identity targets))))
+    (assert (and (pos? total) (= (length rows) (length targets))))
+    (var dh (la/zeros n d))
+    (var dc (la/zeros n d))
+    (var dw (mapv |(la/zeros #@(la/shape $)) p))
+    (var loss 0)
+    (each i (reverse (range (length rows)))
+      (def [h step] ((result :tape) i))
+      (def scores ((result :scores) i))
+      (def labels (targets i))
+      (var out (last dw))
+      (when labels
+        (+= loss (reduce + 0 (cls/nll (la/to-nested scores) labels)))
+        (def ds (la/div (la/sub (dl/softmax scores) (cls/one-hot labels vocab)) total))
+        (set out (la/add out (grad h ds)))
+        (set dh (la/add dh (back ds (last p)))))
+      (def [h0 c0 grads] (step dh dc))
+      (set dw [#@(mapv la/add (drop-last 1 dw) grads) out])
+      (set dh h0)
+      (set dc c0))
+    [(/ loss total) dw]))

@@ -41,6 +41,23 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Gated recurrences
+
+`bender.dl.gated` provides LSTM, GRU and minimal GRU transitions.
+`gate/forward` takes token IDs in time-major order and returns scores,
+keep gates and the last state. Supply that state to continue on another
+window. `gate/objective` backpropagates through one window. A `nil` row
+of targets suppresses direct loss there while retaining the gradient
+from later time steps. `txt/chrf` and `txt/bleu` in `bender.ml.text`
+implement the book's translation scores.
+
+`bender.dl.recurrence` includes scalar affine scans, their reverse pass,
+real diagonal state space filters and matrix-valued memories. `rec/memory`
+and `rec/chunked-memory` return `[outputs state]`. Use a vector of write
+strengths for delta-rule updates, or omit it for additive updates. Both
+support zero decays and continuation from an existing state. See
+[State Space Models](b2l-12.md) for examples.
+
 ## Transformers
 
 `tr/network` in `bender.dl.transformer` returns a vector of matrices.

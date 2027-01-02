@@ -1,0 +1,73 @@
+(import bender.dl.recurrence :as rec)
+(import bender.dl.optim :as opt)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def rng (la/rng 7))
+(defn random-rows [n d] (la/div (la/randn n d :rng rng) (math/sqrt d)))
+(defn matrix-memory [n]
+  (def k (random-rows n 16))
+  (def v (random-rows n 8))
+  (def state (la/matmul (la/t k) v))
+  (opt/rms (la/sub (la/matmul k state) v)))
+# %%
+(each n [8 16 32 64 128] (pp [n (matrix-memory n)]))
+# %%
+(def q (random-rows 64 8))
+(def k (random-rows 64 8))
+(def v (random-rows 64 4))
+(def a (mapv |(+ 0.8 (* 0.2 $)) (la/to-array (la/rand 64 :rng rng))))
+(def recurrent (rec/memory q k v a))
+# %%
+(def mask (rec/decay-mask a))
+(def dual (la/matmul (la/mul mask (la/matmul q (la/t k))) v))
+(pp (opt/rms (la/sub dual (first recurrent))))
+# %%
+(defn chunk [size] (rec/chunked-memory q k v a size))
+# %%
+(each size [4 8 17 64] (pp [size (opt/norm (mapv la/sub recurrent (chunk size)))]))
+# %%
+(defn retention [x]
+  (mapv |(/ 1 (inc (math/exp (- (reduce + 0 $))))) (la/to-nested x)))
+# %%
+(defn split [x heads i]
+  (def width (div (last (la/shape x)) heads))
+  (la/slice x :all [(* i width) (* (inc i) width)]))
+# %%
+(defn gated [heads]
+  (defn head [i]
+    (def keys-in (split k heads i))
+    (first (rec/memory (split q heads i) keys-in (split v heads i) (retention keys-in))))
+  (la/hcat #@(mapv head (range heads))))
+(pp (la/shape (gated 2)))
+# %%
+(def stream (math/rng 2))
+(defn pairs [n] (mapv (fn [_] (math/rng-int stream 4)) (range n)))
+(defn recall [n width]
+  (def keys-in (random-rows n width))
+  (def labels (pairs n))
+  (def values-in (cls/one-hot labels 4))
+  (def state (last (rec/memory keys-in keys-in values-in (array/new-filled n 1))))
+  [(la/matmul keys-in state) labels])
+# %%
+(def sample (recall 4 8))
+(pp [(la/to-nested (first sample)) (last sample)])
+# %%
+# Train a shared readout on the retrieved features.
+(defn accuracy [n width]
+  (def train (mapv (fn [_] (recall n width)) (range 8)))
+  (def labels (reduce (fn [x pair] [#@x #@(last pair)]) [] train))
+  (def model (cls/train [(la/vcat #@(mapv first train)) labels] 4 6 16 0.4 stream))
+  (defn hit [_]
+    (def [x y] (recall n width))
+    (cls/accuracy (mapv cls/argmax (la/to-nested (cls/logits model x))) y))
+  (/ (reduce + 0 (mapv hit (range 10))) 10))
+# %%
+(def sizes [4 8 16 32])
+(defn curve [width] (mapv |(accuracy $ width) sizes))
+# %%
+(def curves (mapv curve [4 8 16]))
+(pp curves)
+# %%
+(spit "recall.svg" (plot/line sizes curves :legend ["4" "8" "16"]
+                     :xlabel "Pairs" :ylabel "Recall accuracy"))

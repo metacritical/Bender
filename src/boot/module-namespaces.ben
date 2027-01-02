@@ -25,6 +25,8 @@
    "bender.dl.vision" "bender/dl/vision"
    "bender.dl.cnn" "bender/dl/cnn"
    "bender.dl.rnn" "bender/dl/rnn"
+   "bender.dl.gated" "bender/dl/gated"
+   "bender.dl.recurrence" "bender/dl/recurrence"
    "bender.dl.transformer" "bender/dl/transformer"
    "bender.dl.attention" "bender/dl/attention"
    "bender.dl.encoder" "bender/dl/encoder"

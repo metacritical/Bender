@@ -1,0 +1,44 @@
+(import bender.dl.recurrence :as rec)
+(import bender.dl.gated :as gate)
+(import bender.dl.optim :as opt)
+(import bender.ml.regression :as reg)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def spike (mapv |(if (= $ 20) 1 0) (range 100)))
+(defn basis [rate]
+  (def [a b] (rec/discretize rate 0.05))
+  (mapv |(* b (math/pow a $)) (range 100)))
+(defn fit [n]
+  (def rates (mapv |(- (inc $)) (range n)))
+  (def x (la/t (la/tensor (mapv basis rates))))
+  (def c (reg/least-squares x (la/from-array spike 100 1)))
+  (pp [n (opt/norm [(la/sub (la/matmul x c) (la/from-array spike 100 1))])])
+  (mapv (fn [a b] [a 1 b]) rates (la/to-array c)))
+# %%
+(def models (mapv fit [2 4 8]))
+(def impulse [1 #@(array/new-filled 99 0)])
+(defn kernel [model] (first (rec/filter-sequence model impulse 0.05)))
+# %%
+(defn full [model xs] (rec/convolve (kernel model) xs))
+(spit "kernels.svg" (plot/line (range 100) [spike #@(mapv kernel models)]
+                  :legend ["Target" "2" "4" "8"] :xlabel "Lag" :ylabel "Response"))
+# %%
+(defn stream [model xs]
+  (var state nil)
+  (defn step [x]
+    (def [y h] (rec/filter-sequence model [x] 0.05 state))
+    (set state h)
+    (first y))
+  (mapv step xs))
+# %%
+(def inputs (la/to-array (la/randn 80 :rng (la/rng 9))))
+(each model models
+  (pp (reduce max 0 (mapv math/abs (mapv - (stream model inputs) (full model inputs))))))
+# %%
+(defn initialize [dt] (gate/network :min-gru 4 8 7 (- (math/log (math/expm1 dt)))))
+(each dt [0.001 0.01 0.1] (pp [dt (la/at (first (initialize dt)) 4 0)]))
+# %%
+# Inspect decay after a short impulse versus a string of repeated tokens.
+(each dt [0.001 0.01 0.1]
+  (def pass (gate/forward :min-gru (initialize dt) (array/new-filled 16 [0])))
+  (pp [dt (opt/rms (first (pass :state))) (math/exp (* -16 dt))]))

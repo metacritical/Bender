@@ -1,0 +1,64 @@
+(import bender.dl.recurrence :as rec)
+(import bender.dl.attention :as att)
+(import bender.ml.classification :as cls)
+(import bender.ml.text :as txt)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# Compose the outputs of two causal readers. Both read after writing.
+(defn mix [layout q k v]
+  (def n (first (la/shape q)))
+  (defn delta [] (first (rec/memory q k v (array/new-filled n 0.99) (array/new-filled n 0.95))))
+  (defn attention [] (att/online (la/mul 12 q) k v))
+  (case layout :delta (delta) :attention (attention) :hybrid (la/hcat (delta) (attention))))
+# %%
+(def rng (math/rng 7))
+(defn recall [layout n smooth]
+  (def labels (mapv (fn [_] (math/rng-int rng 4)) (range n)))
+  (def key (cls/one-hot (range n) n))
+  (def k (la/vcat key (la/zeros n n)))
+  (def q (la/vcat (la/zeros n n) key))
+  (def v (la/vcat (cls/one-hot labels 4) (la/zeros n 4)))
+  (def delayed (la/vcat (la/zeros 1 4) (la/slice v [0 (dec (* n 2))])))
+  (def x (mix layout q k (la/add v (la/mul smooth delayed))))
+  [(la/slice x [n (* n 2)]) labels])
+(defn score [layout n smooth]
+  (def [train y] (recall layout n smooth))
+  (def model (cls/train [train y] 4 16 8 0.6 rng))
+  (def [x test] (recall layout n smooth))
+  (cls/accuracy (mapv cls/argmax (la/to-nested (cls/logits model x))) test))
+# %%
+(def layouts [:delta :attention :hybrid])
+(def sizes [8 16 32 64])
+(each layout layouts (pp [layout (mapv |(score layout $ 0.25) sizes)]))
+# %%
+(each layout layouts (pp [layout (mapv |(score layout $ 0) sizes)]))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn ids [offset n]
+  (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes (string/slice text offset (+ offset n)))))
+# %%
+# Fit only the readout on fixed causal features. A shifted value stream
+# records the previous character at each occurrence of a key.
+(defn features [layout offset n]
+  (def row (ids offset (inc n)))
+  (def x (cls/one-hot (take n row) 27))
+  (def previous (la/vcat (la/zeros 1 27) (la/slice x [0 (dec n)])))
+  [(la/hcat x (mix layout x x previous)) (tuple/slice row 1)])
+# %%
+(defn train [layout]
+  (def batches (mapv |(features layout (* 64 $) 64) (range 12)))
+  (def x (la/vcat #@(mapv first batches)))
+  (def y (reduce (fn [acc pair] [#@acc #@(last pair)]) [] batches))
+  (cls/train [x y] 27 5 32 0.5 (math/rng 13)))
+(def models (mapv train layouts))
+# %%
+(defn loss [model layout n]
+  (def [x y] (features layout 140000 n))
+  (def scores (la/to-nested (cls/logits model x)))
+  (/ (reduce + 0 (cls/nll scores y)) n))
+(def lengths [32 64 128 256])
+# %%
+(def curves (mapv (fn [model layout] (mapv |(loss model layout $) lengths)) models layouts))
+(pp curves)
+(spit "hybrid.svg" (plot/line lengths curves :legend ["Delta" "Attention" "Hybrid"]
+                    :xlabel "Context length" :ylabel "Nats per character"))

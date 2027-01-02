@@ -1,0 +1,66 @@
+(import bender.dl.gated :as gate)
+(import bender.dl.optim :as opt)
+(import bender.dl.rnn :as rnn)
+(import bender.dl.transformer :as tr)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+# Each transition returns the hidden and cell states explicitly.
+(def lstm (gate/network :lstm 16 12 7))
+# %%
+(def rows [[1 2] [3 4] [5 6]])
+(defn step [s ids] ((gate/forward :lstm lstm [ids] s) :state))
+(def full ((gate/forward :lstm lstm rows) :state))
+(pp (opt/norm (mapv la/sub full (reduce step nil rows))))
+# %%
+(def rng (math/rng 3))
+(defn recall [n steps blank]
+  (def labels (mapv (fn [_] (math/rng-int rng 4)) (range n)))
+  (defn filler [_] (mapv (fn [_] (if blank 4 (+ 4 (math/rng-int rng 4)))) (range n)))
+  [[labels #@(mapv filler (range (dec steps)))] [#@(array/new-filled (dec steps) nil) labels]])
+(pp (recall 3 5 false))
+# %%
+# Fan-in scaling and an optional positive keep bias are part of initialization.
+(defn make [kind bias] (gate/network kind 8 12 7 bias))
+# %%
+(defn accuracy [kind p [x y]]
+  (def logits (last ((gate/forward kind p x) :scores)))
+  (cls/accuracy (mapv cls/argmax (la/to-nested logits)) (last y)))
+# %%
+(defn fit [kind p data]
+  ((opt/train (opt/init p :adam) (gate/objective kind) data (fn [_] 0.04) :clip 1) :params))
+# %%
+(def training (mapv (fn [_] (recall 8 8 false)) (range 48)))
+(def held (recall 64 8 false))
+(pp (accuracy :lstm (fit :lstm (make :lstm 1) training) held))
+# %%
+(each kind [:lstm :gru :min-gru]
+  (each bias [0 2] (pp [kind bias (accuracy kind (fit kind (make kind bias) training) held)])))
+# %%
+(defn language [kind] (gate/network kind 27 12 17))
+(defn encode [s] (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes s)))
+# %%
+(defn attention [text]
+  (def p (tr/network 96 8 12 1 17))
+  (def batches (tr/byte-batches text 4 8 24 7))
+  ((opt/train (opt/init p :adam) (tr/objective 2) batches (fn [_] 0.01)) :params))
+# %%
+(defn score [kind p data]
+  (/ (reduce + 0 (mapv |(first ((gate/objective kind) p $)) data)) (length data)))
+# %%
+(defn train-text [kind data] (fit kind (language kind) data))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn batches [start steps]
+  (rnn/batches (encode (string/slice text start (+ start 1 (* 32 steps)))) 4 8))
+(def train (batches 0 24))
+(def valid (batches 140000 4))
+# %%
+# Compare on the same character stream with a small tanh baseline.
+(def tanh-run (rnn/train (rnn/network 27 8 12 17) train valid 1 0.2 1))
+(pp [:tanh (math/log (first (last tanh-run)))])
+# %%
+(each kind [:lstm :gru :min-gru] (pp [kind (score kind (train-text kind train) valid)]))
+# Attention uses the runtime's larger, 96-ID printable byte vocabulary.
+(def decoder (attention (string/slice text 0 140000)))
+(pp [:attention (tr/loss decoder 2 (first (tr/byte-batches (string/slice text 140000) 16 8 1 3)))])
