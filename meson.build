@@ -931,6 +931,7 @@ install_data(
   'tools/native-fib-frame.ben',
   'tools/native-recursive.ben',
   'tools/native-recursive-emit.ben',
+  'tools/native-recursive-i32.ben',
   'tools/native-array-regions.ben',
   'tools/native-array-scan-types.ben',
   'tools/native-backend-arm64-words.ben',

@@ -104,6 +104,7 @@
    ["BENDER_WPO_RANGE_DECODE" "1" "Check integer strip inputs by decoding binary64 bits."]
    ["BENDER_WPO_RAW_MUTUAL" "1" "Try unboxed mutually recursive calls on ARM64 with RECURSIVE."]
    ["BENDER_WPO_RECURSIVE" "0" "Disable WPO specialization of recursive calls."]
+   ["BENDER_WPO_RECURSIVE_I32" "1" "Try checked integer children of pure numeric self-recursion with RECURSIVE on ARM64 Clang."]
    ["BENDER_WPO_RESULT_REGIONS" "1" "Consider checked result regions when selecting unboxed helpers."]
    ["BENDER_WPO_S32_FLOW" "1" "Propagate signed 32-bit values through typed-vector operations."]
    ["BENDER_WPO_SCALAR" "0" "Disable WPO scalar replacement of eligible temporary objects."]

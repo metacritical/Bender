@@ -1,0 +1,36 @@
+# All branches are evaluated. Large values require binary64 fallback,
+# including sums that leave int32 after a subtree completes.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn branch [n] (if (< n 2) n (+ (branch (- n 1)) (branch (- n 2)))))
+(defn repeated [n x]
+  (if (< n 1) x (+ (repeated (- n 1) x) (repeated (- n 1) x))))
+(defn subtract [n x]
+  (if (> n 0) (- (subtract (- n 2) x) (subtract (- n 1) x)) x))
+(each n [-3 0 1 2 3 5 9 15 19] (printf "%a" (branch n)))
+(each x [0 -0.0 1 1.5 -13 5e-324 2147483647 -2147483648 2147483648
+         1e300 math/inf (- math/inf) math/nan]
+  (each n [1 2 4 9]
+    (printf "%a %a" (repeated n x) (subtract n x))))
+(def limited (fiber/new (fn [] (branch 60)) :e))
+(fiber/setmaxstack limited 100)
+(assert (= "stack overflow" (resume limited)))
+(assert (= :error (fiber/status limited)))
+(print "overflow and numeric cases passed")
+
+# Observe the actual slots, including unused temporaries, after a budget
+# exit. The child is unobservable until the ordinary executor publishes it.
+(ev/timeslice true)
+(ev/deadline 10 (fiber/current))
+(defn observe []
+  (def done (ev/chan 1))
+  (def worker (ev/go (fiber/new (fn [] (+ 1 (branch 24))) :ye) nil done))
+  (ev/go (fn []
+           (gccollect)
+           (def frames (filter |(= "branch" ($ :name)) (debug/stack worker)))
+           (assert (not (empty? frames)))
+           (each frame frames
+             (printf "parked branch %d %q" (frame :pc) (frame :slots)))))
+  (def [signal task] (ev/take done))
+  (assert (and (= worker task) (= :ok signal) (= 46369 (fiber/last-value worker)))))
+(observe)
+(print "resumed after collection")

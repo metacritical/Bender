@@ -45,6 +45,39 @@ fallback; this test makes no claim about machine-code entry. Grouped
 dependent reversals and adjacent products remain disabled. The test
 records no timings. AI-authored by OpenAI GPT-6.3 Astra.
 
+## Experimental integer children of recursive calls
+
+`BENDER_WPO_RECURSIVE_I32=1` asks the ARM64 Clang C emitter to run pure
+numeric subtrees with checked signed integers. This requires the usual
+resumable native recursive executor, `BENDER_WPO_RECURSIVE=1`, and default
+FP mode. It is off by default. The [planner](../../tools/native-recursive-i32.ben)
+accepts 1–4 parameters, 2–4 self-calls, at most 40 instructions and at
+most 12 slots. One branch returns a parameter. The other uses only
+integer literals, moves, addition, subtraction and self-calls, ending
+with a return or a jump back to the comparison. A child known to take
+the first branch returns its argument directly after its incoming poll.
+There is no result cache.
+
+The real root polls and commits the call PC first. Integer-bit tests
+admit exact arguments of magnitude below 2³¹, excluding negative zero.
+Every nested call and tail jump still reads the interrupt flag. A trial
+reserves the exact fixed poll charge of each taken recursive arm, uses
+at most 64 frames within the ordinary capacity and maxstack limits, and
+must leave a positive balance from at most 2²² polls. It only commits
+the result and debit together. Overflow, insufficient room or a pending
+interrupt discards the trial. The existing executor then starts the
+child with its original arguments and count, so the incoming call is
+charged once. Observers and telemetry keep the original implementation.
+
+After the clean build above, on native ARM64 with Clang, ASan/UBSan and
+Python 3, run `build/bender --no-jit test/suite-wpo-recursive-i32.ben`
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-recursive-i32`. The
+[linked check](../../test/wpo-recursive-i32.py) compares emitted
+instructions, parked PCs and slots after GC, overflow, signed zero,
+resume and cancellation with the VM. Its C probe compares the number
+of polls and injects refusals at individual poll positions. AI-authored
+by OpenAI GPT-6.3 Astra.
+
 ## Private array return and floating-point guards
 
 A result that the caller discards can still be visible through `debug/stack`.

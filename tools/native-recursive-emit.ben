@@ -22,6 +22,8 @@
 # stops at the op with an interrupt. A level keeps the boxed value of every
 # slot that is of indefinite kind at some stop (the plan's :shadow slots).
 
+(import ./native-recursive-i32 :as recursive-i32)
+
 # A C double literal: never an integer literal, which strict FP would convert
 # at run time (no folding under exceptions(strict)).
 (defn- cnum [x]
@@ -58,6 +60,9 @@
   (def STRIDE (string P "_STRIDE"))
   (def stops (or (plan :stops) @[]))
   (def nsites (length sites))
+  (def staged (when (and (= "1" (os/getenv "BENDER_WPO_RECURSIVE"))
+                         (= "1" (os/getenv "BENDER_WPO_RECURSIVE_I32")))
+                (recursive-i32/plan d plan)))
   (def stop-of @{})
   (eachp [i s] stops (put stop-of (s :pc) (+ nsites i)))
   (def all-stops (array/concat @[] sites stops))
@@ -136,6 +141,7 @@
   (out "/* AI-authored generated native-recursion executor for definition " id
        " (" (or (d :name) "?") "); docs/internals/native-recursive-executor-design.md. */")
   (out "#include <bender-native-rec.h>")
+  (when staged (recursive-i32/emit-helper out P staged))
   (out "#define " STRIDE " (" S " + BENDER_FRAME_SIZE)")
   (unless (empty? arrays)
     (out "typedef char " P "_arrays_fit[(" (length arrays) " <= NRG_ARRAYS_MAX) ? 1 : -1];"))
@@ -364,11 +370,18 @@
             (out "    if (" POLL ") { NRG_COUNT(NRG_EV_PARK, " j "); c->step = BENDER_NATIVE_INTERRUPT; " (stop j 1) " }")
             (out "    NRG_COUNT(NRG_EV_PUSH, " j ");")
             (when root (out "    NRG_FRAME(R)->pc = c->base + " pc "; /* JOP_CALL commits the PC */"))
+            # The entering call has polled. An unsuccessful pure trial
+            # still enters the original child, without polling twice.
+            # AI-authored by OpenAI GPT-6.3 Astra.
+            (when (and root staged)
+              (out "    {")
+              (recursive-i32/emit-attempt out P site "q"))
             (out "    { NrgRet r_ = " P "_level(c, k + 1, "
                  (string/join (seq [[ai s] :pairs (site :args) :unless (array-param ai)] (string "s" s)) ", ")
                  (if (empty? num-params) "" ", ") QD ");")
             (out "      if (__builtin_expect(NRG_STOPPED(r_), 0)) " (stop j 0))
             (out "      " (if numeric-result (string "s" dest " = r_.r") "(void)r_.r") "; q = " (if int-count "nrg_qi(c, r_.q)" "r_.q") "; NRG_COUNT(NRG_EV_POP, " j "); }")
+            (when (and root staged) (out "    }"))
             (store dest ret-kind))
           (or (= op 'ret) (= op 'retn))
           (if root

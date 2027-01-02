@@ -44,6 +44,7 @@ def check_settings(source):
         changes.update(requests)
     changes.update(BENDER_WPO_BUDGET='31', BENDER_WPO_NONNEGATIVE_RANGES='1',
                    BENDER_WPO_FOLD_PAIRS='1', BENDER_WPO_ARRAY_PAIRS='1',
+                   BENDER_WPO_RECURSIVE_I32='1',
                    BENDER_WPO_UNSIGNED_REM='1', BENDER_WPO_I32_REVERSE_RUNS='1',
                    BENDER_NATIVE_SYMBOL_IDENTITY='1')
     for name, flags in production_variants('settings'):
@@ -66,6 +67,7 @@ def check_settings(source):
     assert disabled['BENDER_WPO_FOLD_DIFFERENCES'] == disabled['BENDER_WPO_FOLD_PAIRS'] == '0'
     assert disabled['BENDER_WPO_FOLD_ROWS'] == '0'
     assert disabled['BENDER_WPO_ARRAY_PAIRS'] == '0'
+    assert disabled['BENDER_WPO_RECURSIVE_I32'] == '0'
     assert disabled['BENDER_WPO_I32_PACKED_BANKS'] == '0'
     assert disabled['BENDER_WPO_I32_REVERSE_RUNS'] == '0'
     assert disabled['BENDER_WPO_I32_ROTATION_TRACES'] == '0'

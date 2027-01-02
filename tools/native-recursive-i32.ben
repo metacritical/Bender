@@ -1,0 +1,169 @@
+# Stage a pure recursive child in exact signed integers. The owning root
+# has already polled the incoming edge. Only publish a complete result;
+# refusal restarts at the unchanged child with the original count.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(def- compare-op '{lt "<" gt ">" lte "<=" gte ">=" ltim "<" gtim ">" eqim "==" neqim "!="})
+(def- immediate '{ltim true gtim true eqim true neqim true addim true subim true})
+(def- arith '{add "add" sub "sub" addim "add" subim "sub"})
+
+(defn- refuse [] (error :unsupported-recursive-body))
+(defn- require-proof [ok] (unless ok (refuse)))
+
+(defn- prove [d p]
+  (def code (d :bytecode))
+  (def n (length code))
+  (def argc (p :arity))
+  (def sites (p :sites))
+  # Start with a verified native recursive plan, then require two arms,
+  # one returning a parameter, the other a straight-line recurrence.
+  (require-proof (and (<= 1 argc 4) (<= 7 n 40) (<= (p :slots) 12)
+                      (= :num (p :ret-kind)) (empty? (p :arrays))
+                      (empty? (p :int-ops)) (all |(= :num $) (p :params))
+                      (<= 2 (length sites) 4) (all identity (p :states))))
+  (def [load self] (code 0))
+  (def [op pred x y] (code 1))
+  (def [branch test offset] (code 2))
+  (require-proof (and (= 'lds load) (>= self argc) (compare-op op)
+                      (>= pred argc) (not= self pred) (< x argc)
+                      (or (immediate op) (< y argc))
+                      (has-value? '[jmpif jmpno] branch) (= test pred)))
+  (def target (+ 2 offset))
+  (require-proof (or (= target 4) (= target (dec n))))
+  (def first-leaf (= 4 target))
+  (def leaf (code (if first-leaf 3 target)))
+  (require-proof (and (= 'ret (leaf 0)) (< (leaf 1) argc)))
+  (def start (if first-leaf 4 3))
+  (def stop (if first-leaf (dec n) (dec target)))
+  (def last-op (code stop))
+  (def tail (= 'jmp (last-op 0)))
+  (def known @{})
+  (for s 0 argc (put known s true))
+  (var calls 0)
+  (def steps @[])
+  (def pending @[])
+  (for pc start stop
+    (def ins (code pc))
+    (def [kind a b c] ins)
+    (def push (has-value? '[push push2 push3] kind))
+    (when (not (empty? pending)) (require-proof (or push (= kind 'call))))
+    (def dst (if (= kind 'movf) b a))
+    (unless push (require-proof (not= dst self)))
+    (cond
+      push
+      (each s (slice ins 1) (require-proof (known s)) (array/push pending s))
+      (has-value? '[call call1] kind)
+      (do
+        (def site (get sites calls))
+        (def args (if (= 'call1 kind) [c] (tuple #@pending)))
+        (require-proof (and site (= pc (site :pc)) (= self b) (= dst (site :dest))
+                            (= argc (length args)) (deep= args (site :args)) (all known args)))
+        (array/push steps [:call dst args])
+        (array/clear pending)
+        (++ calls))
+      (arith kind)
+      (do (require-proof (and (known b) (or (immediate kind) (known c))))
+          (array/push steps [kind dst b c]))
+      (has-value? '[movn movf] kind)
+      (do (def src (if (= kind 'movf) a b))
+          (require-proof (known src))
+          (array/push steps [:move dst src]))
+      (= kind 'ldi) (array/push steps [:literal dst b])
+      (refuse))
+    (unless push (put known dst true)))
+  (require-proof (and (empty? pending) (= calls (length sites))
+                      (if tail (= 1 (+ stop (last-op 1)))
+                        (and (= 'ret (last-op 0)) (known (last-op 1))))))
+  {:arity argc :slots (p :slots) :cmp op :lhs x :rhs y :base (leaf 1)
+   :negate (if first-leaf (= branch 'jmpif) (= branch 'jmpno))
+   :tail tail :result (last-op 1) :steps steps :weight (+ calls (if tail 1 0))})
+
+(defn plan
+  "Further restrict native-recursive/analyze's accepted self-call plans.
+   All body inputs are defined within one visit or are numeric arguments."
+  [d p]
+  (try (prove d p) ([e] (unless (= e :unsupported-recursive-body) (error e)) nil)))
+
+(def- gate "#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY && !defined(NRG_PROOF_COUNTS) && !BENDER_NATIVE_RETIRE_CENSUS && !defined(BENDER_NATIVE_RETIRE_HOOK) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_RECURSIVE_I32_SCALAR)")
+(defn- reg [s] (string "i" s))
+(defn- rhs [op y] (if (immediate op) (string "(" y ")") (reg y)))
+(defn- base-expr [proof input]
+  (def op (proof :cmp))
+  (def y (proof :rhs))
+  (string (if (proof :negate) "!" "") "(" (reg (input (proof :lhs))) " " (compare-op op) " "
+          (if (immediate op) (rhs op y) (reg (input y))) ")"))
+
+(defn emit-helper
+  "All staged values are int32. Their sums and differences are exact
+   binary64 integers; overflow refuses before the value escapes. A child
+   consumes one frame, a tail jump none. Reserve each arm's fixed debit
+   locally and still sample the live interrupt word at every logical poll."
+  [out prefix proof]
+  (def result (string prefix "_iresult"))
+  (def args (seq [i :range [0 (proof :arity)]] (string "int32_t " (reg i))))
+  (out gate)
+  (out "/* Exact recursive integer children: " prefix " */")
+  (out "typedef struct { int32_t value, left; } " result ";")
+  # Reject fractions, negative zero, exceptional values and large inputs
+  # using integer bits. Even a refused conversion may not change FPSR.
+  (out "static inline int " prefix "_iexact(double x) {")
+  (out "    uint64_t u; __builtin_memcpy(&u, &x, sizeof u);")
+  (out "    if (!u) return 1;")
+  (out "    unsigned e = (unsigned)((u >> 52) & 2047u) - 1023u;")
+  (out "    return e < 31u && !(u & ((UINT64_C(1) << (52u-e)) - 1u));")
+  (out "}")
+  (out "static " result " " prefix "_ichild(volatile BenderAtomicInt *suspend, int room, int32_t left, "
+       (string/join args ", ") ") {")
+  (out "    const " result " fail = {0, -1};")
+  (for i (proof :arity) (proof :slots)
+    (out "    int32_t " (reg i) " = 0; (void)" (reg i) ";"))
+  (out "    for (;;) {")
+  (out "        if (" (base-expr proof identity) ") return (" result "){" (reg (proof :base)) ", left};")
+  (out "        if (__builtin_expect(room <= 0 || left <= " (proof :weight) ", 0)) return fail;")
+  (out "        left -= " (proof :weight) ";")
+  (defn poll []
+    (out "        if (__builtin_expect(__atomic_load_n(suspend, __ATOMIC_RELAXED) != 0, 0)) return fail;"))
+  (each [kind dst a b] (proof :steps)
+    (cond
+      (= :call kind)
+      (do
+        (poll)
+        # Peel only the parameter-returning arm. The parent has already
+        # checked the child's depth and sampled the incoming edge.
+        (out "#ifndef BENDER_RECURSIVE_I32_NO_PEEL")
+        (out "        if (" (base-expr proof a) ") " (reg dst) " = " (reg (a (proof :base))) "; else")
+        (out "#endif")
+        (out "        { " result " child = " prefix "_ichild(suspend, room-1, left, "
+             (string/join (map reg a) ", ") ");")
+        (out "          if (__builtin_expect(child.left < 0, 0)) return fail;")
+        (out "          left = child.left; " (reg dst) " = child.value; }"))
+      (= :literal kind) (out "        " (reg dst) " = " a ";")
+      (= :move kind) (out "        " (reg dst) " = " (reg a) ";")
+      (out "        if (__builtin_expect(__builtin_" (arith kind) "_overflow(" (reg a) ", "
+           (rhs kind b) ", &" (reg dst) "), 0)) return fail;")))
+  (if (proof :tail) (poll)
+    (out "        return (" result "){" (reg (proof :result)) ", left};"))
+  (out "    }")
+  (out "}")
+  (out "/* End exact recursive integer children. */")
+  (out "#endif"))
+
+(defn emit-attempt
+  "Emit the successful branch at one real root call. On failure the
+   unchanged virtual-frame executor owns recovery, including pending pushes."
+  [out prefix site q]
+  (def args (map |(string "s" $) (site :args)))
+  (out gate)
+  (out "      " prefix "_iresult trial = {0, -1};")
+  (out "      if (" (string/join (map |(string prefix "_iexact(" $ ")") args) " && ") ") {")
+  (out "          const int32_t cap = 1 << 22;")
+  (out "          int32_t budget = !c->quantum || " q " > cap ? cap : (int32_t)" q ";")
+  (out "          int room = c->kcall > 64 ? 63 : c->kcall - 1;")
+  (out "          trial = " prefix "_ichild(c->view.auto_suspend, room, budget, "
+       (string/join (map |(string "(int32_t)" $) args) ", ") ");")
+  (out "          if (trial.left >= 0) {")
+  (out "              if (c->quantum) " q " -= budget - trial.left;")
+  (out "              s" (site :dest) " = (double)trial.value;")
+  (out "          }")
+  (out "      }")
+  (out "      if (trial.left < 0)")
+  (out "#endif"))

@@ -1,0 +1,47 @@
+# Prove a single terminating arm and all argument flows, including tail
+# jumps that reuse the current level. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-recursive :as rec)
+(import ../tools/native-recursive-i32 :as exact)
+(start-suite)
+
+(defn branch [n] (if (< n 2) n (+ (branch (- n 1)) (branch (- n 2)))))
+(defn choose [x y z]
+  (if (< y x) (choose (choose (- x 1) y z) (choose (- y 1) z x) (choose (- z 1) x y)) z))
+(defn subtract [n x]
+  (if (> n 0) (- (subtract (- n 2) x) (subtract (- n 1) x)) x))
+(defn repeated [n x]
+  (if (< n 1) x (+ (repeated (- n 1) x) (repeated (- n 1) x))))
+(defn multiply [n] (if (< n 2) n (* (multiply (- n 1)) (multiply (- n 2)))))
+(defn nonleaf [n] (if (< n 2) (+ n 2) (+ (nonleaf (- n 1)) (nonleaf (- n 2)))))
+(defn single [n] (if (< n 2) n (+ n (single (- n 1)))))
+(defn lookup [a n] (if (< n 2) (+ 0 (a n)) (+ (lookup a (- n 1)) (lookup a (- n 2)))))
+
+(defn verified [d]
+  (def [tag p] (rec/analyze d))
+  (assert (= tag :ok) (string p))
+  p)
+(defn proof [f] (def d (disasm f)) (exact/plan d (verified d)))
+(each [f weight tail negate param] [[branch 2 false false 0] [choose 4 true true 2]
+                                    [subtract 2 false true 1] [repeated 2 false false 1]]
+  (def p (proof f))
+  (assert p)
+  (assert (= weight (p :weight)))
+  (assert (= tail (p :tail)))
+  (assert (= negate (p :negate)))
+  (assert (= param (p :base))))
+(each f [multiply nonleaf single lookup] (assert (nil? (proof f))))
+(def d (disasm choose))
+(def p (verified d))
+(each [field value] [[:params [:num :num :i32]] [:slots 13] [:arrays [2]]
+                     [:int-ops {3 true}] [:ret-kind :nil-result] [:states [nil]]]
+  (assert (nil? (exact/plan d (assoc p field value)))))
+(each [pc ins] [[0 '[lds 0]] [1 '[lt 3 1 0]] [1 '[lt 4 1 7]] [2 '[jmpno 3 14]]
+                [2 '[push 1]] [2 '[jmpno 4 13]] [3 '[subim 5 6 1]] [3 '[add 5 4 1]]
+                [4 '[push3 5 2 1]] [5 '[call 8 3]] [5 '[call 6 2]]
+                [7 '[push2 5 2]] [8 '[ret 2]] [9 '[mulim 5 2 1]]
+                [12 '[movn 0 3]] [13 '[ldc 1 0]] [15 '[jmp -15]] [16 '[ret 5]]]
+  (def code (array/slice (d :bytecode)))
+  (put code pc ins)
+  (assert (nil? (exact/plan (assoc d :bytecode code) p)) (string/format "%q" ins)))
+(end-suite)

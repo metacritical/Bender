@@ -115,8 +115,8 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
 
-.PHONY: test-wpo-byte-path test-wpo-countdown-pairs test-wpo-fold-differences test-wpo-fold-rows test-wpo-packed-runs test-wpo-combined test-wpo-array-pairs
-test-wpo-byte-path test-wpo-countdown-pairs test-wpo-fold-differences test-wpo-fold-rows test-wpo-packed-runs test-wpo-combined test-wpo-array-pairs: $(NATIVE_TEST_RUNTIME)
+.PHONY: test-wpo-byte-path test-wpo-countdown-pairs test-wpo-fold-differences test-wpo-fold-rows test-wpo-packed-runs test-wpo-combined test-wpo-array-pairs test-wpo-recursive-i32
+test-wpo-byte-path test-wpo-countdown-pairs test-wpo-fold-differences test-wpo-fold-rows test-wpo-packed-runs test-wpo-combined test-wpo-array-pairs test-wpo-recursive-i32: $(NATIVE_TEST_RUNTIME)
 	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires host ARM64 NATIVE_EXECUTORS=1' >&2; exit 1; }
 	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/$(patsubst test-%,%,$@).py
 
