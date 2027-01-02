@@ -7251,12 +7251,7 @@
   # Only query ANE build metadata. AI-authored by OpenAI GPT-6.3 Astra.
   (def mac (= :macos (os/which)))
   (def ane-link (if (and mac ((linalg/ane-info false) :built)) ["-framework" "IOSurface"] []))
-  (def metal-link (cond (not mac) []
-    (and native (= "--no-jit" jit-policy) (empty? ane-link) (empty? ldflags)
-         (empty? extrac) (not (or only-c print-c)) (= "1" (os/getenv "BENDER_WPO_DELAY_FRAMEWORKS")))
-    (let [m (dofile (string tooldir "/aot-compile-objects.ben") :env (make-env))]
-      ((get-in m ['frameworks :value]) cc root))
-    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"]))
+  (def metal-link (if mac ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"] []))
   (def binary (get pe :binary out))
   (def headers ["-I" (string root "/build") "-I" (string root "/src/include") #@(get pe :compile [])])
   (def inc-args includes) # callgraph takes extra files bare (no flag)
@@ -7791,7 +7786,12 @@
                         (dofile (string tooldir "/aot-compile-driver.ben") :env (make-env))))
           (def parts (if partitioning ((get-in driver ['parts :value]) ndir) []))
           (def libbender (get pe :archive (string root "/build/libbender.a")))
-          # Disable contraction even on compilers ignoring native.c pragmas.
+          # Load after mkimage so the linker cannot change generated local names.
+          (def frameworks
+            (if (and mac (= "--no-jit" jit-policy) (empty? ane-link) (empty? ldflags)
+                     (empty? extrac) (= "1" (os/getenv "BENDER_WPO_DELAY_FRAMEWORKS")))
+              (let [m (dofile (string tooldir "/aot-compile-objects.ben") :env (make-env))]
+                ((get-in m ['frameworks :value]) cc root)) metal-link))
           (def ccbase [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
                        "-w" "-DBENDER_AOT_NATIVE_INIT" #@release-flags #@telemetry-flags
@@ -7803,7 +7803,7 @@
                        #@(if (and (= "1" (os/getenv "BENDER_WPO_AOT_DIRECT"))
                                   (os/stat (string ndir "/native-arm64.o")))
                            [(string ndir "/native-arm64.o")] [])
-                       #@extrac libbender #@jit-link #@metal-link #@ane-link
+                       #@extrac libbender #@jit-link #@frameworks #@ane-link
                        #@(aot-words ldflags) #@sizelink #@runtime-libs "-o"])
           (def planner
             (when (and driver (empty? extrac) (empty? ldflags)

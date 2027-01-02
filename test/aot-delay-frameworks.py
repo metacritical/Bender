@@ -22,6 +22,30 @@ def run(*cmd, **settings):
     return p.stdout + p.stderr
 
 
+def incremental(work):
+    # A source with generated local names detects link probes that consume
+    # compiler symbols before image emission. Only the link recipe changes.
+    src = ROOT / "bench/benchmarksgame/revcomp.ben"
+    exe = work / "cached"
+    outputs = {}
+    for i, setting in enumerate("00110"):
+        log = run(CLI, "build", src, "--production", "--backend", "c", "--no-jit",
+                  "--no-pgo", "-o", exe, CC="/usr/bin/cc", BENDER_AOT_JOBS="2",
+                  BENDER_WPO_INCREMENTAL="1", BENDER_WPO_DELAY_FRAMEWORKS=setting)
+        objects = "hit" if i else "miss"
+        link = "hit" if setting in outputs else "miss"
+        assert log.count("wpo-cache object " + objects) == 2, log[-900:]
+        assert "wpo-cache link " + link in log, log[-900:]
+        files = (exe.with_suffix(".c").read_bytes(), (work / "cached-native/native.c").read_bytes())
+        if not i:
+            original = files
+        assert original == files
+        assert run("otool", "-l", exe).count("delay-init") == 5 * int(setting)
+        binary = exe.read_bytes()
+        assert outputs.setdefault(setting, binary) == binary
+    print("PASS cache: identical C, reused objects, separate eager and delayed images")
+
+
 def check(work):
     ENV["XDG_CACHE_HOME"] = str(work / "cache")
     cc = ENV.get("CC", "clang")
@@ -60,6 +84,7 @@ def check(work):
                     result = re.search(r"(\d+) of (\d+) tests passed \(0 skipped\)", out)
                     assert result and result[1] == result[2] and int(result[1]) >= 40, out[-500:]
                     print(label, suite, result[1])
+    incremental(work)
     print("PASS startup: eager, rejected probe, 5 deferred frameworks, parallel link and GPU execution")
 
 

@@ -1197,8 +1197,9 @@ independent of the primitive registry. The Objective-C runtime stays eager.
 The [driver](../../tools/aot-compile-objects.ben) first links the actual
 runtime archive to `/dev/null` with warnings fatal. A failed probe, an
 ANE-enabled runtime, extra C inputs or custom linker flags keep the usual
-link. Both the single command and parallel object planner preserve the
-framework dependencies. The runtime now creates bridge strings and shape
+link. Loading the probe after image emission keeps the generated C
+byte-identical. Changing this setting reuses cached objects and selects
+a separate link result. The runtime creates bridge strings and shape
 constants during GPU calls; exception handlers check the actual class
 hierarchy and rethrow objects outside `NSException`.
 
