@@ -1,0 +1,91 @@
+(import bender.dl.encoder :as enc)
+(import bender.dl.attention :as att)
+(import bender.dl.optim :as opt)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+(def start (enc/network 28 8 12 27 17))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn tokenize [s] (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes s)))
+(defn masked [row j]
+  [(cls/one-hot (assoc row j 27) 28)
+   (mapv |(if (= $ j) (row j) -1) (range 8))])
+(defn examples [offset n]
+  (def rows (txt/windows (tokenize (string/slice text offset (+ offset (* n 8)))) 8 8))
+  (mapv |(masked (rows $) (mod $ 8)) (range n)))
+(def model ((opt/train (opt/init start :adam) enc/objective (examples 0 400)
+                       (fn [_] 0.005) :clip 1) :params))
+# %%
+(def held (examples 140000 80))
+(defn score [[x y]]
+  (def i (index-of 27 (mapv cls/argmax (la/to-nested x))))
+  (def row ((la/to-nested ((enc/forward model x) :scores)) i))
+  [i (first (cls/nll [row] [(y i)])) (= (y i) (cls/argmax row))])
+(def results (mapv score held))
+(defn by-pos [i] (/ (reduce + 0 (mapv |($ 1) (filterv |(= (first $) i) results))) 10))
+(pp [(mapv by-pos (range 8)) (/ (length (filterv last results)) 80)])
+# %%
+(def snippet (tokenize "the time"))
+(defn predict [j]
+  (def x (first (masked snippet j)))
+  (cls/argmax ((la/to-nested ((enc/forward model x) :scores)) j)))
+(pp [snippet (mapv predict (range 8))])
+# %%
+# Reverse six random symbols. Learn cross-attention queries, keeping
+# positional keys fixed. The decoder uses only earlier output symbols.
+(def stream (math/rng 7))
+(defn sample [] (mapv (fn [_] (math/rng-int stream 8)) (range 6)))
+(defn encode [src mix]
+  (def x (cls/one-hot src 8))
+  (if mix (la/add x (la/mul 0.2 (first (att/attend x x x)))) x))
+# %%
+(defn decoder [q prefix]
+  (def n (inc (length prefix)))
+  (def x (cls/one-hot [8 #@prefix] 9))
+  (def context (first (att/attend x x x (att/causal n n))))
+  (la/add (la/slice q [0 n]) (la/mul 0.1 (la/slice context :all [0 6]))))
+# %%
+(def positions (la/eye 6))
+(defn cross [q memory prefix] (att/attend (decoder q prefix) positions memory))
+# %%
+(defn train [mix seed]
+  (var state (opt/init [(la/randn 6 6 :rng (la/rng seed))] :adam))
+  (repeat 100
+    (def src (sample))
+    (def dst (vec (reverse src)))
+    (def memory (encode src mix))
+    (def q (first (state :params)))
+    (def queries (decoder q (take 5 dst)))
+    (def [a p] (att/attend queries positions memory))
+    (def dy (la/div (cls/one-hot dst 8) (la/mul -6 (la/add a 1e-10))))
+    (def dq (first (att/backward queries positions memory p dy)))
+    (set state (opt/step state [dq] 0.15)))
+  (first (state :params)))
+# %%
+(defn translate [q src mix]
+  (def memory (encode src mix))
+  (var prefix [])
+  (repeat 6
+    (def next-row (last (la/to-nested (first (cross q memory prefix)))))
+    (set prefix [#@prefix (cls/argmax next-row)]))
+  prefix)
+# %%
+(def q (train true 7))
+(def source (sample))
+(pp [source (translate q source true)])
+# %%
+(defn alignment [mix seed]
+  (def w (train mix seed))
+  (defn exact [_] (def s (sample)) (deep= (translate w s mix) (vec (reverse s))))
+  (def p (last (cross w (encode source mix) (take 5 (reverse source)))))
+  (def hit (cls/accuracy (mapv cls/argmax (la/to-nested p)) (reverse (range 6))))
+  [(/ (length (filterv exact (range 20))) 20) hit])
+(each mix [true false] (pp [mix (mapv |(alignment mix $) [7 8 9])]))
+(spit "reversal.svg" (plot/heatmap (la/to-nested (last (att/attend q positions positions)))
+                          :xlabel "Source" :ylabel "Target"))
+# %%
+# Three latent queries compress the six source rows.
+(def latents (first (att/attend (la/slice q [0 3]) positions (encode source true))))
+(pp (la/shape (first (att/attend latents latents latents))))

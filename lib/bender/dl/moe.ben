@@ -1,0 +1,87 @@
+# Sparse top-k linear experts. Selected gates keep their full softmax
+# probabilities so top-1 routing has a gradient. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+(import ../ml/classification :as cls)
+
+(defn network
+  "Return [router expert ...] CPU matrices. Each expert maps input
+  features to class logits. Use a fixed zero router for one dense expert."
+  [features classes experts seed]
+  (assert (and (int? experts) (pos? experts)))
+  (def rng (la/rng seed))
+  (defn weight [d] (la/div (la/randn features d :rng rng) (math/sqrt features)))
+  [(weight experts) #@(mapv (fn [_] (weight classes)) (range experts))])
+
+(defn route
+  "Choose k distinct experts per row. Bias affects selection only.
+  Optional capacity caps the number of accepted tokens per expert.
+  Return accepted [row expert] pairs and pre-capacity demand fractions."
+  [probs k &opt bias capacity]
+  (def n (length probs))
+  (def m (length (first probs)))
+  (default capacity n)
+  (default bias (array/new-filled m 0))
+  (assert (and (int? k) (<= 1 k m) (= m (length bias)) (int? capacity) (pos? capacity)))
+  (def counts (array/new-filled m 0))
+  (def accepted @[])
+  (eachp [i row] probs
+    (def order (sort-by |[(- (+ (row $) (bias $))) $] (range m)))
+    (each j (take k order)
+      (when (< (counts j) capacity) (array/push accepted [i j]))
+      (put counts j (inc (counts j)))))
+  {:pairs (vec accepted) :shares (mapv |(/ $ (* n k)) counts)
+   :dropped (- (* n k) (length accepted))})
+
+(defn balance
+  "Nudge the selection bias toward underused experts by rate."
+  [bias shares rate]
+  (def target (/ 1 (length shares)))
+  (mapv (fn [b s] (+ b (* rate (cond (< s target) 1 (> s target) -1 0)))) bias shares))
+
+(defn forward
+  "Evaluate only accepted experts for each input row. Returns :scores,
+  :shares, :dropped and routing data for the backward pass."
+  [params x k &opt bias capacity]
+  (def probs (la/to-nested (dl/softmax (la/matmul x (first params)))))
+  (def routing (route probs k bias capacity))
+  (def n (length probs))
+  (def d (last (la/shape (last params))))
+  (def scores (la/zeros n d))
+  (def outputs @[])
+  (each [i j] (routing :pairs)
+    (def h (la/slice x [i (inc i)]))
+    (def logits (la/to-array (la/matmul h (params (inc j)))))
+    (array/push outputs logits)
+    (for c 0 d (la/set-at! scores (+ (la/at scores i c) (* ((probs i) j) (logits c))) i c)))
+  (merge routing {:scores scores :outputs (vec outputs) :probs probs}))
+
+(defn gradients
+  "Return [loss gradients routing] for a classification batch. Auxiliary
+  loss is the expert count times the dot product of demand shares and
+  mean probabilities, scaled by aux. Hold the routing choices fixed."
+  [params [x labels] k &opt bias capacity aux]
+  (default aux 0)
+  (def pass (forward params x k bias capacity))
+  (def scores (pass :scores))
+  (def [n d] (la/shape scores))
+  (def m (dec (length params)))
+  (def p (pass :probs))
+  (def y (cls/one-hot labels d))
+  (def ds (la/div (la/sub (dl/softmax scores) y) n))
+  (def penalties (mapv |(* aux m (/ $ n)) (pass :shares)))
+  (def dp (mapv (fn [_] (array #@penalties)) (range n)))
+  (def dw (array #@(mapv |(la/zeros #@(la/shape $)) (drop 1 params))))
+  (eachp [idx [i j]] (pass :pairs)
+    (def g (la/slice ds [i (inc i)]))
+    (def h (la/slice x [i (inc i)]))
+    (def a (reduce + 0 (mapv * (la/to-array g) ((pass :outputs) idx))))
+    (put (dp i) j (+ ((dp i) j) a))
+    (put dw j (la/add (dw j) (la/mul ((p i) j) (la/matmul (la/t h) g)))))
+  (defn through-softmax [row g]
+    (def avg (reduce + 0 (mapv * row g)))
+    (mapv (fn [a b] (* a (- b avg))) row g))
+  (def router (la/matmul (la/t x) (la/tensor (mapv through-softmax p dp))))
+  (def ce (/ (reduce + 0 (cls/nll (la/to-nested scores) labels)) n))
+  (def penalty (reduce + 0 (mapv |(reduce + 0 (mapv * penalties $)) p)))
+  [(+ ce penalty) [router #@dw] pass])

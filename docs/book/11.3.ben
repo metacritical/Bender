@@ -1,0 +1,95 @@
+(import bender.dl.transformer :as tr)
+(import bender.dl.optim :as opt)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.plot :as plot)
+# %%
+# Each decoder returns a fresh cache for the next call.
+(defn prefill [m ids] ((tr/decode m ids) :cache))
+(defn append-token [m cache id] (tr/decode m [id] cache))
+# %%
+(defn greedy [m prefix n cached]
+  (var ids prefix)
+  (var cache nil)
+  (repeat n
+    (def pass (if cache (append-token m cache (last ids)) (tr/decode m ids)))
+    (when cached (set cache (pass :cache)))
+    (set ids [#@ids (cls/argmax (last (la/to-nested (pass :logits))))]))
+  ids)
+# %%
+(def p (tr/network 96 80 16 2 17))
+(defn build [scheme] (tr/decoder p 4 4 scheme))
+# %%
+(def prefix (range 10))
+(each scheme [:rope :learned]
+  (def m (build scheme))
+  (pp [scheme (deep= (greedy m prefix 8 false) (greedy m prefix 8 true))]))
+# %%
+# Float64 CPU inference includes array allocation and cache concatenation.
+(def m (build :learned))
+(defn time-ms [f]
+  (f)
+  (def start (os/clock :monotonic))
+  (repeat 3 (f))
+  (* (/ 1000 3) (- (os/clock :monotonic) start)))
+# %%
+(defn full [n] (time-ms (fn [] (tr/decode m (range n)))))
+(defn cached [n]
+  (def cache (prefill m (range (dec n))))
+  (time-ms (fn [] (append-token m cache (dec n)))))
+# %%
+(def lengths [8 16 32 64])
+(def times [(mapv full lengths) (mapv cached lengths)])
+(pp times)
+# %%
+(spit "cache.svg" (plot/line lengths times :legend ["Recompute" "Cached"]
+                  :xlabel "Prefix length" :ylabel "Milliseconds"))
+# %%
+(each enabled [false true] (pp [enabled (time-ms (fn [] (greedy m (range 32) 6 enabled)))]))
+# %%
+(defn cache-bytes [model n b]
+  (* 2 8 n b (length (model :layers)) (model :width) (model :kv-heads)))
+# %%
+(def weight-bytes (* 8 (reduce + 0 (mapv la/numel p))))
+(pp [weight-bytes (cache-bytes m 64 1)])
+# %%
+(pp [(full 64) (cached 64)])
+# %%
+# An illustrative memory-bandwidth lower bound in ms at 100 GB/s.
+(defn bound [n b] (* 1000 (/ (+ weight-bytes (cache-bytes m n b)) 1e11)))
+(pp (bound 64 1))
+# %%
+# Decode independent sequences serially; batching could amortize weight reads.
+(each n [8 32]
+  (def cache (prefill m (range n)))
+  (each b [1 4 8]
+    (pp [n b (time-ms (fn [] (repeat b (append-token m cache 1)))) (bound n b)])))
+# %%
+(defn pooled [model kv] (tr/decoder model 4 kv))
+(pp (mapv |(cache-bytes (pooled p $) 64 1) [4 2 1]))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def data (tr/byte-batches (string/slice text 0 140000) 4 12 48 4))
+(def trained ((opt/train (opt/init p :adam) (tr/objective 4) data (fn [_] 0.01)) :params))
+# %%
+# Compare post-training head pooling on a held-out passage.
+(def ids (mapv |(- $ 32) (string/bytes (string/slice text 140000 140065))))
+(def x (take 64 ids))
+(def y (tuple/slice ids 1))
+# %%
+(defn tail-loss [pass]
+  (def losses (cls/nll (la/to-nested (pass :logits)) y))
+  (/ (reduce + 0 (drop 32 losses)) 32))
+(each kv [4 2 1] (pp [kv (tail-loss (tr/decode (pooled trained kv) x))]))
+# %%
+(def result (tr/decode (pooled trained 4) x))
+(each [k v] ((result :cache) :layers)
+  (defn row-norms [t] (mapv |(math/sqrt (reduce + 0 (mapv * $ $))) (la/to-nested t)))
+  (pp [(first (row-norms k)) (reduce max 0 (row-norms k)) (first (row-norms v))]))
+# %%
+(defn sink-mass [a] (/ (la/sum (la/slice a [32 64] 0)) 32))
+(each layer (result :maps) (pp (mapv sink-mass layer)))
+# %%
+(each sinks [0 1 4] (pp [sinks (tail-loss (tr/decode (pooled trained 4) x nil 8 sinks))]))
+(pp (tail-loss result))

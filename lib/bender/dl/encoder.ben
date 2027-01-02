@@ -1,0 +1,73 @@
+# A single-head encoder with explicit gradients for every projection.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+(import ../ml/classification :as cls)
+(import ./attention :as att)
+
+(defn patches
+  "Split a batch of flattened grayscale images into non-overlapping
+  square patches. Returns [batch patches pixels] in raster order."
+  [images side size]
+  (def [n pixels] (la/shape images))
+  (each d [side size] (assert (and (int? d) (pos? d))))
+  (assert (and (= pixels (* side side)) (zero? (mod side size))))
+  (def grid (div side size))
+  (def x (la/reshape images n grid size grid size))
+  (la/reshape (la/transpose x [0 1 3 2 4]) n (* grid grid) (* size size)))
+
+(defn network
+  "Initialize one bidirectional block: input map, Q/K/V, attention
+  output, ReLU feed-forward pair, class readout and position table.
+  One CPU Float64 matrix per parameter. Each input has length n."
+  [features n d classes seed]
+  (def rng (la/rng seed))
+  (defn w [a b] (la/div (la/randn a b :rng rng) (math/sqrt a)))
+  [(w features d) (w d d) (w d d) (w d d) (w d d) (w d (* 2 d)) (w (* 2 d) d)
+   (w d classes) (w n d)])
+
+(defn- pass [[embed q k v out up down readout pos] x mask]
+  (def h (la/add (la/matmul x embed) pos))
+  (def projections (mapv |(la/matmul h $) [q k v]))
+  (def [a p] (att/attend #@projections mask))
+  (def r (la/add h (la/matmul a out)))
+  (def z (dl/relu (la/matmul r up)))
+  (def y (la/add r (la/matmul z down)))
+  {:hidden y :scores (la/matmul y readout) :weights p :input h :qkv projections
+   :attention a :residual r :activation z})
+
+(defn forward
+  "Encode [positions features] and return :hidden, :scores and attention
+  :weights. Supply a boolean matrix to constrain attention."
+  [params x &opt mask]
+  (pass params x mask))
+
+(defn objective
+  "Mean classification loss and gradients for one [feature-matrix labels]
+  pair. Use -1 to exclude a label (e.g. all but the class token)."
+  [params [x labels] &opt mask]
+  (def [_ q k v out up down readout] params)
+  (def tape (pass params x mask))
+  (def scores (tape :scores))
+  (def [n classes] (la/shape scores))
+  (assert (= n (length labels)))
+  (def valid (mapv |(if (= $ -1) 0 1) labels))
+  (def total (reduce + 0 valid))
+  (assert (pos? total))
+  (def ids (mapv |(if (= $ -1) 0 $) labels))
+  (def target (cls/one-hot ids classes))
+  (def losses (cls/nll (la/to-nested scores) ids))
+  (def ds (la/mul (la/sub (dl/softmax scores) target) (la/div (la/from-array valid n 1) total)))
+  (defn back [g w] (la/matmul g (la/t w)))
+  (defn grad [h g] (la/matmul (la/t h) g))
+  (def dy (back ds readout))
+  (def z (tape :activation))
+  (def active (la/from-array (mapv |(if (pos? $) 1 0) (la/to-array z)) #@(la/shape z)))
+  (def dz (la/mul active (back dy down)))
+  (def dr (la/add dy (back dz up)))
+  (def dqkv (att/backward #@(tape :qkv) (tape :weights) (back dr out)))
+  (def dh (reduce la/add dr (mapv back dqkv [q k v])))
+  [(/ (reduce + 0 (mapv * losses valid)) total)
+   [(grad x dh) #@(mapv |(grad (tape :input) $) dqkv)
+    (grad (tape :attention) dr) (grad (tape :residual) dz) (grad z dy)
+    (grad (tape :hidden) ds) dh]])

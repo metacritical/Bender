@@ -1,0 +1,65 @@
+(import bender.dl.moe :as moe)
+(import bender.dl.optim :as opt)
+(import bender.ml.text :as txt)
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(defn accounting [d width experts active layers shared]
+  (def size (* 3 d width))
+  [(* layers (+ experts shared) size) (* layers (+ (* (+ active shared) size) (* d experts)))])
+(pp (accounting 128 341 8 1 2 0))
+(pp (accounting 7168 2048 256 8 58 1))
+# %%
+# Train a sparse next-character head with linear experts. The router
+# keeps the selected softmax probabilities, including for top-1 routing.
+(defn network [n] (moe/network 27 27 n 7))
+# %%
+(defn forward [p x bias capacity] (moe/forward p x 1 bias capacity))
+# %%
+(def demo (forward (network 4) (la/eye 27) nil 8))
+(pp [(la/shape (demo :scores)) (demo :shares) (demo :dropped)])
+# %%
+(defn balance [bias pass rate] (moe/balance bias (pass :shares) rate))
+(pp (balance [0 0 0 0] demo 0.01))
+# %%
+(defn evaluate [p [x y] bias]
+  (def pass (forward p x bias nil))
+  (def losses (cls/nll (la/to-nested (pass :scores)) y))
+  [(/ (reduce + 0 losses) (length losses)) (pass :shares)])
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(defn data [offset]
+  (def s (string/slice text offset (+ offset 33)))
+  (def ids (mapv |(if (= $ 32) 0 (- $ 96)) (string/bytes s)))
+  [(cls/one-hot (take 32 ids) 27) (tuple/slice ids 1)])
+(def held (data 140000))
+# %%
+(defn run [n steps frozen aux rate]
+  (var state (opt/init (network n) :adam))
+  (var bias (array/new-filled n 0))
+  (def rates [(if frozen 0 0.02) #@(array/new-filled n 0.02)])
+  (def curve @[])
+  (for i 0 steps
+    (def [loss grads pass] (moe/gradients (state :params) (data (* 32 i)) 1 bias
+                                          (math/ceil (/ 40 n)) aux))
+    (set state (opt/step state grads rates))
+    (set bias (balance bias pass rate))
+    (when (zero? (mod (inc i) 10)) (array/push curve (first (evaluate (state :params) held bias)))))
+  [(evaluate (state :params) held bias) curve])
+# %%
+(def arms [[0 false 0 0] [60 false 0 0] [60 true 0 0] [60 false 0.1 0] [60 false 0 0.01]])
+(def results (mapv |(first (run 4 #@$)) arms))
+(pp results)
+# %%
+(def shares (mapv |(reverse (sorted (last $))) results))
+(spit "shares.svg" (plot/line [1 2 3 4] shares :legend ["Start" "Free" "Frozen" "Auxiliary" "Bias"]
+                      :xlabel "Expert rank" :ylabel "Token share"))
+# %%
+(each n [1 4]
+  (def p (network n))
+  (pp [n (reduce + 0 (mapv la/numel p)) (+ (la/numel (p 0)) (la/numel (p 1)))]))
+# %%
+(def dense (last (run 1 100 false 0 0)))
+(def sparse (last (run 4 100 false 0.1 0)))
+(spit "experts.svg" (plot/line (range 10 101 10) [dense sparse] :legend ["Dense" "Sparse"]
+                       :xlabel "Step" :ylabel "Loss on 32 held-out characters"))

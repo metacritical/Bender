@@ -1,0 +1,76 @@
+(import bender.dl.encoder :as enc)
+(import bender.dl.optim :as opt)
+(import bender.dl.cnn :as cnn)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(defn patches [x] (enc/patches x 28 7))
+# %%
+(pp (la/shape (patches (la/zeros 4 784))))
+# %%
+# A single bidirectional block with one head and a ReLU feed-forward
+# layer. The first row is the class token. Only it receives a label.
+(defn sample [x y] [(la/vcat (la/zeros 1 49) x) [y #@(array/new-filled 16 -1)]])
+# %%
+(def init (enc/network 49 17 8 10 7))
+(defn predict [p [x _]]
+  (cls/argmax (la/to-array (la/slice ((enc/forward p x) :scores) 0))))
+# %%
+(def n 60)
+(defn dataset [[x y]]
+  (def rows (patches (la/slice x [0 n])))
+  (mapv |(sample (la/slice rows $) (y $)) (range n)))
+(def [train held] (mapv dataset (cls/fashion "fashion.bin")))
+# %%
+(defn accuracy [p data]
+  (cls/accuracy (mapv |(predict p $) data) (mapv |(first (last $)) data)))
+(defn count-params [p] (reduce + 0 (mapv la/numel p)))
+(pp [(count-params init) (accuracy init held)])
+# %%
+(var state (opt/init init :adamw))
+(def history @[])
+(repeat 3
+  (set state ((opt/train state enc/objective train (fn [_] 0.003) :clip 1 :decay 0.01) :state))
+  (array/push history (accuracy (state :params) held)))
+(def model (state :params))
+(pp history)
+# %%
+(defn shuffle [[x y] order]
+  (def rows (la/to-nested x))
+  [(la/tensor [(first rows) #@(mapv |(rows (inc $)) order)]) y])
+# %%
+(def rng (math/rng 7))
+(repeat 3
+  (def order (reg/permutation rng 16))
+  (pp (accuracy model (mapv |(shuffle $ order) held))))
+# %%
+(defn similarity [p]
+  (def pos (la/slice (last p) [1 17]))
+  (def gram (la/matmul pos (la/t pos)))
+  (defn cos [i j] (/ (la/at gram i j) (math/sqrt (* (la/at gram i i) (la/at gram j j)))))
+  (defn distance [i j] (+ (math/abs (- (div i 4) (div j 4))) (math/abs (- (mod i 4) (mod j 4)))))
+  (defn at-distance [r]
+    (def pairs (seq [i :range [0 16] j :range [0 16] :when (= r (distance i j))] (cos i j)))
+    (/ (reduce + 0 pairs) (length pairs)))
+  (mapv at-distance (range 7)))
+(pp [(similarity init) (similarity model)])
+# %%
+# A compact residual classifier on 7x7 averages of the same images.
+(def net (cnn/network 7 1 [[:conv 6 3 1 1] :relu
+    [:add [] [[:conv 6 3 1 1] :relu [:conv 6 3 1 1]]] :relu
+    [:max 2 2] :flatten [:conv 10 1 1 0]] 7))
+# %%
+(def [images test] (cls/fashion-small "fashion.bin" n))
+(pp (cnn/parameter-count net))
+# %%
+(var current (opt/init (net :params) :adamw))
+(def conv-history @[])
+(repeat 3
+  (set current ((opt/train current (cnn/objective net) (cls/batches images 6)
+                 (fn [_] 0.01) :decay 0.01) :state))
+  (array/push conv-history (cnn/accuracy (assoc net :params (current :params)) test)))
+(pp conv-history)
+# %%
+(spit "comparison.svg" (plot/line [1 2 3] [history conv-history] :legend ["ViT" "CNN"]
+                        :xlabel "Epoch" :ylabel "Validation accuracy on 60 images"))

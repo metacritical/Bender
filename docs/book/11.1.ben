@@ -1,0 +1,63 @@
+(import bender.dl :as dl)
+(import bender.dl.transformer :as tr)
+(import bender.dl.attention :as att)
+(import bender.dl.optim :as opt)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# Use eight small blocks with RMS normalization before or after each sum.
+(def depth 8)
+(def batch (first (tr/byte-batches "the time machine by h g wells" 2 8 1 7)))
+(def mask (dl/causal-mask (batch :valid)))
+(def initial (tr/network 96 8 12 depth 7))
+# %%
+(defn stats [post scale]
+  (def p (mapv |(la/mul scale $) initial))
+  (def grads (last ((tr/objective 2 post) p batch)))
+  (var x (dl/embed {:token (p 0) :position (p 1)} (batch :tokens)))
+  (defn layer [i]
+    (set x (tr/block x (tuple/slice p i (+ i 4)) 2 mask post))
+    (def rows (la/slice x 0))
+    (def center (la/matmul (la/fill 0.125 1 8) rows))
+    [(opt/rms (la/sub rows center)) (opt/rms (la/slice (grads i) :all [0 12]))])
+  (mapv layer (range 2 (dec (length p)) 4)))
+# %%
+(def runs (mapv stats [true false true false] [1 1 0.1 0.1]))
+(def legend ["Post" "Pre" "Post small" "Pre small"])
+(def layers (range 1 (inc depth)))
+# %%
+(spit "spread.svg" (plot/line layers (mapv |(mapv first $) runs)
+                    :legend legend :xlabel "Block" :ylabel "Token spread"))
+# %%
+(spit "query.svg" (plot/line layers (mapv |(mapv last $) runs)
+                   :legend legend :xlabel "Block" :ylabel "RMS query gradient"))
+# %%
+(def rng (la/rng 7))
+(def x (la/randn 12 24 :rng rng))
+(defn norm [x] (dl/rmsnorm x :eps 1e-5))
+(pp [(opt/rms x) (opt/rms (norm x))])
+# %%
+(defn logit-stats [q k]
+  (def scores (la/div (la/matmul q (la/t k)) (math/sqrt 24)))
+  (def p (la/to-array (att/weights scores)))
+  [(la/std scores) (/ (- (reduce + 0 (mapv |(* $ (math/log (max $ 1e-100))) p))) 12)])
+(def k (la/randn 12 24 :rng rng))
+(pp [(logit-stats (la/mul 5 x) k) (logit-stats (norm x) (norm k))])
+# %%
+(defn project [x width]
+  (def d (last (la/shape x)))
+  (la/matmul x (la/div (la/randn d width :rng rng) (math/sqrt d))))
+(defn apply-to [f x] (la/from-array (mapv f (la/to-array x)) #@(la/shape x)))
+(defn gelu [z] (* 0.5 z (inc (math/erf (/ z (math/sqrt 2))))))
+(defn silu [z] (/ z (inc (math/exp (- z)))))
+(defn ffn [x gated]
+  (def h (if gated (la/mul (apply-to silu (project x 64)) (project x 64))
+            (apply-to gelu (project x 96))))
+  (project h 24))
+# %%
+(defn block [x heads gated]
+  (def z (norm x))
+  (def a (first (att/multi (project z 24) (project z 24) (project z 24) heads heads)))
+  (def h (la/add x (project a 24)))
+  (la/add h (ffn (norm h) gated)))
+# %%
+(each gated [true false] (pp [gated (la/shape (block x 4 gated)) (* 24 (if gated (* 3 64) (* 2 96)))]))

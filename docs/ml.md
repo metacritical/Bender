@@ -41,6 +41,29 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Transformers
+
+`tr/network` in `bender.dl.transformer` returns a vector of matrices.
+`tr/objective` accepts the number of heads and an optional flag for
+post-normalization. Training uses learned positions. `tr/decoder` prepares
+pre-normalized weights for single-sequence inference. By default it keeps
+the learned positions and every KV head. Averaging adjacent key and value
+heads or choosing rotary positions changes the function being evaluated.
+
+Pass a nonempty vector of IDs to `tr/decode`. To continue, pass just
+the new IDs and the previous result's `:cache`. The cache belongs to
+one decoder and prefix. Appending copies previous rows and reuses their
+projections. A window restricts visible keys; all rows remain in memory.
+`tr/generate-tokens` accepts the sampling options from `rnn/distribution`.
+
+`bender.dl.encoder` trains a single bidirectional attention block on
+feature matrices with one row per position. Supply a label for every
+row or `-1` to exclude it from the loss. `enc/patches` produces image
+sequences in raster order. `bender.dl.moe` routes rows to linear experts.
+The selected probabilities retain their original softmax mass. Routing
+shares include requests over capacity, which are counted in `:dropped`.
+See [Transformers](b2l-11.md) for runnable training and inference examples.
+
 ## Attention
 
 `bender.dl.attention` works on individual sequences. Each input is a

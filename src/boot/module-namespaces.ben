@@ -27,6 +27,8 @@
    "bender.dl.rnn" "bender/dl/rnn"
    "bender.dl.transformer" "bender/dl/transformer"
    "bender.dl.attention" "bender/dl/attention"
+   "bender.dl.encoder" "bender/dl/encoder"
+   "bender.dl.moe" "bender/dl/moe"
    "bender.dl.optim" "bender/dl/optim"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})

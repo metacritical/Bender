@@ -2,6 +2,8 @@
 # AI-authored by OpenAI GPT-6.3 Astra.
 (import ../math/linalg :as la)
 (import ../dl :as dl)
+(import ./attention :as att)
+(import ./rnn :as rnn)
 
 (defn network
   "Return a vector of CPU Float64 matrices: token and position tables,
@@ -20,39 +22,133 @@
 
 (defn block
   "Apply causal multi-head attention and a ReLU feed-forward residual
-  to [batch time width] activations. Pass a dl/causal-mask."
-  [x [qkv out up down] heads mask]
-  (def packed (dl/linear (dl/rmsnorm x) qkv))
+  to [batch time width] activations. Pass a dl/causal-mask. Set post
+  to true for normalization after each residual addition."
+  [x [qkv out up down] heads mask &opt post]
+  (def packed (dl/linear (if post x (dl/rmsnorm x)) qkv))
   (def [q k v] (dl/split-heads packed 3 :heads heads))
   (def attended (dl/merge-heads (dl/attention q k v :mask mask)))
   (def h (dl/residual x (dl/linear attended out)))
-  (dl/residual h (dl/linear (dl/relu (dl/linear (dl/rmsnorm h) up)) down)))
+  (def normalized (dl/rmsnorm h))
+  (def y (dl/residual (if post normalized h) (dl/linear (dl/relu (dl/linear normalized up)) down)))
+  (if post (dl/rmsnorm y) y))
 
 (defn forward
   "Produce raw logits from a batch with :tokens and :valid rows.
   Heads must divide the embedding width. Uses the existing CPU graph."
-  [params heads batch]
+  [params heads batch &opt post]
   (def n (length params))
   (assert (and (>= n 7) (zero? (mod (- n 3) 4))))
   (def mask (dl/causal-mask (batch :valid)))
   (var x (dl/embed {:token (params 0) :position (params 1)} (batch :tokens)))
   (for i 0 (div (- n 3) 4)
     (def start (+ 2 (* 4 i)))
-    (set x (block x (tuple/slice params start (+ start 4)) heads mask)))
-  (dl/linear (dl/rmsnorm x) (last params)))
+    (set x (block x (tuple/slice params start (+ start 4)) heads mask post)))
+  (dl/linear (if post x (dl/rmsnorm x)) (last params)))
 
 (defn loss
   "Mean negative log probability per valid target, in nats."
-  [params heads batch]
-  (dl/cross-entropy (forward params heads batch) (batch :targets) :valid (batch :valid)))
+  [params heads batch &opt post]
+  (dl/cross-entropy (forward params heads batch post) (batch :targets) :valid (batch :valid)))
 
 (defn objective
   "Return a training function of [parameters batch] producing [loss gradients]."
-  [heads]
-  (fn [params batch] (dl/value-and-grad params |(loss $ heads batch))))
+  [heads &opt post]
+  (fn [params batch] (dl/value-and-grad params |(loss $ heads batch post))))
 
 (defn byte-batches
   "Draw a reusable vector of random printable ASCII windows from text.
   The runtime uses 96 IDs, including a shared boundary/padding token."
   [text size context steps seed]
   (vec (dl/data/byte-batches [text] :batch-size size :context context :steps steps :seed seed)))
+
+(defn- columns [x start size] (la/slice x :all [start (+ start size)]))
+
+(defn decoder
+  "Prepare a single-sequence pre-norm decoder. Optionally average the key
+  and value projection matrices of adjacent heads into kv-heads groups.
+  Use :learned positions (default) or :rope with even head width. The
+  latter replaces the learned position table and changes the model."
+  [params heads &opt kv-heads position]
+  (default kv-heads heads)
+  (default position :learned)
+  (def d (last (la/shape (first params))))
+  (each h [heads kv-heads] (assert (and (int? h) (pos? h))))
+  (assert (and (zero? (mod d heads)) (zero? (mod heads kv-heads))))
+  (def width (div d heads))
+  (assert (or (= position :learned) (and (= position :rope) (even? width))))
+  (def group (div heads kv-heads))
+  (defn pool [w offset]
+    (defn average [i]
+      (def start (+ offset (* i width group)))
+      (def pieces (mapv |(columns w (+ start (* $ width)) width) (range group)))
+      (la/div (reduce la/add (first pieces) (drop 1 pieces)) group))
+    (la/hcat #@(mapv average (range kv-heads))))
+  (defn layer [i]
+    (def w (params i))
+    [(columns w 0 d) (pool w d) (pool w (* 2 d))
+     (params (+ i 1)) (params (+ i 2)) (params (+ i 3))])
+  {:tokens (first params) :positions (params 1) :position position :heads heads
+   :kv-heads kv-heads :width width :out (last params)
+   :layers (mapv layer (range 2 (dec (length params)) 4))})
+
+(defn decode
+  "Process a nonempty vector of token IDs. Return logits for the new
+  positions, per-head maps and a reusable :cache of projected keys and
+  values. Supply only caches from this decoder. Appending copies cached
+  rows. The optional window and sink count restrict attention, not storage."
+  [model ids &opt cache window sinks]
+  (default sinks 0)
+  (def start (get cache :length 0))
+  (def n (length ids))
+  (def end (+ start n))
+  (default window end)
+  (assert (and (pos? n) (int? window) (pos? window) (int? sinks) (>= sinks 0)))
+  (def heads (model :heads))
+  (def kv (model :kv-heads))
+  (def width (model :width))
+  (def rotary (= :rope (model :position)))
+  (def embeddings (model :tokens))
+  (defn row [id]
+    (assert (and (int? id) (<= 0 id) (< id (first (la/shape embeddings)))))
+    (la/slice embeddings [id (inc id)]))
+  (var x (la/vcat #@(mapv row ids)))
+  (unless rotary
+    (assert (<= end (first (la/shape (model :positions)))) "context length exceeded")
+    (set x (la/add x (la/slice (model :positions) [start end]))))
+  (defn position [a num-heads]
+    (if rotary
+      (la/hcat #@(mapv |(att/rotate (columns a (* width $) width) start) (range num-heads)))
+      a))
+  (def allowed (att/mask n end (fn [i j]
+    (def t (+ start i))
+    (and (<= j t) (or (< j sinks) (< (- t j) window))))))
+  (def records @[])
+  (def maps @[])
+  (eachp [i [wq wk wv out up down]] (model :layers)
+    (def h (dl/rmsnorm x))
+    (defn append [part a] (if cache (la/vcat (((cache :layers) i) part) a) a))
+    (def q (position (la/matmul h wq) heads))
+    (def k (append 0 (position (la/matmul h wk) kv)))
+    (def v (append 1 (la/matmul h wv)))
+    (def [a p] (att/multi q k v heads kv allowed))
+    (array/push records [k v])
+    (array/push maps p)
+    (set x (la/add x (la/matmul a out)))
+    (set x (la/add x (la/matmul (dl/relu (la/matmul (dl/rmsnorm x) up)) down))))
+  {:logits (la/matmul (dl/rmsnorm x) (model :out)) :maps (vec maps)
+   :cache {:length end :layers (vec records)}})
+
+(defn generate-tokens
+  "Return prefix plus steps sampled IDs. Options are as in rnn/distribution.
+  For learned positions the full evaluated prefix must fit the context."
+  [model prefix steps options rng]
+  (assert (and (int? steps) (>= steps 0) (pos? (length prefix))))
+  (var ids (vec prefix))
+  (var cache nil)
+  (repeat steps
+    (def result (decode model (if cache [(last ids)] ids) cache))
+    (set cache (result :cache))
+    (def logits (last (la/to-nested (result :logits))))
+    (set ids [#@ids (rnn/sample (rnn/distribution logits options) rng)]))
+  ids)

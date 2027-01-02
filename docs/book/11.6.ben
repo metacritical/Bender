@@ -1,0 +1,53 @@
+(import bender.dl.transformer :as tr)
+(import bender.dl.optim :as opt)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+(import bender.plot :as plot)
+# Count matrix products analytically, including both reverse products.
+(defn flops [params tokens] (* 6 params tokens))
+# %%
+(defn gpt [[width depth]] (tr/network 96 8 width depth 11))
+# %%
+(defn census [p]
+  (def total (reduce + 0 (mapv la/numel p)))
+  (def embed (+ (la/numel (first p)) (la/numel (p 1))))
+  [total embed (- total embed)])
+# %%
+(def sample (gpt [16 2]))
+(def n (last (census sample)))
+(pp [(census sample) (flops n 32) (+ (flops n 32) (* 12 32 8 16 2))])
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def data (tr/byte-batches (string/slice text 0 140000) 4 8 48 3))
+(def valid (tr/byte-batches (string/slice text 140000) 4 8 6 5))
+# %%
+(def sizes [[8 1] [12 1] [16 2] [24 2]])
+(def budgets [8 24 48])
+(defn study [size]
+  (var state (opt/init (gpt size) :adam))
+  (defn measure [steps]
+    (def batches (tuple/slice data (state :updates) steps))
+    (set state ((opt/train state (tr/objective 2) batches (fn [_] 0.01)) :state))
+    (/ (reduce + 0 (mapv |(tr/loss (state :params) 2 $) valid)) (length valid)))
+  (mapv measure budgets))
+(def losses (mapv study sizes))
+(def ns (mapv |(last (census (gpt $))) sizes))
+# %%
+(def by-budget (la/to-nested (la/t (la/tensor losses))))
+(spit "scaling.svg" (plot/line ns by-budget :legend (mapv string budgets)
+                       :xlabel "Non-embedding parameters" :ylabel "Validation loss"))
+# %%
+(each i (range 4)
+  (pp [(sizes i) (mapv tuple (mapv |(flops (ns i) (* 32 $)) budgets) (losses i))]))
+# %%
+(def fits [[1.69 406.4 410.7 0.34 0.28] [1.82 482 2085.4 0.348 0.366]])
+(defn optimum [compute [_ a b alpha beta]]
+  (def g (math/pow (/ (* alpha a) (* beta b)) (/ 1 (+ alpha beta))))
+  (def params (* g (math/pow (/ compute 6) (/ beta (+ alpha beta)))))
+  [params (/ compute (* 6 params))])
+(each fit fits (pp (optimum 5.76e23 fit)))
+# %%
+(defn predicted [[floor a b alpha beta] n d]
+  (+ floor (/ a (math/pow n alpha)) (/ b (math/pow d beta))))
+(def [params tokens] (optimum 5.76e23 (last fits)))
+(each r [0.5 1 2] (pp [r (predicted (last fits) (* params r) (/ tokens r))]))

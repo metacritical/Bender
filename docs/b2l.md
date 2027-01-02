@@ -22,7 +22,8 @@ In the preface, [Preliminaries](b2l-01.md), [Linear Regression](b2l-02.md),
 [Classification](b2l-03.md), [Multilayer Perceptrons](b2l-04.md),
 [Computation](b2l-05.md), [Convolutional Neural Networks](b2l-06.md),
 [Modern Convolutional Neural Networks](b2l-07.md), [Sequence Models](b2l-08.md),
-[Optimization Algorithms](b2l-09.md) and [Attention](b2l-10.md) the
+[Optimization Algorithms](b2l-09.md), [Attention](b2l-10.md) and
+[Transformers](b2l-11.md) the
 notebook cells also have Bender tabs. Download the program from the first
 cell of each section. Run it in a fresh directory: the programs write
 their own CSV or SVG files. Each section shares definitions across cells.
@@ -61,6 +62,12 @@ Chapter 10 trains a token aligner and small copying models, and compares
 [attention implementations](ml.md#attention). The positional encoding
 experiment fits a readout on fixed attention features. Memory plots show
 calculated score storage; the timings measure local CPU execution.
+Chapter 11 trains [small Transformers](ml.md#transformers) offline. The
+generation examples restore a locally trained character model in place
+of the released GPT-2 weights. The image comparison uses 60 images per
+split. The routing experiment trains linear experts on next-character
+prediction. These short runs illustrate the algorithms; they do not
+estimate the performance of the full models in the Python panels.
 The original framework notebooks follow their own sequence and include
 larger training runs, datasets and hardware requirements. The graphs in
 [Calculus](b2l-01.md#1-4-calculus), [Positional Information](b2l-10.md#10-4-positional-information),

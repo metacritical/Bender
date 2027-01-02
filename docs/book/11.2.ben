@@ -1,0 +1,95 @@
+(import bender.dl.transformer :as tr)
+(import bender.dl.optim :as opt)
+(import bender.dl.rnn :as rnn)
+(import bender.dl.cnn :as cnn)
+(import bender.dl :as dl)
+(import bender.math.linalg :as la)
+(import bender.ml.text :as txt)
+(import bender.plot :as plot)
+# tr/block uses fused QKV projections and the runtime causal mask.
+(def heads 2)
+# %%
+(defn gpt [seed] (tr/network 96 64 16 2 seed))
+(defn count-params [p] (reduce + 0 (mapv la/numel p)))
+# %%
+# Scale the two residual output maps in each block by 1/sqrt(2L).
+(defn initialize [p]
+  (def layers (div (- (length p) 3) 4))
+  (mapv |(if (and (> $ 2) (odd? $) (< $ (dec (length p))))
+          (la/div (p $) (math/sqrt (* 2 layers))) (p $)) (range (length p))))
+# %%
+(def text (txt/english (slurp "timemachine.txt")))
+(def train (string/slice text 0 140000))
+(def held (string/slice text 140000))
+(def batches (tr/byte-batches train 4 16 80 11))
+(def valid (tr/byte-batches held 4 16 5 13))
+(pp [(length train) (length held)])
+# %%
+(def p (initialize (gpt 13)))
+(pp [(count-params p) (la/device (first p)) (la/dtype (first p))])
+# %%
+(defn encode [s] (mapv |(- $ 32) (string/bytes s)))
+(defn decode [ids] (string/from-bytes #@(mapv |(if (= $ 95) 32 (+ $ 32)) ids)))
+(def first-batch (first batches))
+(pp (mapv decode [(first (first-batch :tokens)) (first (first-batch :targets))]))
+# %%
+(defn validate [model post]
+  (/ (reduce + 0 (mapv |(tr/loss model heads $ post) valid)) (length valid)))
+(pp [(validate p false) (math/log 96)])
+# %%
+(def penalties [0 0 0.1 0.1 0.1 0.1 0.1 0.1 0.1 0.1 0.1])
+(defn fit [post warmup]
+  (opt/train (opt/init p :adamw) (tr/objective heads post) batches
+             (cnn/cosine 0.01 80 warmup) :decay penalties :clip 1))
+# %%
+(def run (fit false 8))
+(def model (run :params))
+(spit "training.svg" (plot/line (range 80) (run :losses) :xlabel "Update" :ylabel "Nats per character"))
+(pp (validate model false))
+# %%
+(def counts (frequencies (encode train)))
+(def baseline (mapv |(- (math/log (/ (inc (get counts $ 0)) (+ 96 (length train))))) (encode held)))
+(pp (/ (reduce + 0 baseline) (length held)))
+# %%
+(defn timing [f]
+  (def start (os/clock :monotonic))
+  (def result (f))
+  [result (* 1000 (- (os/clock :monotonic) start))])
+(defn compare [post warmup]
+  (def [r ms] (timing (fn [] (fit post warmup))))
+  [post warmup (validate (r :params) post) (/ ms 80)])
+# %%
+(pp (compare false 8))
+(each warmup [40 8 0] (pp (compare true warmup)))
+# %%
+(def recurrent (rnn/network 96 16 24 7))
+(def train-rnn (rnn/batches (encode (string/slice train 0 5121)) 4 16))
+(def valid-rnn (rnn/batches (encode (string/slice held 0 321)) 4 16))
+# %%
+(each rate [0.03 0.1 0.3]
+  (def [result ms] (timing (fn [] (rnn/train recurrent train-rnn valid-rnn 1 rate 1))))
+  (pp [rate (math/log (first (last result))) (/ ms (length train-rnn))]))
+# %%
+(defn complete [weights prefix options]
+  (decode (tr/generate-tokens (tr/decoder weights heads) (encode prefix) 20 options (math/rng 12))))
+# %%
+(each opts [{} {:k 5 :temperature 0.7} {:temperature 0}] (print (complete model "the history of the " opts)))
+# %%
+# For offline execution, save the small trained decoder. This checkpoint
+# is specific to our character vocabulary and architecture, not GPT-2.
+(dl/io/save-checkpoint! "wells.bin" {:weights model})
+# %%
+# Read only the trusted checkpoint this program has just written.
+(defn restore [t] (la/from-array (t :data) #@(t :shape)))
+(def loaded (mapv restore ((unmarshal (string (slurp "wells.bin"))) :weights)))
+(assert (deep= (mapv la/to-array loaded) (mapv la/to-array model)))
+# %%
+(def excerpt "the time traveller was expounding")
+(def ids (encode excerpt))
+(def example {:tokens [(take (dec (length ids)) ids)] :valid [(array/new-filled (dec (length ids)) true)]
+              :targets [(tuple/slice ids 1)]})
+(pp (tr/loss loaded heads example))
+# %%
+(print (complete loaded "alan turing theorized that computers " {:k 10}))
+# %%
+(print (complete loaded "the secret of a good deep learning " {:temperature 0.7}))
