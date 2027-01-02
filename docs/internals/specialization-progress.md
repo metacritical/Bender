@@ -1152,3 +1152,21 @@ On a POSIX host with the default read policy, run
 `make CC=clang NATIVE_EXECUTORS=1 test-io-batches` to check the actual
 request sizes and inject read errors on regular and pipe descriptors.
 Implementation and tests AI-authored by OpenAI GPT-6.3 Astra.
+
+## Single-argument string construction
+
+`(string x)` copies a built-in buffer, string, keyword or symbol directly
+into a new immutable string and hashes that copy. It no longer needs an
+intermediate growable buffer. The result owns its bytes even when the
+source is an empty or externally backed buffer. Other conversions,
+including an abstract with both `bytes` and `tostring` hooks, retain the
+formatter and its existing scratch policy. This is a runtime change for
+the core function; explicit `mkstr` bytecode is unchanged.
+
+After a clean native build, run `build/bender --no-jit
+test/suite-string-snapshot.ben` with `BENDER_SCRATCH_BUFFERS=0` and `1`
+and `sh test/suite-scratch-buffers.sh` on POSIX for callback reentry,
+collection, panic and suspension. Compile the runtime with
+`-DBENDER_STRING_SCRATCH_ONLY` to compare the previous path. Keep
+results separate from changes to file reads and registry size.
+Implementation and tests AI-authored by OpenAI GPT-6.3 Astra.

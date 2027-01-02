@@ -1,0 +1,35 @@
+# Exercise the core constructor through a dynamic call, including the
+# single-argument case that literal folding can hide.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(start-suite)
+
+(defn- convert [f x] (f x))
+(each x ["abc" :abc 'abc @"abc"]
+  (def s (convert string x))
+  (assert (string? s))
+  (assert (= s "abc"))
+  (assert (= (hash "abc") (hash s))))
+
+(def pattern (string/repeat "\x00\xffab\x80\n" 12000))
+(each n [0 1 2 3 4 5 15 16 17 511 512 513 4096 65536 72000]
+  (def expected (string/slice pattern 0 n))
+  (def src (buffer expected))
+  (def snapshot (convert string src))
+  (def by-content (table snapshot :present))
+  (assert (= snapshot (string "" src)))
+  (when (> n 0) (put src 0 42))
+  (buffer/clear src)
+  (buffer/push-string src pattern "more")
+  (gccollect)
+  (assert (= n (length snapshot)))
+  (assert (= snapshot expected))
+  (assert (= (hash snapshot) (hash expected)))
+  (assert (= :present (get by-content expected))))
+
+(assert (= "" (string)))
+(assert (= "" (convert string nil)))
+(assert (= "true" (convert string true)))
+(assert (= "123" (convert string 123)))
+(assert (= "a\x00b42" (string @"a" "\x00" :b 42)))
+(end-suite)

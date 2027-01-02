@@ -21,7 +21,17 @@ static void render(void *p, BenderBuffer *b) {
     for (int i = 0; i < 8192; i++) bender_buffer_push_u8(b, 'x');
     bender_buffer_push_cstring(b, "-end");
 }
-static const BenderAbstractType type = {.name = "scratch-test", .tostring = render};
+/* Rendering an abstract must still call tostring even if the object also
+ * exposes a byte view. AI-authored by OpenAI GPT-6.3 Astra. */
+static BenderByteView unexpected_bytes(void *p, size_t len) {
+    (void) p;
+    (void) len;
+    assert(0 && "string used the abstract bytes hook");
+    return (BenderByteView){(const uint8_t *) "wrong", 5};
+}
+static const BenderAbstractType type = {
+    .name = "scratch-test", .tostring = render, .bytes = unexpected_bytes
+};
 static Bender make(int32_t argc, Bender *argv) {
     (void) argc; (void) argv;
     return bender_wrap_abstract(bender_abstract(&type, 1));
@@ -33,6 +43,21 @@ int main(void) {
     Bender val;
     bender_resolve(env, bender_csymbol("string"), &val);
     string_fn = bender_unwrap_cfunction(val);
+    /* Foreign buffers include empty views with no backing allocation.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+    uint8_t bytes[] = {0, 255, 'a'};
+    Bender arg = bender_wrap_buffer(bender_pointer_buffer_unsafe(NULL, 0, 0));
+    Bender copy = string_fn(1, &arg);
+    assert(bender_checktype(copy, BENDER_STRING));
+    assert(!bender_string_length(bender_unwrap_string(copy)));
+    arg = bender_wrap_buffer(bender_pointer_buffer_unsafe(bytes, 3, 3));
+    copy = string_fn(1, &arg);
+    bender_gcroot(copy);
+    memset(bytes, 0, sizeof bytes);
+    bender_collect();
+    assert(bender_string_length(bender_unwrap_string(copy)) == 3);
+    assert(!memcmp(bender_unwrap_string(copy), "\0\xff" "a", 4));
+    bender_gcunroot(copy);
     assert(!bender_dostring(env, "(fn [] (yield :borrowed))", "yield-fn", &val));
     yield_fn = bender_unwrap_function(val);
     bender_gcroot(val);

@@ -338,6 +338,17 @@ BENDER_CORE_FN(bender_core_string,
               "Creates a string by concatenating the elements of `xs` together. If an "
               "element is not a byte sequence, it is converted to bytes via `describe`. "
               "Returns the new string.") {
+    /* Snapshot a single built-in byte sequence directly into the result.
+     * Hash the copy. An abstract's bytes hook may disagree with tostring.
+     * AI-authored by OpenAI GPT-6.3 Astra. */
+#ifndef BENDER_STRING_SCRATCH_ONLY
+    if (argc == 1 && bender_checktypes(argv[0], BENDER_TFLAG_BYTES)) {
+        BenderByteView view = bender_getbytes(argv, 0);
+        uint8_t *bytes = bender_string_begin(view.len);
+        safe_memcpy(bytes, view.bytes, (size_t) view.len);
+        return bender_wrap_string(bender_string_end(bytes));
+    }
+#endif
     BenderStringScratch scratch;
     BenderBuffer *b = bender_string_scratch(&scratch, 0, 1);
     for (int32_t i = 0; i < argc; ++i)
