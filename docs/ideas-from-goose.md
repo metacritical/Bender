@@ -41,6 +41,21 @@ collection in the measurement. Check the output of each representation
 against the VM. The [application benchmarks](benchmarks.md) use the
 ordinary array implementation of N-body.
 
+For example, in a separate [array pairing experiment](internals/application-measurements-15a83767d.md#controlled-compiler-experiments),
+the generated code processed two values per instruction in parts of
+N-body. At five million steps, the median fell from 192.193 to 167.589 ms.
+That experiment disabled profile feedback and used an opt-in compiler
+pass. The production table uses its own build and measurements.
+
+The [million-hop wave](benchmarks.md#million-hop-trampoline-wave)
+illustrates a different cost. Fiber construction took longer than
+passing the token. Most of the chain must remain live until the wave
+starts. Reusing the stack of a **finished** fiber helps repeated short
+tasks, but it cannot recycle a stack still needed by a suspended task.
+Measure peak live memory and the time spent constructing the chain before
+choosing a new storage layout.
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
+
 For a concrete Bender example, try the [record guide](records.md) or
 [typed-vector guide](typed-vectors.md). The owner's original
 [Goose background notes](notes/goose-background.md) are preserved separately

@@ -163,7 +163,8 @@
   (def portrait (string docs "/../assets/bender.png"))
   (def data (array/slice (if (and core? (o :internals)) (bench/downloads docs) [])))
   (when core?
-    (each name ["applications-e52cc71ea.json" "applications-163384f66.json"]
+    (each name ["applications-15a83767d.json" "applications-e52cc71ea.json" "applications-163384f66.json"
+                "wave-3d85e8dc6-refresh.csv" "wave-3d85e8dc6-production.csv"]
       (def results (string "bench/results/" name))
       (def result-path (string docs "/../" results))
       (when (= :file (os/stat result-path :mode))

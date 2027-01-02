@@ -2,8 +2,9 @@
 
 Work has started with the [numeric v1 experiment](../../tools/frontend/README.md).
 It exercises one small part of each phase: five instruction encodings,
-a straight-line builder, numeric calls, two source grammars and differential
-tests. General language support and a stable ABI remain open. The following
+a straight-line builder, numeric calls, three source grammars, a portable
+binary frame and differential tests. General language support and a stable
+ABI remain open. The following
 sections preserve the historical AI-authored roadmap recommendation verbatim.
 
 ## 6. My recommendation for the roadmap

@@ -2898,6 +2898,10 @@ bench-spec-lisp-loops: all
 test-bender-doc: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 
+.PHONY: test-ways
+test-ways: all
+	$(PYTHON) -B test/ways.py ./$(BENDER_TARGET)
+
 build/doc.html: $(BENDER_TARGET) tools/gendoc.ben tools/doc-markdown.ben tools/doc-bend.ben \
 	tools/doc-highlight.ben tools/doc-theme.ben tools/doc-mascot.ben
 	$(RUN) $(BENDER_TARGET) tools/gendoc.ben > build/doc.html

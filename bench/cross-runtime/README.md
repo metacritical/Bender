@@ -11,8 +11,9 @@ make bench-bender                        # Bender only, no Erlang/Go needed
 
 ## 1. Trampoline wave (`wave.ben`, `wave.erl`, `wave.go`)
 
-For recent matched, rotating launches see the
-[December 18 million-hop report](../results/wave-refresh-ccdb102e0/README.md).
+For the `3d85e8dc6` rotating launches see the
+[million-hop results](../../docs/benchmarks.md#million-hop-trampoline-wave)
+and the [earlier December 18 report](../results/wave-refresh-ccdb102e0/README.md).
 It compares separate Bender fiber and actor modes against single-scheduler
 Go and Erlang, plus Rust/Tokio, Python asyncio and Ruby.
 
@@ -32,19 +33,28 @@ Bender emits deterministic `procs/result` on stdout and phase timings on stderr,
 so PGO parity compares results rather than nondeterministic clock readings.
 See `pgo-results.md` for the three-training-run release experiment and limits.
 
-### Reproduce the December 18 panel
+### Reproduce the rotating panel
 
 Use macOS ARM64, Python 3.11+, Go, Erlang, Cargo/Rust with the locked Tokio
-dependencies, and Ruby. Build the exact revision being measured with
-`make -j6 NATIVE_EXECUTORS=1`. From an up-to-date checkout:
+dependencies, and Ruby. Use a clean, dedicated checkout at `3d85e8dc6`
+for the January refresh or `ccdb102e0` for December 18. Save any existing
+build artifacts before cleaning. From that checkout:
 
 ```sh
+make clean
+make -j6 CC=clang NATIVE_EXECUTORS=1 all
+build/bender -v
 python3 -Bu bench/cross-runtime/refresh-wave.py \
   --runtime "$PWD" --revision "$(git rev-parse HEAD)" --out build/wave-refresh </dev/null
 python3 -B bench/cross-runtime/wave-table.py \
   build/wave-refresh/receipt.json build/wave-report </dev/null
 make test-wave-refresh </dev/null
 ```
+
+For the separate January production run, repeat the Python commands
+with `--optimized c` on `refresh-wave.py` and fresh `wave-production`
+and `wave-production-report` directories. Keep the sessions separate.
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
 
 `--runtime` may point to a separate clean archive build if `--revision`
 matches the revision stamped on its binary. The result directory must be

@@ -1,6 +1,7 @@
 # Getting started
 
 This guide takes you from a Bender installation to a compiled executable.
+For a longer project with exercises, follow [Ways of the Bender](ways-of-the-bender.md).
 
 ## Install
 

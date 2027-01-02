@@ -219,15 +219,48 @@ puts additional responsibilities on the caller.
 
 ## Targeting the VM from another language
 
-The [experimental numeric frontend kit](../tools/frontend/README.md)
-lets two small language examples target the same VM instructions.
-For example, a Scheme-style `(lambda (x) (+ (* x x) 1))` and an
-ML-like `fn x : real => x * x + 1` both produce the four words
-`266 66091 33620742 771`. They compute `50` for input `7`.
-The loader checks operand bounds and the VM's encoding before returning
-a callable. This source-tree experiment covers five of the 90 mnemonics.
-The [longer-term plan](internals/wpo-future-expansions.md) includes
-language-specific semantics, general interoperability and qualification.
+The [experimental frontend kit](../tools/frontend/README.md) lets a
+language implementer try a small, versioned part of the VM. Three
+parsers or source adapters produce the same four words for this example:
+
+| Source grammar | Expression |
+|---|---|
+| Scheme-style datum | `(lambda (x) (+ (* x x) 1))` |
+| ML-style expression | `fn x : real => x * x + 1` |
+| Ruby-style lambda | `->(x) { x*x + 1 }` |
+
+Slot 0 holds the argument. The program squares it into slot 1, loads
+one into slot 2, adds the results into slot 3 and returns slot 3. The
+words are `266 66091 33620742 771`. The result for `7` is `50`.
+An external producer can write the same words in a 24-byte `BNUM`
+frame: an eight-byte header and four little-endian 32-bit words.
+
+The loader validates lengths, operand bounds and definitions before use.
+It reconstructs the function through the VM assembler and checks every
+word against the input. Use trusted inputs. Arithmetic follows Bender's
+binary64 rules. The experiment supports five of 90 mnemonics, a single
+straight-line function and numeric arguments and results. Ruby method
+lookup, Scheme continuations and ML type inference remain outside it.
+
+### What remains for independent frontends
+
+The [Phase 17–22 plan](internals/wpo-future-expansions.md) separates
+compatibility from code generation. A useful next test for Phases 17
+and 18 is a checked branch with two paths joining at one result. The
+verifier would have to reject a read defined on only one path. Phases
+19 and 20 need contracts for calls, value ownership, errors and source
+locations. Phases 21 and 22 then need independent implementations and
+differential tests across execution modes. These are proposed milestones.
+
+### Where the runtime spends time
+
+The [million-hop wave](benchmarks.md#million-hop-trampoline-wave)
+separates chain construction from passing a single token. At `3d85e8dc6`
+native AOT took a median 1,324 ms to build the chain and 599 ms for the
+handoff. A faster arithmetic backend alone has limited scope here. A
+useful follow-up is to measure allocation, queue setup and collection
+during construction while checking the same result and scheduling rules.
+<!-- AI-authored by OpenAI GPT-6.3 Astra. -->
 
 ## Two views of the program
 

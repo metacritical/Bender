@@ -14,6 +14,7 @@ and [three compilation routes](#compiler-architecture).
 
 [Documentation](https://selfdotsend.com/Bender/) ·
 [Getting started](docs/getting-started.md) ·
+[Ways of the Bender](docs/ways-of-the-bender.md) ·
 [Cheat sheet](docs/bender-cheatsheet.md) ([PDF](docs/bender-cheatsheet.pdf)) ·
 [Compiler](docs/compiler.md) · [Architecture](docs/architecture.md#how-an-application-reaches-machine-code) ·
 [Benchmarks](docs/benchmarks.md)
@@ -187,18 +188,12 @@ and [libtcc platform requirements](docs/building.md#experimental-libtcc-builds).
 
 ## Benchmarks
 
-On an Apple M2 Pro, production Bender at `e52cc71ea` took **3.57% less
-time than C at Clang `-O3`** on the main inputs and **6.23% more** on
-smaller held-out inputs. These are geometric means of whole-process
-medians across seven comparable programs. Bender won two of seven at
-both sizes: binary trees and reverse complement.
-
-Across the five programs comparable with optimized Rust, Bender took
-**18.12% more time** on the main inputs and **26.51% more** on the
-held-out inputs. On the main Mandelbrot input the times were 170.274 ms
-for Bender and 158.847 ms for Rust. See the [application tables](docs/benchmarks.md)
-for all nine programs, build flags, exclusions and an earlier comparison
-that includes Common Lisp and Ruby.
+On an Apple M2 Pro, production Bender at `15a83767d` led Rust on **5/5
+comparable main inputs** and **3/5 small inputs**. Geometric mean process
+time was 27.55% and 24.23% lower respectively. Bender led Clang `-O2`
+on seven of seven at both sizes, taking 49.05% and 41.22% less time.
+Rust still led eleven of twelve in a separate high-load screen and
+won the million-hop wave. See the [tables, methods and exclusions](docs/benchmarks.md).
 
 ## Development
 

@@ -265,6 +265,11 @@
 (def string-page (string (slurp (string core-dir "/m-string.html"))))
 (assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
+(def ways (string (slurp (string core-dir "/g-ways-of-the-bender.html"))))
+(each marker ["Ways of the Bender" "readings.ben" "report.ben" "g-module-namespaces.html"
+              "g-clj-spec.html" "g-architecture.html" "g-compiler.html"])
+  (assert (contains? ways marker) (string "tutorial: " marker)))
+(assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-ways-of-the-bender.html\""))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-getting-started.html\"")
         "guide .md links are rewritten")
 (let [map-page (string (slurp (string core-dir "/m-core.html")))]
@@ -273,15 +278,18 @@
 # Check the public surface separately from the opt-in historical site.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (def applications (string (slurp (string core-dir "/g-benchmarks.html"))))
-(each marker ["e52cc71ea" "href=\"applications-e52cc71ea.json\""
-              "id=\"earlier-main-inputs\"" "id=\"earlier-held-out-sizes\""
+(each marker ["15a83767d" "href=\"applications-15a83767d.json\"" "e52cc71ea" "href=\"applications-e52cc71ea.json\""
+              "id=\"earlier-main-inputs\"" "id=\"earlier-small-inputs\"" "id=\"small-inputs\""
+              "href=\"wave-3d85e8dc6-refresh.csv\"" "href=\"wave-3d85e8dc6-production.csv\""
               "163384f66" "212.497" "107.746" "FASTA" "Ruby + YJIT" "Clang -O3"
               "href=\"applications-163384f66.json\""]
   (assert (contains? applications marker) (string "application results: " marker)))
 (each name ["g-benchmark-legacy.html" "g-benchmark-archive.html" "g-benchmark-history.html"
             "g-benchmark-performance.html" "g-benchmarks-loop-cpu.html" "stage1-688345da3-paired.json"]
   (assert (not (os/stat (string core-dir "/" name))) (string "internal only: " name)))
-(each name ["applications-e52cc71ea.json" "applications-163384f66.json"]
+(assert (not (contains? (string/ascii-lower applications) "held-out")))
+(each name ["applications-15a83767d.json" "applications-e52cc71ea.json" "applications-163384f66.json"
+            "wave-3d85e8dc6-refresh.csv" "wave-3d85e8dc6-production.csv"]
   (assert (= (string (slurp (string "bench/results/" name)))
              (string (slurp (string core-dir "/" name)))) name))
 (assert (contains? (string (slurp (string core-dir "/m-core.html"))) "full tail recursion"))
@@ -557,6 +565,8 @@
               "href=\"g-architecture.html#calls-and-recovery\""]
   (assert (contains? benchmark-hub marker) (string "recursion comparison: " marker)))
 (def architecture (string (slurp (string core-dir "/g-architecture.html"))))
+(each marker ["Ruby-style lambda" "BNUM" "g-benchmarks.html#million-hop-trampoline-wave"])
+  (assert (contains? architecture marker) (string "frontend and runtime: " marker)))
 (assert (contains? architecture "src=\"flow-routes.svg\"") "architecture diagram")
 (each marker ["id=\"calls-and-recovery\"" "id=\"who-assigns-registers\""
               "href=\"g-benchmarks.html\"" "BENDER_WPO_NOTES"
@@ -670,7 +680,7 @@
   (def goal "Lisp readability. C-like performance. Spec-driven correctness. Garbage-collected memory safety.")
   (each text [home (string (slurp "README.md")) (string (slurp "docs/design-principles.md"))]
     (assert (contains? text goal) "homepage, README and design guide share the performance target"))
-  (each number ["3.57%" "6.23%" "18.12%" "26.51%"]
+  (each number ["27.55%" "24.23%" "49.05%" "41.22%"]
     (each text [home applications (string (slurp "README.md"))]
       (assert (contains? text number) (string "current application comparison: " number))))
   (assert (contains? home "class=\"feature\"") "home feature rows")

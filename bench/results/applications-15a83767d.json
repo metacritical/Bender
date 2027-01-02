@@ -1,0 +1,288 @@
+{
+  "revision": "15a83767decf466883f1873ac6d00b71d9c86a0f",
+  "units": "ms",
+  "statistic": "median",
+  "rounds": 10,
+  "columns": [
+    "bender",
+    "rust",
+    "clang2",
+    "clang3"
+  ],
+  "programs": {
+    "fasta": {
+      "variants": [
+        "rust"
+      ],
+      "feedback": true,
+      "main": {
+        "input": "700000",
+        "stdout_sha256": "7888a5bae9834cf87ae04c7efe7fff91b2f36c5fc5f5b91008a7ebfe8dfe2cc0",
+        "median": [
+          64.08247899999999,
+          97.21256199999999,
+          83.37187499999999,
+          83.46283349999999
+        ],
+        "aligned_median": [
+          60.9348125,
+          97.745104,
+          89.5242915
+        ]
+      },
+      "small": {
+        "input": "360001",
+        "stdout_sha256": "c64142c8dbc528c55465c29113119c236381353b1cfddcb4d5669be96fc0cc79",
+        "median": [
+          40.057125,
+          52.624312,
+          45.5648745,
+          45.227417
+        ],
+        "aligned_median": [
+          36.23475,
+          52.4990205,
+          47.483396
+        ]
+      }
+    },
+    "binary-trees": {
+      "variants": [],
+      "feedback": true,
+      "main": {
+        "input": "16",
+        "stdout_sha256": "3b9e63e2b3523d282d08c35b889a2343c0ee7a24a2540ce6a41bc58f782cd7ff",
+        "median": [
+          177.92725000000002,
+          279.717479,
+          241.750896,
+          240.6665835
+        ]
+      },
+      "small": {
+        "input": "15",
+        "stdout_sha256": "92b6df65f712164fc10a53dbc1085312406b233110001316a85b78ed0a16cfab",
+        "median": [
+          77.205646,
+          120.9387915,
+          104.80324949999999,
+          104.370458
+        ]
+      }
+    },
+    "mandelbrot": {
+      "variants": [],
+      "feedback": true,
+      "main": {
+        "input": "1600",
+        "stdout_sha256": "b170aab43769d31e8148dfe09c5dd489488cc4740098bad5d9eb31a25558e9d1",
+        "median": [
+          106.1628125,
+          167.617583,
+          171.00045849999998,
+          170.559854
+        ]
+      },
+      "small": {
+        "input": "1200",
+        "stdout_sha256": "8a2422b8741166385dda8ec45ca01731699d382c5eb7a5b8852bd1c439fc25f4",
+        "median": [
+          63.562687499999996,
+          96.55864550000001,
+          98.4126045,
+          98.34883350000001
+        ]
+      }
+    },
+    "revcomp": {
+      "variants": [],
+      "feedback": false,
+      "main": {
+        "input": "FASTA 400000",
+        "stdout_sha256": "a1624ee42c880bb1dcb0990a5e16b16ff69abb9188a39b1174a56dd9a234c059",
+        "median": [
+          14.672333,
+          15.133958499999999,
+          143.7697705,
+          144.5220625
+        ]
+      },
+      "small": {
+        "input": "FASTA 240001",
+        "stdout_sha256": "7ee67d29a764b0ce285338e147fd891efbcd33b4a77c78149eea761b99860d86",
+        "median": [
+          12.0745005,
+          11.016729,
+          87.675562,
+          88.0786665
+        ]
+      }
+    },
+    "k-nucleotide": {
+      "variants": [
+        "rust",
+        "clang2",
+        "clang3"
+      ],
+      "feedback": false,
+      "main": {
+        "input": "FASTA 400000",
+        "stdout_sha256": "501e3f19cc633e53c03542d39b5bad2d23305f74a9852851975e99d3f12363a8",
+        "median": [
+          518.2813125,
+          246.6481035,
+          215.0725415,
+          213.5260625
+        ],
+        "aligned_median": [
+          534.67125,
+          249.7883125,
+          700.489958
+        ]
+      },
+      "small": {
+        "input": "FASTA 240001",
+        "stdout_sha256": "f994dbe28271b78f4ce2e873fc3147f53d8baae7a34c21e4f37c987bdaa7f922",
+        "median": [
+          342.920771,
+          155.76747899999998,
+          132.842916,
+          133.863229
+        ],
+        "aligned_median": [
+          361.932542,
+          157.921188,
+          433.245083
+        ]
+      }
+    },
+    "regex-redux": {
+      "variants": [
+        "rust",
+        "clang2",
+        "clang3"
+      ],
+      "feedback": false,
+      "main": {
+        "input": "FASTA 400000",
+        "stdout_sha256": "282df529b959a50163caa268dcf60689fe0c74b9b7e50a1b0afe58332c9781ed",
+        "median": [
+          56.2126455,
+          309.437104,
+          1392.991791,
+          1385.4071255
+        ],
+        "aligned_median": [
+          53.82525,
+          308.56233299999997,
+          63.654916
+        ]
+      },
+      "small": {
+        "input": "FASTA 240001",
+        "stdout_sha256": "7e85c277af81cb967a96426713929241f76431fc6351216aa804cf1c64d63736",
+        "median": [
+          38.7527085,
+          189.309771,
+          833.1648124999999,
+          833.805771
+        ],
+        "aligned_median": [
+          36.156082999999995,
+          189.108875,
+          40.348375000000004
+        ]
+      }
+    },
+    "nbody": {
+      "variants": [],
+      "feedback": true,
+      "main": {
+        "input": "5000000",
+        "stdout_sha256": "a209785651d3f855b56ffcac6bce1eda49dff67124f34418aedd4ddb91c384c8",
+        "median": [
+          194.157375,
+          199.20137499999998,
+          246.539354,
+          245.58443799999998
+        ]
+      },
+      "small": {
+        "input": "3000000",
+        "stdout_sha256": "82b34e7c0436f05aaf1ac564edcf94d525c156107968d3a62e2f709d4fa24c33",
+        "median": [
+          122.2345,
+          121.0025205,
+          148.78664600000002,
+          149.17399999999998
+        ]
+      }
+    },
+    "spectralnorm": {
+      "variants": [],
+      "feedback": true,
+      "main": {
+        "input": "5500",
+        "stdout_sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+        "median": [
+          607.612542,
+          1159.0238335,
+          1160.2136464999999,
+          1156.658396
+        ]
+      },
+      "small": {
+        "input": "3600",
+        "stdout_sha256": "f9d5b5e3eb7657cf1bbba4cc856651864df9cd9fd9a6be9b9bc5fcbb67150deb",
+        "median": [
+          264.943979,
+          493.7418955,
+          497.19208349999997,
+          496.2871045
+        ]
+      }
+    },
+    "fannkuch": {
+      "variants": [
+        "rust"
+      ],
+      "feedback": true,
+      "main": {
+        "input": "10",
+        "stdout_sha256": "26f4debed9b9f8db7609e17f35756a3f72c1d85d40977a4377a1ef34ffc4d4c8",
+        "median": [
+          104.156583,
+          183.0957085,
+          172.834791,
+          173.882125
+        ],
+        "aligned_median": [
+          101.09435450000001,
+          182.050875,
+          153.424708
+        ]
+      },
+      "small": {
+        "input": "9",
+        "stdout_sha256": "8240a83dc671a1906b1f4ce51a46866362bec862c62128f4429ec1f3e7bf1bb8",
+        "median": [
+          18.787062499999998,
+          21.433812,
+          19.532396,
+          19.985854500000002
+        ],
+        "aligned_median": [
+          15.4428745,
+          20.30225,
+          17.675271000000002
+        ]
+      }
+    }
+  },
+  "aligned_rounds": 12,
+  "aligned_columns": [
+    "bender",
+    "rust",
+    "rust-aligned"
+  ]
+}
