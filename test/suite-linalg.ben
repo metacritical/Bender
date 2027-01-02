@@ -160,7 +160,14 @@
 # NaN, inf, -0.0 propagate as in the VM
 (let [sp [0.0 -0.0 math/inf (- math/inf) math/nan 1 -2 3 -0.0]
       t (linalg/from-array sp 3 3)]
-  (assert (all-same? (linalg/to-array (linalg/matmul t t)) (ref-matmul sp 3 3 sp 3 false)) "specials matmul")
+  # Compare the VM fold at the same external-double boxing boundary.
+  # NaN-box32 canonicalizes every NaN on readback. Keep signed zeros,
+  # infinities and tag-free NaNs on NaN-box64 bit exact.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def expected (ref-matmul sp 3 3 sp 3 false))
+  # unmarshal boxes external double bits independently of tvec readback.
+  (eachp [i x] expected (when (nan? x) (put expected i (unmarshal (marshal x)))))
+  (assert (all-same? (linalg/to-array (linalg/matmul t t)) expected) "specials matmul")
   (assert (same? -0.0 (linalg/sum (linalg/from-array [-0.0 -0.0] 2))) "sum of -0.0 is -0.0")
   (assert (same? 0.0 (linalg/at (linalg/matmul (linalg/from-array [-0.0] 1 1) (linalg/from-array [1] 1 1)) 0 0))
           "matmul fold starts from +0.0"))
@@ -450,6 +457,12 @@
     (assert (all-same? flat want) (string "map-eval transposed symmetric operand " k " = evals"))))
 
 # --------------------------------------------- interpreter vs AOT image ---
+(defn child-env []
+  # Isolate thread counts and profiling, retaining the binfmt loader
+  # prefix installed by start-suite. AI-authored by OpenAI GPT-6.3 Astra.
+  (def env @{"BENDER_NO_PROFILE" "1"})
+  (when-let [prefix (os/getenv "QEMU_LD_PREFIX")] (put env "QEMU_LD_PREFIX" prefix))
+  env)
 (def interp (do
   (def p (os/spawn [(dyn :executable) "test/fixtures/linalg-diff.ben"] :p {:out :pipe}))
   (def o (:read (p :out) :all))
@@ -463,17 +476,18 @@
     (def args @[(dyn :executable) "--aot" "test/fixtures/linalg-diff.ben" "-o" output])
     (when native (array/push args "--native"))
     # Keep the isolated Bender environment, but let the compiler find its tools.
-    (def build-env @{"BENDER_NO_PROFILE" "1" "BENDER_TOOLS" (string (os/cwd) "/tools")})
-    (when-let [path (os/getenv "PATH")] (put build-env "PATH" path))
+    (def build-env (put (child-env) "BENDER_TOOLS" (string (os/cwd) "/tools")))
+    (each k ["PATH" "CC" "BENDER_UCONTEXT_LIBS"]
+      (when-let [v (os/getenv k)] (put build-env k v)))
     (assert (= 0 (os/execute args :ep build-env)) "linalg image builds")
-    (def p (os/spawn [output] :ep {:out :pipe "BENDER_NO_PROFILE" "1"}))
+    (def p (os/spawn [output] :ep (put (child-env) :out :pipe)))
     (def o (:read (p :out) :all))
     (os/proc-wait p)
     (assert (= (string interp) (string o)) (string "AOT image output identical (" (if native "native" "plain") ")"))))
 
 # BENDER_NUM_THREADS caps the automatic thread count, never the result.
 (defn thread-run [val]
-  (def env @{"BENDER_NO_PROFILE" "1"})
+  (def env (child-env))
   (when val (put env "BENDER_NUM_THREADS" val))
   (def p (os/spawn [(dyn :executable) "test/fixtures/linalg-threads.ben"] :ep (merge env {:out :pipe})))
   (def o (string/trim (string (:read (p :out) :all))))
