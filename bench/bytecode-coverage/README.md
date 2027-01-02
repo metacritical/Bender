@@ -315,6 +315,18 @@ temporaries and executes the original exit test. If either reservation
 fails, the individual instructions still run up to the next required
 poll. No new production default. AI-authored by OpenAI GPT-6.3 Astra.
 
+When the update proof succeeds, a retained caller can copy up to 64
+frame slots and decode one extra counter array (up to 128 cells). Any
+cell outside the exact int32 domain keeps that array boxed. The caller
+checks a constant `not` binding at entry only when its load is the sole
+predecessor. After a successful writer it can reserve 64 caller polls
+if more than 64 remain or the quantum is disabled. The writer keeps its
+own checks. A batch crossing the window must fit together with every
+unpaid poll. Before writer reentry or VM recovery, charge just the work
+done. All exits restore the frame and publish completed array changes.
+Use the linked target below for quantum boundaries, partial shifts and
+mutation during suspension. AI-authored by OpenAI GPT-6.3 Astra.
+
 An ARM64 Clang refinement of the same experiment keeps up to 16 byte
 values in one NEON register. It requires a complete, unchanged copy
 followed by one or more verified interval reversals. Both endpoints

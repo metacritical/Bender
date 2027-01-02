@@ -97,6 +97,28 @@
                     [12 :successors [14]] [13 :args [7 9 0]] [13 :op 'gt]]
   (assert (nil? (change-plan (assoc change-rows pc (assoc (change-rows pc) field x))))))
 
+# Select one disjoint counter bank, even with two candidate updates.
+# Guard only the constant proved by the CFG. AI-authored by OpenAI GPT-6.3 Astra.
+(defn window [rows &opt narrowed]
+  (batches/window-plan {:candidate {:args [0 1]} :rows rows}
+                       (or narrowed {3 :guard}) {} {:guards {}}))
+(def two-banks
+  (merge change-rows
+         {14 {:op 'ldc :args [12 0] :successors [15]}
+          15 {:op 'call1 :negation true :args [11 12 10] :successors [16]}
+          16 {:op 'call1 :args [9 4 3] :successors [17]}
+          17 {:op 'addim :args [8 9 1] :successors [18]}
+          18 {:op 'put :args [4 3 8] :successors [19]}
+          19 {:op 'call1 :args [9 4 3] :successors [20]}
+          20 {:op 'ltim :args [8 9 3] :successors [21]}}))
+(assert (nil? (window interval-rows)))
+(assert (nil? (window change-rows {})))
+(assert (= 2 ((window two-banks) :array)))
+(assert (= 4 (get-in (window two-banks) [:updates 16 :array])))
+(assert (= 0 (get-in (window two-banks) [:constants 15])))
+(each [pc k v] [[14 :args [13 0]] [14 :op 'movf] [15 :negation false]]
+  (assert (empty? ((window (assoc two-banks pc (assoc (two-banks pc) k v))) :constants))))
+
 (def pair
   (disasm (fn []
     (defn copy [dest source]

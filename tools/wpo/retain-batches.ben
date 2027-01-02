@@ -33,18 +33,91 @@
      :op (if (= 'addim (at 1 :op)) "add" "sub")
      :cmp (comparisons (at 4 :op)) :next (+ pc 5)}))
 
-(defn emit-update [out plan]
+# Only a proved update justifies the extra bank. The enclosing plan
+# guarantees invariant disjoint receivers and at most 128 cells per bank.
+# A negation must have a unique constant load (checked by the caller CFG).
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn window-plan [proof narrow carried ranges]
+  (def rows (proof :rows))
+  (def updates @{})
+  (def constants @{})
+  (var aux nil)
+  (each pc (sort (keys rows))
+    (when-let [change (update-plan proof narrow carried ranges pc)]
+      (unless aux (set aux (change :array)))
+      (put updates pc change))
+    (when ((rows pc) :negation)
+      (def prev (get rows (dec pc)))
+      (when (and prev (= 'ldc (prev :op))
+                 (= (first (prev :args)) (get-in rows [pc :args 1])))
+        (put constants pc ((prev :args) 1)))))
+  (when aux {:array aux :updates updates :constants constants}))
+
+(defn begin [out window start slots]
+  # No callbacks or collection between successful entry and publication.
+  # Copy only the verified caller frame; all exits go through publish.
+  (each k (sort (distinct (values (window :constants))))
+    (out "  if (!bender_checktype(d->constants[" k "], BENDER_CFUNCTION) ||")
+    (out "      !bender_native_is_not_cfun(bender_unwrap_cfunction(d->constants[" k "]))) return " start ";"))
+  (def a (window :array))
+  (out "  Bender *frame = s, local[" slots "];")
+  (out "  memcpy(local, frame, sizeof local); s = local;")
+  (out "  int32_t aux[128], used = 0, allowance = 0;")
+  (out "  int aux_ok = 1;")
+  (out "  for (int32_t i = 0; i < a" a "->count; ++i)")
+  (out "    if (!nx_i32_decode(a" a "->data[i].u64, &aux[i])) { aux_ok = 0; break; }"))
+
+(defn settle [out]
+  (out "  if (used) { bender_native_poll_consume_cached(cache, used); used = 0; }"))
+
+(defn reserve [out]
+  (out "  allowance = bender_native_poll_room_cached(cache, 64) ? 64 : 0;")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  if (allowance) ++nx_retained_windows;\n#endif"))
+
+(defn finish [out window]
+  (settle out)
+  (def a (window :array))
+  (out "  if (aux_ok) for (int32_t i = 0; i < a" a "->count; ++i)")
+  (out "    a" a "->data[i] = bender_wrap_integer(aux[i]);")
+  (out "  memcpy(frame, local, sizeof local);"))
+
+# Room checks have no side effects: a later failed decode still owes
+# nothing. If a transaction crosses the window, check the entire unpaid
+# prefix and the transaction together. A refused batch can retry one poll.
+(defn room [window n]
+  (if window
+    (string "((" n ") <= allowance - used || bender_native_poll_room_cached(cache, used + (" n ")))")
+    (string "bender_native_poll_room_cached(cache, " n ")")))
+
+(defn consume [out window n]
+  (if window
+    (do (out "  used += " n ";")
+        (out "  if (used >= allowance) {")
+        (out "    bender_native_poll_consume_cached(cache, used); used = allowance = 0;")
+        (out "  }"))
+    (out "  bender_native_poll_consume_cached(cache, " n ");")))
+
+(defn store [out a value]
+  (out "  if (aux_ok) aux[index] = " value ";")
+  (out "  else a" a "->data[index] = bender_wrap_integer(" value ");"))
+
+(defn emit-update [out plan window]
   # Index is already checked. Reject -0, fractional cells, overflow and
   # nonnumbers without speculative FP operations. In default rounding,
   # exact int32 addition/subtraction with zero result yields positive zero.
   (def {:array a :old old :result result :op op :imm imm :limit limit :cmp test :next next-pc} plan)
   (out "  { /* Retained integer update and reload */")
   (out "    int32_t before, after;")
-  (out "    if (bender_native_poll_room_cached(cache, 2) &&")
-  (out "        nx_i32_decode(a" a "->data[index].u64, &before) &&")
+  (def staged (= a (window :array)))
+  (out "    if (" (room window "2") " &&")
+  (if staged
+    (out "        (aux_ok ? (before = aux[index], 1) : nx_i32_decode(a" a "->data[index].u64, &before)) &&")
+    (out "        nx_i32_decode(a" a "->data[index].u64, &before) &&"))
   (out "        !__builtin_" op "_overflow(before, " imm ", &after)) {")
-  (out "      bender_native_poll_consume_cached(cache, 2);")
-  (out "      s[" old "] = a" a "->data[index] = bender_wrap_integer(after);")
+  (consume out window "2")
+  (if staged (store out a "after")
+    (out "      a" a "->data[index] = bender_wrap_integer(after);"))
+  (out "      s[" old "] = bender_wrap_integer(after);")
   (out "      s[" result "] = bender_wrap_boolean(after " test " " limit ");")
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n      ++nx_retained_updates;\n#endif")
   (out "      goto r" next-pc ";")
@@ -74,7 +147,7 @@
       {:i i :limit limit :key idx :value value :from (bank from) :to (bank dest)
        :dirty (= dest source) :pc pc})))
 
-(defn emit-shift [out plan]
+(defn emit-shift [out plan window]
   # The interval guard bounds the distance by 128 before any subtraction.
   # The upward copy is also correct in place. Restore both temporaries,
   # then let the original comparison establish the false branch and flag.
@@ -83,9 +156,9 @@
   (def hi (string "idx_" limit))
   (out "  if (" lo " < " hi ") { /* Retained forward shift */")
   (out "    int32_t n = " hi " - " lo ";")
-  (out "    if (edges + (unsigned)n <= 4096 && bender_native_poll_room_cached(cache, 2 * n)) {")
+  (out "    if (edges + (unsigned)n <= 4096 && " (room window "2 * n") ") {")
   (out "      edges += (unsigned)n;")
-  (out "      bender_native_poll_consume_cached(cache, 2 * n);")
+  (consume out window "2 * n")
   (out "      temp_" (+ pc 3) " = " hi ";")
   (out "      temp_" (+ pc 4) " = " src "[" hi "];")
   (out "      for (int32_t j = " lo "; j < " hi "; ++j) " dst "[j] = " src "[j+1];")

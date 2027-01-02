@@ -14,12 +14,18 @@ static void update_cell(BenderTuple pair, double value, int budget, int at, int 
     };
     assert(d->slotcount == 10 && d->bytecode_length == 19);
     assert(!memcmp(d->bytecode, layout, sizeof layout));
-    BenderArray *dst = bender_array(3), *src = bender_array(3), *aux = bender_array(1);
+    /* A large budget exercises all three passes, including settlement
+     * at writer reentry and at RET. A second cell can force boxed fallback
+     * without changing the active counter. AI-authored by OpenAI GPT-6.3 Astra. */
+    int complete = at == 18;
+    BenderArray *dst = bender_array(3), *src = bender_array(3), *aux = bender_array(2);
     for (int i = 0; i < 3; ++i) {
         bender_array_push(dst, bender_wrap_nil());
         bender_array_push(src, bender_wrap_integer(9 + i));
     }
     bender_array_push(aux, bender_wrap_number(value));
+    Bender spare = bender_wrap_number(budget & 1 ? -0.0 : -7.0);
+    bender_array_push(aux, spare);
     Bender args[] = {bender_wrap_array(dst), bender_wrap_array(src),
                      bender_wrap_array(aux), bender_wrap_integer(0)};
     BenderFiber *f = bender_fiber(caller, 256, 4, args);
@@ -27,7 +33,7 @@ static void update_cell(BenderTuple pair, double value, int budget, int at, int 
     for (int i = 0; i < 3; ++i) bender_gcroot(args[i]);
     Bender *s = f->data + f->frame;
     s[4] = bender_wrap_integer(0);
-    s[5] = bender_wrap_integer(2);
+    s[5] = bender_wrap_integer(complete ? 0 : 2);
     s[6] = bender_wrap_integer(3);
     s[7] = bender_wrap_true();
     Bender expected[10];
@@ -38,10 +44,34 @@ static void update_cell(BenderTuple pair, double value, int budget, int at, int 
     bender_vm.quantum_dormant = 0;
     bender_vm.quantum_remaining = budget;
     uint64_t before = nx_retained_updates;
+    uint64_t windows = nx_retained_windows;
     assert(!fesetenv(FE_DFL_ENV) && !feraiseexcept(FE_DIVBYZERO));
     assert(CALLER.execute(f, d, &pc) == BENDER_NATIVE_VM);
     assert(fetestexcept(FE_ALL_EXCEPT) == FE_DIVBYZERO);
     assert(nx_retained_updates == before + fast && pc == d->bytecode + at);
+    assert(aux->data[1].u64 == spare.u64);
+    if (complete) {
+        int reserved = (budget > 73) + (budget > 85) + (budget > 97);
+        assert(nx_retained_windows == windows + reserved);
+        assert(bender_vm.quantum_remaining == budget - 36);
+        expected[4] = bender_wrap_integer(33);
+        expected[5] = bender_wrap_integer(3);
+        expected[7] = bender_wrap_false();
+        expected[8] = bender_wrap_true();
+        expected[9] = bender_wrap_integer(2);
+        assert(!memcmp(s, expected, sizeof expected));
+        assert(aux->data[0].u64 == bender_wrap_integer(2).u64);
+        assert(dst->data[0].u64 == bender_wrap_integer(10).u64);
+        assert(f->stacktop == f->stackstart && bender_fiber_frame(f)->pc == d->bytecode + 5);
+        f->native_stack = f->native_stack_base = NULL;
+        f->native_stack_size = 0;
+        bender_vm.fiber = NULL;
+        bender_vm.quantum = bender_vm.quantum_remaining = 0;
+        for (int i = 0; i < 3; ++i) bender_gcunroot(args[i]);
+        bender_gcunroot(bender_wrap_fiber(f));
+        return;
+    }
+    assert(nx_retained_windows == windows);
     int reads = at == 9 ? 0 : at == 17 ? 2 : 1;
     assert(bender_vm.quantum_remaining == budget - 9 - reads);
     assert(f->stacktop == f->stackstart && bender_fiber_frame(f)->pc == d->bytecode + 5);

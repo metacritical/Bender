@@ -966,3 +966,57 @@ On a POSIX host with the default read policy, run
 `make CC=clang NATIVE_EXECUTORS=1 test-io-batches` to check the actual
 request sizes and inject read errors on regular and pipe descriptors.
 Implementation and tests AI-authored by OpenAI GPT-6.3 Astra.
+
+## Retained caller measurements and poll accounting
+
+2027-01-02. AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's
+direction. Separate single-worker runs on Apple M2 Pro, Clang 21 and
+Rust 1.100.1. Medians below are milliseconds for fresh processes,
+including startup, I/O and exit. No PGO or JIT. All timings exclude
+one warmup per size and configuration. Every launch checked its output.
+
+At `6d512de06`, the clean native build passed 189,209 checks without
+skips and 48 examples. Fannkuch used inputs 10 and 9, ten balanced rounds
+each. Reverse complement used regular FASTA files of 4,066,745 and
+2,440,090 bytes, sixteen balanced rounds each. The scalar/vector controls
+relink the same launcher and native unit, varying only the relevant
+preprocessor switch. The retained comparison uses the
+[opt-in switches](../../bench/bytecode-coverage/README.md#retained-integer-arrays)
+including `I32_BOUNDS`.
+
+| Program | Build | Main | Held out |
+|---|---|---:|---:|
+| Fannkuch | Production | 403.029 | 46.818 |
+| Fannkuch | Retained | 308.273 | 38.408 |
+| Fannkuch | Retained, scalar control | 317.191 | 38.955 |
+| Fannkuch | Retained, vector control | 309.242 | 38.176 |
+| Fannkuch | Algorithm-aligned Rust | 161.505 | 18.476 |
+| Reverse complement | Production | 18.432 | 15.588 |
+| Reverse complement | Scalar control | 20.123 | 16.442 |
+| Reverse complement | Vector control | 18.328 | 15.441 |
+| Reverse complement | Rust | 15.076 | 10.877 |
+
+The two optimized Bender applications lost every round to their Rust
+peers. The packed writer contained one `tbx.16b` site; its scalar control
+contained none. The caller still had 31 sites that could fill its poll
+cache. That static count does not measure the frequency of refills.
+
+In an independent diagnostic, generated C from the same retained unit
+was relinked with the `01a688d1f` runtime. The unmodified caller took
+305.830 / 36.797 ms. Local frame slots, invariant checks and a second
+decoded array brought this to 283.961 / 34.305 ms. A 64-poll reservation
+then gave 257.199 / 32.007 ms, improving all 16 paired rounds at both
+sizes. Adding speculative integer arithmetic gave 259.151 / 32.233 ms.
+Aligned Rust took 158.928 / 17.014 ms. These edits estimate costs; they
+do not measure the compiler change below.
+
+`tools/wpo/retain-batches.ben` now stages one counter array only where a
+checked update exists. It preserves boxed access on decode failure and
+settles the exact caller debit at each writer entry and exit. For an
+ARM64 Clang host run `make clean`, `make CC=clang NATIVE_EXECUTORS=1 all`,
+`build/bender -v`, `build/bender --no-jit test/suite-wpo-retain-i32.ben`
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32`, sequentially.
+The linked test checks every shift budget at lengths 30, 31, 32, 33, 64
+and 127 after three caller polls. It checks all slots, resume PCs,
+array contents, GC and mutation before VM replay. Broader profitability
+and the remaining gap to Rust are open; production defaults are unchanged.

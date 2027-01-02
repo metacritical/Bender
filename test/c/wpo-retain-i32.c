@@ -377,6 +377,10 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
 #include "wpo-retain-update.h"
 #endif
 
+#ifdef WINDOW_SHIFT
+#include "wpo-retain-window.h"
+#endif
+
 #ifdef REVERSE_INTERVAL
 #include "wpo-retain-reverse.h"
 #endif
@@ -460,6 +464,8 @@ int main(int argc, char **argv) {
     BenderTuple pair = bender_unwrap_tuple(functions);
 #if defined(REVERSE_INTERVAL)
     check_reversals();
+#elif defined(WINDOW_SHIFT)
+    check_windows(pair);
 #elif defined(UPDATE_CELL)
     update_cell(pair, 3, 10, 9, 0);
     update_cell(pair, 3, 11, 12, 0);
@@ -468,6 +474,8 @@ int main(int argc, char **argv) {
     update_cell(pair, -0.0, 12, 17, 0);
     update_cell(pair, 0.25, 12, 11, 0);
     update_cell(pair, INT32_MIN, 12, 11, 0);
+    for (int budget = 37; budget <= 101; ++budget)
+        update_cell(pair, 5, budget, 18, 3);
     puts("PASS retained updates: exact charges, frame slots, overflow, fallback and VM replay");
 #elif defined(READ_VALUE)
     read_value(pair, 0);

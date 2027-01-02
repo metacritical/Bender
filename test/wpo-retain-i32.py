@@ -16,6 +16,7 @@ GAME = ROOT / "bench/benchmarksgame"
 COUNTS = re.compile(rb"^wpo-retained regions=(\d+) calls=(\d+)$", re.M)
 BATCHES = re.compile(rb"^wpo-retained updates=(\d+) shifts=(\d+)$", re.M)
 PACKED = re.compile(rb"^wpo-retained packed=(\d+)$", re.M)
+WINDOWS = re.compile(rb"^wpo-retained windows=(\d+)$", re.M)
 PROGRAM = """(defn adjust [dest src]
   (def n (length dest))
   (for i 0 n (put dest i (src i)))
@@ -142,6 +143,10 @@ def qualify(work):
     probe = run(bounded, "7")
     (updates, shifts), = BATCHES.findall(probe.stderr)
     assert int(updates) > 4900 and int(shifts) > 4900, (updates, shifts)
+    assert int(WINDOWS.findall(probe.stderr)[0]) == int(COUNTS.findall(probe.stderr)[0][1])
+    assert "allowance = bender_native_poll_room_cached(cache, 64)" in code
+    assert "bender_native_is_not_cfun(bender_unwrap_cfunction(d->constants[" in code
+    assert "memcpy(frame, local, sizeof local)" in code
     assert "Packed interval reversal" in code and "vqtbx1q_u8" in code
     packed = int(PACKED.findall(probe.stderr)[0])
     assert packed == 0 or packed == int(COUNTS.findall(probe.stderr)[0][1])
@@ -289,6 +294,31 @@ def qualify(work):
             overflow = text == ("2147483647" if operation == "+" else "-2147483648")
             assert count == (0 if overflow or text == "0.25" else 3), (direction, text, count)
             assert compare(image, [text], expected, BENDER_NATIVE_FORCE_DEOPT="1") == (0, 0)
+
+    # Leave three unpaid polls before a shift that can span a window.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    crossing = work / "crossing.ben"
+    crossing.write_text(PROGRAM.split("(defn process")[0] + """
+(defn process [dst src aux key limit]
+  (var total 0)
+  (var i 0)
+  (for pass 0 2
+    (+= total (adjust dst src))
+    (put aux key (- (aux key) 1))
+    (when (> (aux key) 0) (++ total))
+    (+= total (src 0))
+    (set i 0)
+    (while (< i limit)
+      (put src i (src (+ i 1)))
+      (++ i))
+    (when (< limit 0) (put src limit 1)))
+  total)
+(print (process @[0 0 0] @[9 10 11 12] @[3] 0 3))
+""")
+    compile_program("crossing", crossing, bounds=True)
+    body = (work / "crossing-native/native.c").read_text()
+    assert "Retained forward shift" in body and "Retained integer update and reload" in body
+    check_linked("crossing", crossing.read_text().split("(print (process")[0], ["-DWINDOW_SHIFT"])
 
     # One read feeds two stores across a diamond and a second polled read.
     # Mutating the original array must leave the loaded scalar unchanged.
