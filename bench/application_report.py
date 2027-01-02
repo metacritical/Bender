@@ -108,13 +108,18 @@ def aligned(programs):
         yield f"| {title} | Geometric mean change | — | — | — | {geometric_mean(ratios) - 1:+.2%} |"
 
 
-def wave():
+def wave(game=False):
     yield "| Session | Runtime | Spawn ms | Handoff ms | Total ms | Process ms | Peak RSS MiB |"
     yield "|---|---|---:|---:|---:|---:|---:|"
-    for session, count, digest in [
+    sessions = [
+        ("game-fibers", 5, "6649eb42ca3733a5f9354f5c8e92ef3071eb323a12e5d4bbd86b00559a97fd67"),
+        ("game-actors", 2, "af829e0e52b14b18b69c8291477b3954b81c205bc2b36b312594c8f8c058fee8")
+    ] if game else [
         ("refresh", 11, "7453e9abb65ca99445a225122800db6c346e5e237b89f2e2d8340f11ab45b1c0"),
         ("production", 3, "bdc1660a393ba3613caa92afd11aa9d04e9d64da487af3ad12b0eb635c6c9c86")
-    ]:
+    ]
+    rounds = 10 if game else 5
+    for session, count, digest in sessions:
         data = (ROOT / f"bench/results/wave-3d85e8dc6-{session}.csv").read_text(encoding="utf-8")
         if sha256(data.encode()).hexdigest() != digest:
             raise ValueError("wave measurements changed")
@@ -126,11 +131,20 @@ def wave():
         if len(groups) != count:
             raise ValueError("missing wave configuration")
         for name, rows in groups.items():
-            if [int(r["block"]) for r in rows] != [1, 2, 3, 4, 5]:
+            if [int(r["block"]) for r in rows] != list(range(1, rounds + 1)):
                 raise ValueError("incomplete wave blocks")
+            if game:
+                positions = [int(r["position"]) for r in rows]
+                if sorted(positions) != sorted(list(range(1, count + 1)) * (rounds // count)):
+                    raise ValueError("unbalanced wave positions")
+                for other, peers in groups.items():
+                    if other != name and sum(p < int(q["position"]) for p, q in
+                                             zip(positions, peers, strict=True)) != rounds // 2:
+                        raise ValueError("unbalanced wave order")
             spawn, handoff, total, wall, rss = [median(float(r[k]) for r in rows)
                 for k in ("spawn_ms", "wave_ms", "total_ms", "wall_ms", "peak_rss_bytes")]
-            yield (f"| {session} | {name} | {spawn:,.0f} | {handoff:,.0f} | {total:,.0f} | "
+            digits = 1 if game else 0
+            yield (f"| {session} | {name} | {spawn:,.{digits}f} | {handoff:,.{digits}f} | {total:,.{digits}f} | "
                    f"{wall:,.1f} | {rss / 1048576:,.1f} |")
 
 
@@ -150,7 +164,8 @@ if __name__ == "__main__":
                 if not new[n][phase][field] == old[n][phase][field] == previous[n][phase][field]:
                     raise ValueError(f"{n}: {field} changed")
     blocks = {"comparisons": comparisons(new), "current": tables(new, NATIVE),
-              "aligned": aligned(new), "wave": wave(), "previous": tables(previous, NATIVE, "Previous"),
+              "aligned": aligned(new), "game-wave": wave(True), "wave": wave(),
+              "previous": tables(previous, NATIVE, "Previous"),
               "earlier": tables(old, KEYS, "Earlier")}
     path = ROOT / "docs/benchmarks.md"
     text = path.read_text(encoding="utf-8")
@@ -163,7 +178,7 @@ if __name__ == "__main__":
     if args.check:
         if text != updated or text.count("| Program | Input |") != 6:
             raise SystemExit("Regenerate the tables with python3 bench/application_report.py --write")
-        print("Verified 96 current and 198 earlier medians, 70 wave trials, comparisons, means and ranks")
+        print("Verified 96 current and 198 earlier medians, 140 wave trials, comparisons, means and ranks")
     elif args.write:
         path.write_text(updated, encoding="utf-8")
     else:

@@ -256,8 +256,10 @@ differential tests across execution modes. These are proposed milestones.
 
 The [million-hop wave](benchmarks.md#million-hop-trampoline-wave)
 separates chain construction from passing a single token. At `3d85e8dc6`
-native AOT took a median 1,324 ms to build the chain and 599 ms for the
-handoff. A faster arithmetic backend alone has limited scope here. A
+the production WPO build took a median 1,328.5 ms to build the chain
+and 476 ms for the handoff. The profile recorded 1,000,001 loop calls.
+The compiler accepted the profile, but the zero-argument closures
+supplied no explicit kernel inputs. No native wave body was emitted. A
 useful follow-up is to measure allocation, queue setup and collection
 during construction while checking the same result and scheduling rules.
 <!-- AI-authored by OpenAI GPT-6.3 Astra. -->

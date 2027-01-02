@@ -281,6 +281,8 @@
 (each marker ["15a83767d" "href=\"applications-15a83767d.json\"" "e52cc71ea" "href=\"applications-e52cc71ea.json\""
               "id=\"earlier-main-inputs\"" "id=\"earlier-small-inputs\"" "id=\"small-inputs\""
               "href=\"wave-3d85e8dc6-refresh.csv\"" "href=\"wave-3d85e8dc6-production.csv\""
+              "href=\"wave-3d85e8dc6-game-fibers.csv\"" "href=\"wave-3d85e8dc6-game-actors.csv\""
+              "1,797.5" "2,046.0" "zero scalar specializations"
               "163384f66" "212.497" "107.746" "FASTA" "Ruby + YJIT" "Clang -O3"
               "href=\"applications-163384f66.json\""]
   (assert (contains? applications marker) (string "application results: " marker)))
@@ -289,6 +291,7 @@
   (assert (not (os/stat (string core-dir "/" name))) (string "internal only: " name)))
 (assert (not (contains? (string/ascii-lower applications) "held-out")))
 (each name ["applications-15a83767d.json" "applications-e52cc71ea.json" "applications-163384f66.json"
+            "wave-3d85e8dc6-game-fibers.csv" "wave-3d85e8dc6-game-actors.csv"
             "wave-3d85e8dc6-refresh.csv" "wave-3d85e8dc6-production.csv"]
   (assert (= (string (slurp (string "bench/results/" name)))
              (string (slurp (string core-dir "/" name)))) name))

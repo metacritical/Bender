@@ -28,6 +28,7 @@ jobs:
         run: |
           make -j4 NATIVE_EXECUTORS=1 all
           make test-stage1-report
+          make test-wave-refresh
           BENDER_NO_PROFILE=1 make NATIVE_EXECUTORS=1 test-bender-doc
           BENDER_NO_PROFILE=1 make NATIVE_EXECUTORS=1 test-ways
       - name: Verify benchmark hashes with Windows checkout settings
@@ -47,6 +48,8 @@ jobs:
           test -s build/site/g-ways-of-the-bender.html
           test -s build/site/applications-15a83767d.json
           test -s build/site/wave-3d85e8dc6-refresh.csv
+          test -s build/site/wave-3d85e8dc6-game-fibers.csv
+          test -s build/site/wave-3d85e8dc6-game-actors.csv
           test -s build/site/applications-e52cc71ea.json
           test -s build/site/applications-163384f66.json
           test ! -e build/site/g-benchmark-archive.html

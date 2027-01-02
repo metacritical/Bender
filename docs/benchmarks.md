@@ -124,6 +124,55 @@ measures construction, **handoff** the passage of the token, **total**
 both phases, and **process** includes launch and teardown. The median of
 each column is calculated independently. Peak RSS measures resident memory.
 
+### Wave with Game production flags
+
+**Bender took 1,797.5 ms inside the program and 2,046.0 ms from launch
+to exit.** Go took 1,982.0 and 2,027.9 ms. The order reverses when
+startup and teardown are included. Rust/Tokio led all ten rounds on both
+measures. Creating the chain took Bender about 1.12 seconds longer than
+Tokio; the difference in handoff medians was 57 ms.
+
+<!-- game-wave -->
+
+| Session | Runtime | Spawn ms | Handoff ms | Total ms | Process ms | Peak RSS MiB |
+|---|---|---:|---:|---:|---:|---:|
+| game-fibers | go | 1,444.5 | 561.0 | 1,982.0 | 2,027.9 | 2,716.1 |
+| game-fibers | erlang | 1,535.5 | 1,431.5 | 2,994.0 | 3,138.4 | 2,028.1 |
+| game-fibers | rust-tokio | 208.0 | 419.0 | 627.0 | 648.1 | 1,437.5 |
+| game-fibers | bender-fibers-native-aot | 1,346.0 | 521.5 | 1,867.5 | 2,089.8 | 1,782.4 |
+| game-fibers | bender-fibers-game-wpo | 1,328.5 | 476.0 | 1,797.5 | 2,046.0 | 1,784.7 |
+| game-actors | bender-procs-routed-11-game-wpo | 5,270.5 | 1,042.0 | 6,300.0 | 6,348.2 | 1,936.3 |
+| game-actors | bender-procs-local-game-wpo | 1,890.0 | 425.0 | 2,322.0 | 2,642.5 | 1,801.4 |
+
+<!-- /game-wave -->
+
+The WPO builds used `--no-incremental --production --backend c --no-jit
+--shared-pgo`, the same defaults as the Game applications. Each trained
+on a million hops with a fresh cache. All three accepted feedback.
+The compiler selected **zero scalar specializations** with a budget of
+256. It emitted no application kernels or frame executors. The loop and
+worker functions take no arguments and access captured values. The
+native kernel path needs explicit inputs. The VM ran the wave bytecode.
+
+The WPO build beat native AOT in seven of ten rounds. Its median time
+was 3.75% lower inside the program and 2.10% lower end to end. With
+no specialized wave bodies, these times alone cannot establish that
+compiler optimizations caused the difference.
+
+The fiber comparison used one VM, one Go P, one Erlang scheduler and
+current-thread Tokio. A separate actor comparison used local mailboxes
+or 11 requested worker lanes. Each session balanced launch positions
+and pair order over ten rounds. All 70 timed processes returned the
+expected million. Training, a 10,000-hop check and one full-size warm-up
+per configuration were excluded. Load ranged from 7.39 to 8.23 for
+fibers and 7.64 to 8.67 for actors.
+
+[Fiber comparison CSV](../bench/results/wave-3d85e8dc6-game-fibers.csv) ·
+[Actor comparison CSV](../bench/results/wave-3d85e8dc6-game-actors.csv) ·
+[Run with Game flags](../bench/cross-runtime/README.md#use-the-game-production-flags)
+
+### Earlier five-round wave sessions
+
 <!-- wave -->
 
 | Session | Runtime | Spawn ms | Handoff ms | Total ms | Process ms | Peak RSS MiB |
@@ -157,9 +206,10 @@ Each session used five rotated blocks of fresh processes. All 70 timed
 launches produced the correct result. The refresh ran with one Go P,
 one Erlang scheduler and current-thread Tokio. Bender fibers use one VM;
 the routed actor mode requested 11 worker lanes. Load was 7.85–12.53.
-The **production** session separately exercised generated C with shared
-feedback and JIT off (load 8.12–9.62). Each of its three builds accepted
-feedback. Keep these results separate from the refresh.
+The **production** session used the catalog's 41 explicit pass switches,
+a budget of 256, shared feedback and JIT off (load 8.12–9.62). Each of
+its three builds accepted feedback. These samples remain separate from
+the ten-round Game comparison.
 
 [Refresh CSV](../bench/results/wave-3d85e8dc6-refresh.csv) ·
 [Production CSV](../bench/results/wave-3d85e8dc6-production.csv) ·
