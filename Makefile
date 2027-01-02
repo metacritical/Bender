@@ -2281,7 +2281,7 @@ test-native-op-cost: $(NATIVE_TEST_RUNTIME)
 	 XDG_CACHE_HOME=$${XDG_CACHE_HOME:-$$(mktemp -d)} \
 	 CC='$(HOSTCC)' sh test/suite-native-array-artifact.sh
 
-include test/native-pc0-entry.mk
+include test/native-pc0-entry.mk test/io-batches.mk
 
 # AI-authored gate for same-file macros in AOT images: interpreter, plain
 # --aot and --native output parity, and fail-closed refusals

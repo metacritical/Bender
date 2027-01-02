@@ -894,3 +894,21 @@ test-install-aot`. The first test round-trips registry references across
 length encodings. The installation probe compares both image payloads,
 runs both binaries and resolves a core function absent from the shorter
 list. AI-authored by OpenAI GPT-6.3 Astra.
+
+## Whole-file reads
+
+After the first full 4 KiB of `(file/read f :all)`, a regular POSIX file
+can use up to 256 KiB per `fread` in whole 4 KiB units. Each growth still
+requests 4 KiB. An error publishes only preceding complete chunks before
+raising. Pipes, unknown descriptors, Windows, Plan 9, line reads and
+explicit byte counts keep their original requests. Standard input still
+marks the run for profile replay. Build the runtime with
+`-DBENDER_IO_SCALAR` for a fixed-size control.
+
+After a clean build run `build/bender --no-jit test/suite-io.ben` for
+binary data, prefixes, short tails and repeated EOF, then
+`build/bender --no-jit test/suite-pgo-auto.ben` for input replay.
+On a POSIX host with the default read policy, run
+`make CC=clang NATIVE_EXECUTORS=1 test-io-batches` to check the actual
+request sizes and inject read errors on regular and pipe descriptors.
+Implementation and tests AI-authored by OpenAI GPT-6.3 Astra.
