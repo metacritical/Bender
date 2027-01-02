@@ -1,0 +1,126 @@
+# Schedule two independent byte permutations together. Speculation is
+# local to the retained region. Only the actual next call can consume
+# a prediction, after rechecking the entire input and the poll budget.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./packed-reverse :as reverse)
+(import ./packed-runs :as runs)
+
+(defn- need [value] (unless value (error :unsupported-lookahead)))
+
+(defn- summarize [plan packed]
+  (def {:rows rows :flow flow} plan)
+  (def copy (packed :summary))
+  (def loops (runs/select plan packed))
+  (need (and copy (= 1 (length loops))))
+  (def loop-plan (first (values loops)))
+  (def {:header h :lane lane :low low :counters counters} loop-plan)
+  (def exit (last (get-in rows [(inc h) :successors])))
+  (defn op [pc] (get-in rows [pc :op]))
+  (defn argument [pc i] (get-in rows [pc :args i]))
+  (need (and (= 0 low) (<= 0 lane 15) (< (copy :exit) (dec h))
+             (= (inc exit) (length rows)) (= 'ret (op exit))))
+  # Account for the entire function, including instructions before the
+  # fill and between the two loops. No unmodelled read or side exit.
+  (for pc 0 (copy :header)
+    (need (and (has-value? '[ldi len] (op pc))
+               (= [(inc pc)] (get-in rows [pc :successors])))))
+  (for pc (copy :exit) h
+    (need (and (or (= pc (dec h)) (= 'ldi (op pc)))
+               (= [(inc pc)] (get-in rows [pc :successors])))))
+  (def result (get-in flow [:uses exit 0 :value]))
+  (need (counters result))
+  # Each counter has an immediate seed, so 32 updates of magnitude
+  # at most 128 cannot overflow. Only the returned one needs a value.
+  (var seed nil)
+  (each id (keys counters)
+    (def inputs (get-in flow [:values id :inputs]))
+    (def entry (find |(= (dec h) ($ :pred)) inputs))
+    (def v (get-in flow [:values (entry :value)]))
+    (def pc (v :pc))
+    (need (and (= :def (v :kind)) (= 'ldi (op pc)) (< pc (dec h))
+               (<= -32768 (argument pc 1) 32767)))
+    (when (= id result) (set seed (argument pc 1))))
+  (need seed)
+  {:lane lane :seed seed :stride (counters result) :copy (copy :polls)
+   :initial (if (= 'calli (op (dec h))) 2 1)
+   :turn (loop-plan :iteration) :swap (loop-plan :exchange)})
+
+(defn select
+  "Choose a single counter prediction from a proved rotation path. The
+   predicate is just a scheduling hint; its truth never permits reuse."
+  [plan packed paths]
+  (try
+    (do
+      (def path (find |(and (= 1 ($ :updates)) ($ :hint)) (paths :paths)))
+      (def [index test] (path :hint))
+      (def negative (string "!(" test ")"))
+      (def guards (path :guards))
+      (need (and (<= 0 index 127) (deep= (range 16) (sort (array/slice (path :order))))))
+      (def hint (cond (has-value? guards test) test
+                      (has-value? guards negative) negative
+                      (error :no-counter-branch)))
+      (assoc (summarize plan packed) :index index :test hint :order (path :order)))
+    ([_] nil)))
+
+(def- enabled "#ifndef BENDER_RETAIN_NO_LOOKAHEAD")
+
+(defn helper [out name p]
+  (def k (p :lane))
+  (defn cost [i]
+    (string (p :initial) " + " (p :copy) " * n + " (p :turn) " * turns" i
+            " + " (p :swap) " * swaps" i))
+  (defn value [i] (string (p :seed) " + (" (p :stride) ") * turns" i))
+  (out reverse/guard)
+  (out enabled)
+  (out "/* Independent packed writers: only the first call is current. */")
+  (out "typedef struct { uint8x16_t expected, last; int32_t valid, cost, value; } " name "_future;")
+  (out "NX_WPO_UNBOXED_NOINLINE static int " name "_pair(int n, uint8x16_t x, uint8x16_t y,")
+  (out "    " name "_future *next, int32_t *cost, double *value, uint8x16_t *last) {")
+  (out "  const uint8x16_t ramp = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};")
+  (out "  int32_t turns0 = 0, turns1 = 0, swaps0 = 0, swaps1 = 0, left = 32;")
+  (out "  while (vgetq_lane_u8(vorrq_u8(x, y), " k ")) {")
+  (out "    if (!left) return 0;")
+  (out "    left -= 4;")
+  (out "#pragma clang loop unroll(full)")
+  (out "    for (int u = 0; u < 4; ++u) {")
+  # An endpoint of zero orders lane zero and leaves every other
+  # lane unchanged. A finished chain can wait for the other in place.
+  (eachp [i v] ["x" "y"]
+    (out "      turns" i " += vgetq_lane_u8(" v ", " k ") != 0;")
+    (out "      swaps" i " += (vgetq_lane_u8(" v ", " k ") + 1) / 2;")
+    (out "      uint8x16_t stop" i " = vdupq_laneq_u8(" v ", " k ");")
+    (out "      __asm__(\"\" : \"+w\"(stop" i "));")
+    (out "      " v " = vqtbx1q_u8(" v ", " v ", vsubq_u8(stop" i ", ramp));"))
+  (out "    }")
+  (out "  }")
+  (out "  if (n + turns0 + swaps0 > 128) return 0;")
+  (out "  next->valid = n + turns1 + swaps1 <= 128;")
+  (out "  next->last = y; next->cost = " (cost 1) "; next->value = " (value 1) ";")
+  (out "  *last = x; *cost = " (cost 0) "; *value = " (value 0) ";")
+  (out "  return 1;\n}\n#endif\n#endif"))
+
+(defn begin [out name p dest]
+  # Packed mode ends permanently when the source ceases to be a
+  # permutation of these lanes. Both array lengths remain invariant.
+  (out enabled)
+  (out "  " name "_future pending = {0};")
+  (out "  int predict = packed && " dest "->count > " (p :lane)
+       " && vmaxvq_u8(source) < " dest "->count;")
+  (out "#endif"))
+
+(defn invoke [out name p dest aux]
+  (out enabled)
+  (out "    int ready = 0;")
+  (out "    if (pending.valid && !vmaxvq_u8(veorq_u8(source, pending.expected))) {")
+  (out "      ticks = pending.cost; result = pending.value; staged = pending.last; ready = 1;")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n      ++nx_retained_hits;\n#endif")
+  (out "    }")
+  (out "    pending.valid = 0;")
+  (out "    if (!ready && predict && aux_ok && a" aux "->count > " (p :index) " && (" (p :test) ")) {")
+  (out "      const uint8x16_t mask = {" (string/join (map string (p :order)) ",") "};")
+  (out "      pending.expected = vqtbl1q_u8(source, mask);")
+  (out "      ready = " name "_pair(" dest "->count, source, pending.expected, &pending, &ticks, &result, &staged);")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n      ++nx_retained_attempts;\n#endif")
+  (out "    }")
+  (out "    if (ready) { if (!NX_RETAIN_ROOM(ticks)) goto publish; } else")
+  (out "#endif"))

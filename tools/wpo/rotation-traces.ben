@@ -1,0 +1,218 @@
+# Compose a short path from a packed rotation to the next full writer.
+# Specialize the upper endpoint to L+1. Keep every condition on the
+# original input, and defer all effects until the entire path is proved.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./packed-reverse :as reverse)
+
+(defn- need [ok] (unless ok (error :unsupported)))
+(defn- slot [i] (string "s[" i "]"))
+(defn- guard [st condition &opt inverted]
+  (def negative (string "!(" condition ")"))
+  (def wanted (if inverted negative condition))
+  (need (not (has-value? (st :guards) (if inverted condition negative))))
+  (unless (has-value? (st :guards) wanted) (array/push (st :guards) wanted)))
+(defn- charge [st polls edges]
+  (put st :polls (+ (st :polls) polls))
+  (put st :edges (+ (st :edges) edges))
+  (need (<= (st :polls) 64)))
+(defn- cell [st i]
+  (need (<= 0 i 127))
+  (put st :cells (max (st :cells) (inc i))))
+(defn- read-at [st i] (get (st :regs) i [:slot i]))
+(defn- integer [st i]
+  (def [kind x] (read-at st i))
+  (need (= :int kind))
+  x)
+
+(defn- rotate [st shift save]
+  (def {:i i :lane lane :limit limit :flag flag :value v :key idx} shift)
+  (def hi (integer st limit))
+  (need (and (< lane hi 16) (< (st :rotations) 3)
+             (= 6 (length (distinct [save i limit flag v idx])))))
+  (def order (st :order))
+  (def regs (st :regs))
+  (put regs save [:byte (order lane)])
+  (put regs i [:int hi])
+  (put regs flag [:bool false])
+  (put regs idx [:int hi])
+  (put regs v [:byte (order hi)])
+  (def saved (order lane))
+  (for j lane hi (put order j (order (inc j))))
+  (put order hi saved)
+  (put st :bytes (max (st :bytes) (inc hi)))
+  (put st :rotations (inc (st :rotations)))
+  (charge st (inc (* 2 (- hi lane))) (- hi lane)))
+
+(defn- counter-update [st change i]
+  (cell st i)
+  (need (nil? (get (st :writes) i)))
+  (def delta (* (change :imm) (if (= "add" (change :op)) 1 -1)))
+  (def after (string "((int64_t)aux[" i "] + (" delta "))"))
+  (guard st (string after " >= INT32_MIN && " after " <= INT32_MAX"))
+  (put (st :writes) i after)
+  (put (st :regs) (change :old) [:counter after])
+  (def test (string after " " (change :cmp) " " (change :limit)))
+  (put (st :regs) (change :result) [:test test])
+  (put st :hint [i test])
+  (put st :updates (inc (st :updates)))
+  (charge st 2 0))
+
+(defn- compare-values [st op x y]
+  (def eq (= 'eq op))
+  (need (= :int (x 0)))
+  (if (= :int (y 0))
+    [:bool (= eq (= (x 1) (y 1)))]
+    (do
+      (need (= :slot (y 0)))
+      (def arg (slot (y 1)))
+      (guard st (string "nx_retained_number(" arg ")"))
+      [:test (string "nx_retained_operand(" arg ") " (if eq "==" "!=") " " (x 1) ".0")])))
+
+(defn- copy-state [st]
+  (def clone (merge @{} st))
+  (each k [:guards :order] (put clone k (array/slice (st k))))
+  (each k [:regs :writes] (put clone k (merge @{} (st k))))
+  clone)
+
+(defn- explore [ctx st from]
+  # Bound total planner work across branch alternatives. A failed
+  # branch can discard its own state without invalidating a sibling.
+  (def {:rows rows :window window :shift shift :rotation rotation :exit exit
+        :paths paths :narrow narrow :fuel fuel} ctx)
+  (def regs (st :regs))
+  (var pc from)
+  (while (and (< (length paths) 3) (pos? (fuel 0)))
+    (put fuel 0 (dec (fuel 0)))
+    (when (= pc exit)
+      (eachp [i v] regs (when (narrow i) (need (= :int (v 0)))))
+      (need (and (pos? (st :updates)) (pos? (st :rotations))))
+      (array/push paths st)
+      (break))
+    (def row (rows pc))
+    (need row)
+    (def {:args args :op op :successors succ} row)
+    (def [a b c] args)
+    (def change (get-in window [:updates pc]))
+    (cond
+      (= pc rotation)
+      (do (rotate st shift a) (set pc (+ pc 10)))
+      change
+      (do
+        (need (= (window :array) (change :array)))
+        (counter-update st change (integer st c))
+        (set pc (change :next)))
+      (has-value? '[jmpno jmpif] op)
+      (do
+        (def [kind x] (read-at st a))
+        (def yes (if (= op 'jmpno) 0 1))
+        (if (= kind :bool)
+          (set pc (succ (if x yes (- 1 yes))))
+          (do
+            (need (has-value? [:test :slot] kind))
+            (def test (if (= kind :slot) (string "bender_truthy(" (slot x) ")") x))
+            (need (< (st :branches) 16))
+            (put st :branches (inc (st :branches)))
+            (def other (copy-state st))
+            (try (do (guard other test) (explore ctx other (succ yes))) ([_] nil))
+            (guard st test true)
+            (set pc (succ (- 1 yes))))))
+      (do
+        (need (= 1 (length succ)))
+        (cond
+          (= 'jmp op) (when (<= (first succ) pc) (charge st 1 1))
+          (= 'ldc op) (put regs a [:constant b])
+          (= 'ldi op) (put regs a [:int b])
+          (has-value? '[ldt ldf] op) (put regs a [:bool (= op 'ldt)])
+          (get-in window [:constants pc])
+          (do
+            (def v (read-at st c))
+            (need (and (row :negation) (= :bool (v 0))
+                       (= [:constant (get-in window [:constants pc])] (read-at st b))))
+            (charge st 1 0)
+            (put regs a [:bool (not (v 1))]))
+          (has-value? '[eq neq eqim neqim] op)
+          (do
+            (def immediate (has-value? '[eqim neqim] op))
+            (put regs a (compare-values st (case op 'eqim 'eq 'neqim 'neq op)
+                                        (read-at st b) (if immediate [:int c] (read-at st c)))))
+          (has-value? '[addim subim] op)
+          (do
+            (def n (+ (integer st b) (if (= 'addim op) c (- c))))
+            (need (<= -2147483648 n 2147483647))
+            (put regs a [:int n]))
+          (= 'put op)
+          (do
+            (need (= a (window :array)))
+            (def i (integer st b))
+            (cell st i)
+            (put (st :writes) i (string (integer st c))))
+          (and (= 'mulim op) (= -1 c))
+          (do
+            (def v (read-at st b))
+            (need (= :slot (v 0)))
+            (guard st (string "nx_retained_number(" (slot (v 1)) ")"))
+            (put regs a [:negate (v 1)]))
+          (error :unsupported))
+        (set pc (first succ))))))
+
+(defn select [proof packed window narrow ranges]
+  "Find up to three returning paths. No effects are committed while
+   tracing. Every unrepresented instruction leaves the scalar CFG intact."
+  (when (and window packed (= 1 (length (packed :shifts)) (length (ranges :guards))))
+    (def shift (first (values (packed :shifts))))
+    # A local shadow may not yet exist on entry to the preceding block.
+    (unless (= :guard (narrow (shift :limit))) (break nil))
+    (def rotation (dec (shift :pc)))
+    # A boolean initializer before a negation loop gives a known branch
+    # on the first visit, even when the loop returns by a different edge.
+    (def entry (or (find |(and (has-value? '[ldf ldt] (get-in proof [:rows $ :op]))
+                                (get-in window [:constants (+ $ 2)]))
+                          (range (max 0 (- rotation 16)) rotation))
+                   rotation))
+    (def seed (inc (shift :lane)))
+    (def paths @[])
+    (def ctx {:rotation rotation :exit (get-in proof [:candidate :start]) :rows (proof :rows)
+              :window window :shift shift :paths paths :narrow narrow :fuel @[384]})
+    (def st @{:order (range 16) :regs (table (shift :limit) [:int seed]) :writes @{}
+              :guards @[] :bytes 0 :cells 0 :rotations 0 :updates 0 :polls 0 :edges 0 :branches 0})
+    (try (explore ctx st entry) ([_] nil))
+    (when (next paths)
+      {:entry entry :limit (shift :limit) :seed seed :exit (ctx :exit) :paths paths})))
+
+(defn- box [v]
+  (def [kind x] v)
+  (case kind
+    :int (string "bender_wrap_integer(" x ")")
+    :constant (string "d->constants[" x "]")
+    :bool (if x "bender_wrap_true()" "bender_wrap_false()")
+    :byte (string "bender_wrap_integer(vgetq_lane_u8(source, " x "))")
+    :counter (string "bender_wrap_integer((int32_t)" x ")")
+    :test (string "bender_wrap_boolean(" x ")")
+    :negate (string "bender_wrap_number(-bender_unwrap_number(" (slot x) "))")
+    (error :unknown-box)))
+
+(defn emit [out plan narrow source aux]
+  (out reverse/guard)
+  (out "#ifndef BENDER_RETAIN_NO_TRACES")
+  (out "  /* Composed rotation paths: execute the original block on any miss. */")
+  (out "  if (packed && aux_ok && idx_" (plan :limit) " == " (plan :seed) ") {")
+  (each st (plan :paths)
+    (out "    if (edges + " (st :edges) " <= 4096 && allowance - used >= " (st :polls))
+    (out "        && " source "->count >= " (st :bytes) " && a" aux "->count >= " (st :cells))
+    (each g (st :guards) (out "        && (" g ")"))
+    (out "    ) {")
+    (def regs (st :regs))
+    (def indices (sort (keys regs)))
+    (each i indices (out "      Bender next_" i " = " (box (regs i)) ";"))
+    (each i indices
+      (out "      " (slot i) " = next_" i ";")
+      (when (narrow i) (out "      idx_" i " = " ((regs i) 1) ";")))
+    (each i (sort (keys (st :writes))) (out "      aux[" i "] = (int32_t)(" ((st :writes) i) ");"))
+    (out "      const uint8x16_t order = {" (string/join (map string (st :order)) ",") "};")
+    (out "      source = vqtbl1q_u8(source, order); dirty = 1;")
+    (out "      edges += " (st :edges) "; used += " (st :polls) ";")
+    (out "#ifdef BENDER_WPO_UNBOXED_PROBE")
+    (out "      nx_retained_rotations += " (st :rotations) "; nx_retained_shifts += " (st :rotations) ";")
+    (out "      nx_retained_updates += " (st :updates) "; ++nx_retained_traces;\n#endif")
+    (out "      goto r" (plan :exit) ";\n    }"))
+  (out "  }\n#endif\n#endif"))

@@ -1410,3 +1410,66 @@ selects groups of one through four (default two); zero disables grouping.
 The replay checks byte contents, return values, exact charges, rollback,
 nontermination and the 127/128/129-backedge boundaries. The switch
 remains experimental. AI-authored by OpenAI GPT-6.3 Astra.
+
+### Composed rotations in retained callers (opt-in)
+
+`BENDER_WPO_I32_ROTATION_TRACES=1` lets the [path planner](../../tools/wpo/rotation-traces.ben)
+combine up to three checked rotations between retained writes. It
+requires `I32_PACKED_BANKS`, a guarded upper endpoint initially equal to
+the lower endpoint plus one, and one proved shift interval. The planner
+visits at most 384 instructions across all alternatives, follows at most
+16 dynamic branches on each path and emits at most three paths.
+
+Each path computes a permutation of the original 16 lanes. It also
+tracks the final boxed values of every modified caller slot, including
+the last byte read, test results, counters and signed zero on negation.
+Array sizes, counter overflow, branch conditions, the 4,096-backedge
+limit and the remaining 64-poll window are checked before changing any
+state. A miss runs the original block. A hit applies one table lookup,
+restores the index shadows and settles the exact poll debt at the next
+writer. Define `BENDER_RETAIN_NO_TRACES` to disable it in generated C.
+
+After `make clean`, `make CC=clang NATIVE_EXECUTORS=1` and checking
+`build/bender -v`, run `build/bender --no-jit test/suite-wpo-retain-i32.ben`
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32`. The linked
+replay needs Python 3 and Clang's address and undefined behavior sanitizers.
+On ARM64 it compares the emitted region with its control across 74,016
+cases per configuration, including short budgets, backedge exhaustion,
+short arrays, failed decodes and overflow. On x86-64 it checks fallback.
+AI-authored by OpenAI GPT-6.3 Astra.
+
+### Interleaved packed writers (opt-in)
+
+With the rotation settings above, `BENDER_WPO_I32_LOOKAHEAD=1` lets
+[the planner](../../tools/wpo/packed-lookahead.ben) issue a second
+independent calculation alongside the current one on little-endian ARM64
+Clang. It requires a complete copy followed by a proved sequence of
+prefix reversals, an endpoint read from a fixed lane, constant-stride
+integer counters with immediate seeds, and a return of one such counter.
+All 16 source lanes must index the destination. A counter condition from
+a rotation path predicts the next input. No program name, input constant
+or call frequency participates in selection.
+
+Each calculation stops advancing when its endpoint reaches zero. The
+helper tries at most eight groups of four steps. It accounts separately
+for copies, array calls, exchanges and outer latches, retaining the
+128-backedge limit for each writer. It can abandon both calculations
+and retry the original writer. The second output is private and lasts
+only until the next invocation in this region. Reuse requires the same
+callee, equality of **all** input bytes and sufficient live scheduler
+budget. The ordinary caller executes between writes, so observations,
+exits, published arrays and charges occur in program order. Define
+`BENDER_RETAIN_NO_LOOKAHEAD` in generated C for the independent control.
+
+Use the same clean ARM64 build and prerequisites as the rotation test:
+
+```sh
+build/bender --no-jit test/suite-wpo-packed-lookahead.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32
+```
+
+The linked test checks 65,536 pairs against two separate writers and
+replays 74,016 caller states per configuration, including a deliberately
+incorrect prediction, disabled lookahead, disabled caller windows and
+address/undefined-behavior sanitizers. The probe counts matching inputs
+before the final poll check. AI-authored by OpenAI GPT-6.3 Astra.

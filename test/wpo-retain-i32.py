@@ -58,13 +58,15 @@ def qualify(work):
             raise RuntimeError((argv, p.returncode, p.stdout[-500:], p.stderr[-2200:]))
         return p
 
-    def compile_program(name, source, barrier=False, bounds=False, banks=False):
+    def compile_program(name, source, barrier=False, bounds=False, banks=False, traces=False, ahead=False):
         image = work / name
         native = work / (name + "-native/native.c")
         if not barrier:
             run(CLI, "--aot", source, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
                  BENDER_WPO_I32_BOUNDS="1" if bounds else "0",
-                 BENDER_WPO_I32_PACKED_BANKS="1" if banks else "0")
+                 BENDER_WPO_I32_PACKED_BANKS="1" if banks else "0",
+                 BENDER_WPO_I32_ROTATION_TRACES="1" if traces else "0",
+                 BENDER_WPO_I32_LOOKAHEAD="1" if ahead else "0")
         if bounds:
             assert "int32_t idx_" in native.read_text() and "/* WPO i32 induction bounds */" in native.read_text()
         assert re.search(r"next = nx_retain_\d+_\d+\(", native.read_text())
@@ -97,17 +99,17 @@ def qualify(work):
     variant = work / "indexed.ben"
     variant.write_text(indexed)
     compile_program("indexed", variant, bounds=True)
-    def check_linked(name, program, flags):
+    def check_linked(name, program, flags, caller="process", leaf="adjust"):
         gen = work / (name + "-native")
         defs = {v[1]: v[0] for v in (s.split() for s in (gen / "native-executors.txt").read_text().splitlines())}
         run(*shlex.split(os.environ.get("CC", "cc")), "-O3", "-fwrapv", "-ffp-contract=off", *flags,
             "-fno-fast-math", "-UNDEBUG", "-DBENDER_NATIVE_TELEMETRY=0", "-DBENDER_WPO_UNBOXED_PROBE",
-             f"-DCALLER=nx_{defs['process']}_code", f"-DLEAF=nx_{defs['adjust']}_code",
-             f"-DREVERSE_WRITER=nx_wpo_unboxed_{defs['adjust']}_retained",
+             f"-DCALLER=nx_{defs[caller]}_code", f"-DLEAF=nx_{defs[leaf]}_code",
+             f"-DREVERSE_WRITER=nx_wpo_unboxed_{defs[leaf]}_retained",
             "-I", gen, "-I", BUILD, "-I", ROOT / "src/include", "-I", ROOT / "src/conf",
             "-iquote", ROOT / "src/core", ROOT / "test/c/wpo-retain-i32.c", BUILD / "libbender.a",
             *shlex.split(os.environ.get("WPO_MACHINE_CLIBS", "-lm -ldl -lpthread")), "-o", work / "linked")
-        source = "(do " + program + "[process adjust])"
+        source = "(do " + program + f"[{caller} {leaf}])"
         print(run(work / "linked", source).stdout.decode(), end="")
         if not flags:
             print(run(work / "linked", source, BENDER_NATIVE_NO_CONTINUATION="1").stdout.decode(), end="")
@@ -198,6 +200,46 @@ def qualify(work):
             assert rotations == int(shifts)
         if "BENDER_NATIVE_FORCE_DEOPT" in opts:
             assert rotations == 0
+    # Compare two versions of the same emitted region in one process,
+    # reusing the same array addresses and function objects in both.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    assert "Composed rotation paths:" not in code
+    source = GAME / "fannkuch.ben"
+    assert "Independent packed writers:" not in code
+    traced = compile_program("traced", source, bounds=True, banks=True, traces=True, ahead=True)
+    for opts in ({}, {"BENDER_TIMESLICE": "1"}, {"BENDER_NATIVE_FORCE_DEOPT": "1"},
+                 {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"}):
+        r = run(traced, "7", **opts)
+        assert r.stdout == oracle
+        hits = int(re.search(rb"wpo-retained traces=(\d+)", r.stderr)[1])
+        tries, reused = map(int, re.search(rb"predictions=(\d+) hits=(\d+)", r.stderr).groups())
+        if not opts and packed:
+            assert hits > 4400, hits
+            assert 2400 < reused <= tries <= 5040, (reused, tries)
+        if "BENDER_NATIVE_FORCE_DEOPT" in opts:
+            assert not (hits or tries or reused)
+    path = work / "traced-native/native.c"
+    text = path.read_text()
+    assert text.count("Independent packed writers:") == 1
+    assert text.count("++nx_retained_traces;") == 3
+    for cost, edges in ((9, 3), (19, 7), (31, 12)):
+        assert f"edges + {edges} <= 4096 && allowance - used >= {cost}" in text
+    match = re.search(r"^NX_WPO_UNBOXED_NOINLINE static int32_t (nx_retain_\d+_18)\(.*?^}", text, re.M | re.S)
+    original = match[0].replace(match[1], "control_region").replace("#ifndef BENDER_RETAIN_NO_TRACES", "#if 0")
+    original = original.replace("#ifndef BENDER_RETAIN_NO_LOOKAHEAD", "#if 0")
+    path.write_text(text[:match.start()] + original + "\n" + text[match.start():])
+    for extra in ([], ["-DBENDER_RETAIN_NO_WINDOW"], ["-DBENDER_RETAIN_NO_LOOKAHEAD"],
+                  ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]):
+        check_linked("traced", source.read_text().split("(defn main")[0],
+                     ["-DTRACE_REGION=" + match[1], *extra], "fannkuch-core", "count-flips")
+    # Deliberately predict a different permutation. Full-vector identity
+    # is the only basis for reuse. AI-authored by OpenAI GPT-6.3 Astra.
+    emitted = path.read_text()
+    needle = "pending.expected = vqtbl1q_u8(source, mask);"
+    assert emitted.count(needle) == 2
+    path.write_text(emitted.replace(needle, "pending.expected = source;"))
+    check_linked("traced", source.read_text().split("(defn main")[0],
+                 ["-DTRACE_REGION=" + match[1], "-DWRONG_PREDICTION"], "fannkuch-core", "count-flips")
     rotation = work / "rotation.ben"
     rotation.write_text("""(defn adjust [dst src]
   (def n (length dst))
