@@ -716,9 +716,13 @@
   (each number ["27.55%" "24.23%" "49.05%" "41.22%"]
     (each text [home applications (string (slurp "README.md"))]
       (assert (contains? text number) (string "current application comparison: " number))))
-  (each marker ["Rust for breakfast. Tensors for lunch." "Clojure dialect"
+  (each text [home (string (slurp "README.md"))]
+    (each phrase ["high-performance applications, games, and machine learning"
+                  "with no borrow checker" "or use it for scripting."]
+      (assert (contains? text phrase) (string "homepage and README share purpose: " phrase))))
+  (each marker ["Rust for breakfast. Tensors for lunch." "Bender is a Clojure dialect for"
                 "href=\"g-benchmarks.html#main-inputs\">all five comparable main inputs</a>"
-                "href=\"g-ml-tutorials.html\">Train models</a>" "native tensor kernels and automatic differentiation"
+                "href=\"g-ml-tutorials.html\">Train models</a>" "built-in tensor operations and automatic differentiation"
                 "href=\"g-benchmarks.html#million-hop-trampoline-wave\"" "648.1 ms" "2,046.0 ms"
                 "Janet by Calvin Rose" "Pankaj Doharey"]
     (assert (contains? home marker) (string "homepage introduction and credits: " marker)))
