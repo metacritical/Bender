@@ -1,5 +1,7 @@
 # Interpreter JIT: Phase 6, the final phase (plan)
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 AI-authored planning note, written 2026-12-06 at the user's direction. **Status: deferred.** The user decided this is the **last phase** (numbered Phase 6 since 2026-12-07, when the tree/GC memory work became Phase 5), to start only after every current phase and remaining work item is finished. Those are:
 
 - Phase 3: native performance (done so far: native-by-default, quicksort, parse/print, GCC loop strips, single-thread panel, NaN exactness; remaining: integer typing and the extended-suite gap analysis, the GEMM micro-kernel, x86-64 loop strips, tree/GC groundwork).

@@ -41,6 +41,10 @@ for the Clojure variants to keep Bender's ordinary `map`, `let` and `fn`.
 - `bender.clj.core` is a registered library name. `module/namespaces` lists
   the names Bender ships. The registry maps exact names to loader targets;
   there is no general dot-to-slash conversion.
+- `src/boot/module-namespaces.ben` holds the registry. For example,
+  `(import bender.plot :as plot)` resolves to `bender/plot` and makes
+  `plot/histogram` available. The [ML guide](ml.md) explains how the
+  tensor, training, differentiation and plotting libraries fit together.
 - [Structural specs](clj-spec.md) are another opt-in library:
   `(import bender.clj.spec :as s)`. Use `(import bender.reader :as reader)`
   for experimental source parsing, `(import bender.spec.stateful :as st)`

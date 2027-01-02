@@ -87,6 +87,7 @@
            (section "Benchmarks" (guides-of "Benchmarks"))
            (section "Benchmark archive" (guides-of "Benchmark archive"))
           (section "Internals" (guides-of "Internals"))
+          (section "Implementation history" (guides-of "Implementation history"))
           (section "Importable libraries" (mods-of :library))
           (section "Core API" (mods-of :core))
           (section "Bundled modules" (mods-of :bundled))

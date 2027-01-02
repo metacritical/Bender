@@ -1,5 +1,7 @@
 # Desktop JIT: implementation plan
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 **Scope update:** this is the plan for the external Clang desktop harness.
 The [automatic image tier](auto-jit.md) is a separate, smaller in-process
 backend with no external compiler or live descriptor publication.

@@ -1,5 +1,7 @@
 # Bender performance and runtime campaign — cross-session handoff
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 **AI-authored handoff of agent work under user direction.** Existing project and third-party authorship is unchanged. This handoff is intended for the next agent in the same workspace. It reports evidence, not a release or an authorization to change scope. The user asked to start in a new session; this session did not start it automatically.
 
 ## Read first: status and requested next action

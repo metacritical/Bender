@@ -2896,7 +2896,12 @@ test-symbol-identity: all build/bender.h
 bench-spec-lisp-loops: all
 	python3 bench/spec_lisp_loops.py
 
-test-bender-doc: $(BENDER_TARGET)
+.PHONY: test-doc-sources
+test-parallel-group: test-doc-sources
+test-doc-sources:
+	$(PYTHON) -B test/doc-sources.py
+
+test-bender-doc: $(BENDER_TARGET) test-doc-sources
 	$(RUN) ./$(BENDER_TARGET) test/suite-bender-doc.ben
 
 .PHONY: test-ways

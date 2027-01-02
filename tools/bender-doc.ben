@@ -96,11 +96,21 @@
     (->> (os/dir dir) sort (filter |(string/has-suffix? ".md" $)) (map |(string dir "/" $)))
     []))
 
+(defn- historical-note? [base]
+  # Keep prior decisions discoverable without presenting an old task queue
+  # as current build instructions. AI-authored by OpenAI GPT-6.3 Astra.
+  (or (has-value? ["bender-delivery-status" "campaign-handoff" "orchestrator-plan"
+                   "interpreter-jit-final-phase" "wpo-performance-report"
+                   "wpo-stage1-handoff-2026-12-30" "proc-lanes"] base)
+      (some |(string/has-suffix? $ base)
+            ["-handoff" "-plan" "-results" "-verification" "-integration" "-verdict"])))
+
 (defn- guides-in
   "Guide records for the Markdown files of `dir`, in section `section`."
   [dir section id-prefix]
   (map (fn [path]
-         (let [base (string/ascii-lower (string/slice (last (string/split "/" path)) 0 -4))
+         (let [filename (last (string/split "/" path))
+               base (string/ascii-lower (string/slice filename 0 -4))
                text (string (slurp path))]
             {:id (string id-prefix base)
              :section (case base
@@ -110,14 +120,16 @@
                         "benchmark-performance" "Benchmark archive"
                         "benchmark-archive" "Benchmark archive"
                         "benchmark-history" "Benchmark archive"
-                        (if (peg/match ~(* "b2l-" (range "09") (range "09") -1) base) "ML Book" section))
+                        (cond (and (= section "Internals") (historical-note? base)) "Implementation history"
+                              (peg/match ~(* "b2l-" (range "09") (range "09") -1) base) "ML Book"
+                              section))
              :book (when-let [chapter (case base "b2l" 0 "b2l-01" 1 "b2l-02" 2 nil)]
                      (seq [i :range [1 (get [2 7 8] chapter)]
                            :let [supplement (string dir "/d2l/" chapter "-" i ".md")]
                            :when (os/stat supplement :mode)]
                        (string (slurp supplement))))
              :text text
-             :file (string "docs/" (if (empty? id-prefix) "" "internals/") base ".md")
+             :file (string "docs/" (if (empty? id-prefix) "" "internals/") filename)
             :title (string/replace-all "`" "" (or (md/title text) base))}))
        (md-files dir)))
 

@@ -1,5 +1,7 @@
 # Bender performance engineering — fresh harness prompt
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 AI-authored handoff, 28 December 2026. User direction: focus on the
 performance report's sections 7–10. Use this as a continuation prompt.
 

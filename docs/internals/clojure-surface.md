@@ -1,7 +1,11 @@
-# Clojure-ward surface: status of each convergence item
+# Clojure-style bindings and lazy sequence internals
 
-Planned: [logical namespaces with `ns` and `:require`](clojure-surface-gap-spec.md#27-logical-namespaces--planned).
-Current releases use [module imports](../module-namespaces.md).
+Use [module imports](../module-namespaces.md) for registered names and
+relative files. `src/boot/module-namespaces.ben` maps the public names;
+`lib/bender/clj/core.ben` selects the portable exports. The
+[core guide](../clj-core.md) documents the supported forms and differences
+from Clojure. `src/core/specials_recur.c` enforces tail position and
+fixed arity for `recur`. Ordinary tail calls also work.
 
 Already present (verified live, no work needed): threading macros
 (`->`, `->>`, `as->`), true tail calls (`JOP_TAILCALL` — 10M-deep
@@ -45,9 +49,19 @@ Deliberate omissions with cause:
   of a pre-collect literal can't be pinned (marshal copy + cache
   residency; a well-timed major mints duplicates legitimately).
 
-## Lazy sequences: why this design
+## Two lazy interfaces
 
-A lazy sequence is a **memoizing pull cell** — a no-argument function that
+`src/clj/lazy.ben` builds the `lazy-seq` macro on the cached iterable
+implemented in `src/core/lazyseq.c`. The step function receives the
+sequence itself and returns it to signal exhaustion. The macro can splice
+another lazy sequence into the current one. `lib/bender/clj/base.ben`
+adapts ordinary inputs for the lazy library operations. Check this path
+with `test/suite-clj-lazy.ben`.
+
+The older `lazy-cell` functions in `src/boot/boot.ben` use a different
+protocol. Their consumers call a zero-argument thunk. See `test/suite-lazy.ben`.
+
+A `lazy-cell` is a **memoizing pull cell** — a no-argument function that
 returns either `nil` (end) or `[value rest-cell]`, computing its body at most
 once. That shape was chosen after measuring the two obvious alternatives and
 finding both unfit.
@@ -69,18 +83,12 @@ Clojure programmers re-traverse sequences routinely. Shipping a fiber as
 with the sequence value staying re-traversable so a fresh view per pass is the
 idiom.
 
-**Bender's `map` was rejected as a building block.** It is eager over every
-source — it consumes a fiber to exhaustion and returns an array — so
-`(map f (lazy-range))` realizes everything, and over an infinite source it
-simply hangs. A probe against an infinite generator had to be killed.
-
-**An abstract type was the third option and was declined for now.** A
-`BenderAbstractType` with `get`/`next` slots would make a sequence a first-class
-iterable with native `each`/`length`/marshal support, but abstract types are
-defined in C only — there is no Bender-level constructor. That is a larger and
-less reversible change than a boot.ben implementation, so it stays available
-if a sequence ever needs to cross a process boundary. Today it must not:
-closures do not marshal, so pass an array across, not a sequence.
+**Mapping depends on the first input.** `map` in `src/boot/boot.ben`
+dispatches to `lazy-ops` when `lazy-seq?` holds for the first input.
+It consumes ordinary arrays and fibers eagerly. For a closure-based
+`lazy-range`, use `lazy-map` and bound the result with `lazy-take`
+before collecting it. `clj/map` can also construct a lazy sequence from
+an ordinary array.
 
 **Two correctness details worth keeping in mind when extending this.**
 
@@ -103,11 +111,11 @@ chain, were both fine, so the trigger is **depth, not count**.
 
 `BENDER_RECURSION_GUARD` did not help: at 1024 nested marks it deferred values to
 `bender_gcroot`, which only *appends* to the root list for the drain loop at
-`gc.c:2435`. That is 1024 C frames too late, and it is near the point where an
+the time. That was 1024 C frames too late, near the point where an
 8 MB stack is already gone.
 
 The fix marks **closure environments** iteratively through a
-mark-operation-scoped queue (`bender_drain_env_queue`). Only the environment edge
+mark-operation-scoped queue (`bender_drain_env_queue` in `src/core/gc_mark.c`). Only the environment edge
 needs this: every other container marker recurses through a fixed number of
 frames, and its children are bounded by that container's own size, whereas an
 environment chain is unbounded by construction.
@@ -126,7 +134,6 @@ Three constraints shaped it, each learned the hard way:
 - **The drain is owned by the outermost caller**; nested calls only enqueue, so
   C stack depth stays constant however long the chain is.
 
-Consequence for the language surface: a lazy sequence of any length is safe to
-build and walk, and `recur` remains unnecessary — the existing tail calls
-already run in constant stack for the *consumer*, while the collector no longer
-recurses for the *structure*.
+This bounds C stack use for long closure chains. Retaining a memoized
+sequence can still retain its realized elements. Tail calls bound the
+consumer's stack separately.

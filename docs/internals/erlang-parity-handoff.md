@@ -1,5 +1,7 @@
 # Erlang Parity — Complete Task Ledger & Session Handoff
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 **Purpose**: single-file, self-contained handoff of ALL Erlang-parity work.
 Written to be revived in a fresh session with no prior context. Every claim
 here is backed by a commit, a measurement, or an explicit "not verified" label.

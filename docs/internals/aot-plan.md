@@ -1,84 +1,15 @@
-# Bender AOT plan — spike → 1.1 → 2 → threads/AOT
+# AOT implementation history
 
-## Authoritative test gate
+The phase notes below preserve the original experiments, failure cases
+and regression history. Their checkout paths, test counts and next steps
+describe earlier revisions. For current implementation and qualification,
+use the [compiler guide](../compiler.md), [build modes](../building.md)
+and `make test`. The Makefile discovers the suite files.
 
-The whole-suite gate is `make test`: **52 suites, all green** on the current
-tree (counts evolve as slices land — this line, kept in sync with CI, is the
-single source of truth; per-slice numbers below like "47 tests" or "21 tests"
-are historical snapshots of when those slices landed, not the current gate).
-
-## Handoff — read this first
-
-This document plus `docs/internals/native-fibers.md` is the whole plan;
-each phase records its goal, mechanics (with file:line-level pointers),
-what was proven, and what is explicitly left open. A new session should
-start by verifying the checkout, then pick up at the first unchecked
-phase below (currently Phase 2b).
-
-- This repo: the `bender` checkout (`bender-lang/bender` plus local work).
-- Reference driver shape: single-binary driver (parse+analyze+codegen+cc
-  in one process, no helper chain at compile time). Relevant first reads
-  in any AOT: pipeline + limitations, driver shape, FFI, threads.
-- Work status: phases 0–2a are implemented but UNCOMMITTED in the working
-  tree (13 modified files, new files under `tools/`, `docs/internals/`,
-  `test/`). Commit before starting new work so the next change has a
-  clean base and `git diff` stays reviewable.
-
-## Verify the checkout (must all pass before new work)
-
-```sh
-make                    # default -O2 build -> build/bender
-make test               # full suite: 38/38 (incl. suite-native-fiber 47/47,
-                        # suite-gc-stress 21/21, suite-gc-minor 12/12,
-                        # suite-thread 25/25, suite-callgraph 66/66)
-make fibertest          # C call-chain suspension proof: 21 checks green
-mkdir -p /tmp/aot-tests
-printf '(print "hi from bender")\n' > /tmp/aot-tests/hello.ben
-printf '(defn fib [n] (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))\n(print (fib 20))\n' > /tmp/aot-tests/fib.ben
-printf '(def f (fiber/new (fn [] (for i 0 3 (yield i)) :done)))\n(while (def v (resume f)) (print v) (when (= v :done) (break)))\n' > /tmp/aot-tests/yield.ben
-printf '(def ch (ev/chan 0))\n(ev/go (fn [] (ev/sleep 0.01) (ev/give ch :ping)))\n(print (ev/take ch))\n' > /tmp/aot-tests/ev.ben
-printf '(error "boom")\n' > /tmp/aot-tests/err.ben
-printf '(def hs (map (fn [i] (thread/new (fn [x] (* x x)) i)) (range 5)))\n(pp (map thread/join hs))\n(print (thread/join (thread/new (fn [x] (string "n=" x)) 7)))\n' > /tmp/aot-tests/thread.ben
-for t in hello fib yield ev err thread; do
-  ./build/bender tools/bender-diff.ben /tmp/aot-tests/$t.ben
-done                    # AOT oracle: same × 6
-make clean && make CFLAGS="-O0 -g" && make test   # same gates, -O0 build
-```
-
-## New files this project adds (all untracked until committed)
-
-- `tools/mkimage.ben`, `tools/bender-aot.sh`, `tools/bender-diff.ben`
-  (Phase 0 AOT spike: image compiler, driver, oracle).
-- `tools/fiber-c-test.c` (Phase 1.1b proof program; `make fibertest`).
-- `test/suite-native-fiber.ben` (47 tests: native-stack + swap-suspension).
-- `test/suite-gc-stress.ben` (21 tests: GC root gate).
-- `docs/internals/aot-plan.md` (this file), `docs/internals/native-fibers.md`
-  (runtime direction + per-phase mechanics/pitfalls).
-
-Status: Phase 1 (native-stack substrate) DONE on this checkout, uncommitted.
-`build/bender test/suite-native-fiber.ben` → 28/28. Full suite is the gate
-before each phase below. See `docs/internals/native-fibers.md` for Phase 1 detail.
-
-Goal: a `bender-aot` single binary that compiles Bender source to a standalone
-native executable: parse → macroexpand → analyze → emit one `.c` → `cc` →
-binary, with the interpreter embedded as fallback for dynamic code.
-Single-binary driver shape:
-parse+analyze+codegen+cc in one process, no helper chain at compile time.
-
-## Bender pipeline today (what we reuse)
-
-- `src/core/parse.c` (`BenderParser`) → `src/core/compile.c:bender_compile`
-  → `specials.c` + `cfuns.c` builtin inlining → `emit.c/emit.h`
-  (`benderc_emit_*`) + `regalloc.c` → `bytecode.c:bender_bytecode_optimize`
-  → `BenderFuncDef{bytecode,consts,defs,slotcount,...}` (`bender.h`)
-  → `run.c:bender_dobytes` → `vm.c:run_vm` on `fiber->data` frames.
-- Values: NaN-boxed `Bender` (`bender.h`), 16 `BenderType`s; GC objects headed
-  by `BenderGCObject`. `boot/boot.ben` baked into the binary via
-  `build/c/bender.c` (Makefile bootstrap); `tools/amalg.ben` precedent for
-  shipping source as C.
-- Fibers now each own a 2 MiB + 64 KiB-guard native stack with
-  `bender_fiber_ctx_{prime,swap}` (`fiber.c`, `bender.h`), trampoline in
-  `vm.c:bender_fiber_trampoline`. Frames/values still live in `fiber->data`.
+The default amalgamated build separates the CLI and plain image runtime
+from the native runtime. On supported targets `NATIVE_EXECUTORS=1` also
+enables executors in the CLI and plain images; `NATIVE_EXECUTORS=0` disables
+them across the build. `NO_JIT=1` controls a separate capability.
 
 ## Phase 0 — AOT skeleton spike (first; proves the pipe, no perf)
 
@@ -181,7 +112,7 @@ fiber invariant. Full detail in `docs/internals/native-fibers.md`
 Phase 2a. Remaining: the 2b collector swap itself (slab/size-classes,
 string heap, per-worker roots), then threads.
 
-### Phase 2b — collector swap (NEXT; not started)
+### Phase 2b — collector development history
 
 Do NOT replace the collector at once. The current collector lives in
 `src/core/gc.c`: singly-linked `bender_vm.blocks` of GC objects,

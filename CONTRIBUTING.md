@@ -22,6 +22,9 @@ follow the below guidelines. Not all changes will be merged, and some pull reque
 may require changes before being merged.
 
 * Include a description of the changes.
+* Update the relevant Markdown with the implementation. Remove superseded
+  architectural instructions and check the source maps and local links with
+  `make test-doc-sources`. Keep measurements tied to their tested revisions.
 * Include tests for compiler and language changes. Commit every new suite, regression
   case, runner, and required fixture or deterministic fixture generator with the change
   it verifies. Anyone must be able to rerun it from a clean checkout without files
@@ -37,9 +40,7 @@ may require changes before being merged.
   [astyle](http://astyle.sourceforge.net/astyle.html). You will probably need
   to install this, but it can be installed with most package managers.
 
-  For bender code, use lisp indentation with 2 spaces. One can use bender.vim to
-  do this indentation, or approximate as close as possible. There is a bender formatter
-  in [spork](https://github.com/bender-lang/spork.git) that can be used to format code as well.
+  For Bender code, use two-space Lisp indentation as in `src/boot/boot.ben`.
 
 Bot pull requests will not be accepted, and anonymous submissions, including
 new accounts, unknown emails, and first time contributors will be subjected
@@ -71,8 +72,7 @@ ensure a consistent code style for C.
 
 ## Bender style
 
-All bender code in the project should be formatted similar to the code in src/boot/boot.ben.
-The auto formatting from bender.vim will work well.
+Follow the surrounding code and the [module naming conventions](docs/module-namespaces.md).
 
 ## Typo Fixing and One-Line changes
 

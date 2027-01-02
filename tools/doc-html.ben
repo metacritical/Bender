@@ -201,6 +201,9 @@
                (string "<p class=\"eyebrow\">" (md/escape (g :section)) "</p>"
                        (when (= (g :section) "Benchmark archive")
                          "<p class=\"muted\">Historical report. <a href=\"g-benchmarks.html\">View the integrated compiler results</a>.</p>")
+                       (when (and (= (g :section) "Implementation history")
+                                  (find |(= ($ :id) "architecture") (site :guides)))
+                         "<p class=\"muted\">This record describes an earlier revision or proposal. See the <a href=\"g-architecture.html\">current architecture</a>.</p>")
                        (when (and (= (g :id) "bender-cheatsheet")
                                   (get (site :downloads) "bender-cheatsheet.pdf"))
                          "<p><a class=\"btn\" href=\"bender-cheatsheet.pdf\">Printable two-page PDF</a></p>")

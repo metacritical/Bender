@@ -1,4 +1,10 @@
-# Resume the Bender performance work — 2026-12-15
+# Performance recovery snapshot — 2026-12-15
+
+The branch names, open tasks and verification results in this directory
+belong to the recorded revisions. Before applying a patch, compare it with
+the current checkout and check the [architecture](../architecture.md)
+and [build instructions](../building.md). These records preserve recovery
+paths for earlier work.
 
 AI-authored handoff under the owner's priorities. Start with the [task tree](../../todos.md).
 The implementation baseline for comparisons is `baa58271b7b4913d5a6a3ed4ff1856ff05a7e54a`.

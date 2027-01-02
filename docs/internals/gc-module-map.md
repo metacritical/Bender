@@ -9,52 +9,51 @@ bytecode and compiler splits (`docs/internals/bytecode-module-map.md`,
 original code keeps its authorship and license header. No behavior, ABI or
 exported symbol changed.
 
-| File | Lines | Contents |
-|---|---:|---|
-| `src/core/gc.c` | 226 | the lazily attached GC policy, the pressure hint, the phase 1.1 collection epoch, the stamp log, and `bender_gc_epoch_next` |
-| `src/core/gc_internal.h` | 494 | private interface between these modules (see Linkage), the slab storage types, the shared macros |
-| `src/core/gc_mark.c` | 688 | `bender_mark` and its recursion budget, the per-type markers, the bunch markers, the iterative closure-environment work list and its drain, funcdef and function marking, compiler root marking, the fiber marker and the shallow fiber mark |
-| `src/core/gc_sweep.c` | 453 | abstract finalizers, `bender_deinit_block`, the liveref check, `bender_sweep_list` with its generational and owner filters, the quarantine drain and its cap, `bender_sweep` |
-| `src/core/gc_slab.c` | 351 | the size-class lookup, the owner-bucket teardown, the arena switch, the per-VM slab state, the page allocator, the page directory, the hot page-for-pointer probe, the G1c lane pages |
-| `src/core/gc_stack.c` | 300 | the fiber stack pool over the lane pages, the dispatch to the window tier, and the pool and window accounting check |
-| `src/core/gc_owner.c` | 232 | object age and owning-fiber queries, the P-lanes code-cache pinning family, the arena statistics, `bender_gc_page_info`, the pinning test hook |
-| `src/core/gc_alloc.c` | 356 | `bender_slab_alloc` with its bump, shy and recycled routes, `bender_gc_release`, a dying fiber's cursors, page teardown, the old-list merge |
-| `src/core/gc_trim.c` | 210 | the G1b trim mode, the freelist purge, the trim pass and its check, the major reset |
-| `src/core/gc_sweep_heaps.c` | 483 | the weak-drop walk, the stale reachable-bit clear, the per-kind sweep driver, the page-table and heap verifiers, the parked-fiber drain, the global and owned sweeps |
-| `src/core/gc_census.c` | 213 | the per-owner page-count introspection table, census insertion and swap removal, the scoped-immunity query, `bender_gc_touch`, the minor reachability gate |
-| `src/core/gc_barrier.c` | 394 | the generational write barrier and its owner-bucket append, the remembered-set cap, `bender_gcalloc` |
-| `src/core/gc_roots.c` | 144 | scratch teardown and lookup, the deferred-value drain, `bender_mark_roots` |
-| `src/core/gc_verify.c` | 209 | the young-edge verifier and the minor verifier (development only, env-gated) |
-| `src/core/gc_collect_scoped.c` | 676 | the cross-fiber remembered set's owner buckets, the per-fiber minor reset and no-candidate short circuits, the scoped-mode switch, the retire lists, `bender_collect_fiber_minor`, the per-proc shared roots, the proc verifier, `bender_collect_process` |
-| `src/core/gc_collect.c` | 296 | the per-lane probe clock, the probed entry points, the major-census log, `bender_collect`, the minor and full collect bodies |
-| `src/core/gc_teardown.c` | 373 | the root array and identity comparison, the shadow roots, unrooting, the census splice, the process-exit finalizers, `bender_clear_memory`, the GC suspend primitives |
-| `src/core/gc_scratch.c` | 118 | the scratch memory API |
-| `src/core/gc_alloc_fast.h` | 163 | C4 (AI-authored, added after the split): `bender_gcalloc_fast`, the inline bump fast path for small objects on a fiber's own nursery cursor, and `bender_gcalloc_inline`, which the array, tuple and table constructors call; everything it declines goes to `bender_gcalloc_slow` in `gc_barrier.c`. Listed after `gc_internal.h` in the amalgamation headers |
-
-| `src/core/gc_stats.c` | 165 | AI-authored, added after the split: collection counts and times per kind, the pause histogram, promoted bytes and the `gcstats` core function (header `gc_stats.h`) |
-| `src/core/gc_minor_reclaim.c` | 239 | AI-authored, added after the split: the weak-container registry and the minor weak clear, immediate release in minor sweeps, the minor page trim pacing, and promotion pacing (header `gc_minor_reclaim.h`); see [gc-promotion-policy.md](gc-promotion-policy.md) |
-| `src/core/gc_stack_shrink.c` | 137 | AI-authored, added after the split: the parked value-stack shrink at the end of each major; see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
-| `src/core/gc_young.h` | 120 | AI-authored (G1/G2 nursery Step 1): the private interface of the young-page modules: page kinds, the young-eligible type mask, the fixed 128-page reserve, the plain-fiber predicate, `bender_young_note_storage`. Listed after `gc_internal.h` in the amalgamation headers; see [gc-nursery-design.md](gc-nursery-design.md) |
-| `src/core/gc_young_pages.c` | 455 | AI-authored (Steps 1-2): young-page claim and refill, the cursor sync (`bender_young_sync`), the native cursor predicate (`bender_young_native_cursor`), the reserve, a dying fiber's hand-over to the orphan list, enumeration of every young object, the stamp pre-clear, the typed barrier entries (`bender_gc_barrier_array/_table/_record`) with the young fast exit, and the header-bit static asserts. Appended last in the amalgamation source list |
-| `src/core/gc_young_alloc.h` | 70 | AI-authored (Step 2): the VM's young birth (`bender_young_alloc_fast`: the one-word cursor bump plus the birth's credit) and `bender_young_charge`. Listed after `gc_young.h` and `src/include/bender-native-alloc.h` in the amalgamation headers |
-| `src/include/bender-native-alloc.h` | 125 | AI-authored (Step 2, Goose #13): the exported young bump (`bender_native_young_bump`), the young header and the inline young array generated native code builds (`bender_native_young_array`); layout constants checked by `gc_young_pages.c`; covered by `BENDER_NATIVE_FRAME_VERSION` 2 |
-| `src/core/gc_young_sweep.c` | 270 | AI-authored (Step 1): the young sweep (O(1) reset of a page with no marked object, promotion in place with stamps intact, cursor-aware chain walk) and the teardown walk. Appended last |
-| `src/core/gc_young_verify.c` | 140 | AI-authored (Step 1): `BENDER_HEAP_VERIFY` checks of young pages and the reset-page recheck. Appended last |
-| `src/core/gc_remember.c` | 340 | AI-authored (G1 Step 5): the remembered log (append, overflow, detach into `rem_work`, the end-of-minor filter, the major's per-object assignment) and the child walker `bender_gen_each_child` shared by tracing, the filter and the verifiers (header `gc_gen_barrier.h`); see [gc-generational-step5-design.md](gc-generational-step5-design.md) |
-| `src/core/gc_gen_verify.c` | 320 | AI-authored (G1 Step 5): the verifiers V1 (invariant G) and V2 (completeness) and the `BENDER_HEAP_VERIFY` checks of the generational bits |
-| `src/core/gc_gen_old.c` | 413 | AI-authored (G1 Step 5.4): the tenure predicate and tenure, the major's old-list sweep and log rebuild, the generational minor's log handling and root containers, the teardown splice. Appended last |
-| `src/core/gc_stack_window.c` | 311 | AI-authored, added after the split: 1 MiB value-stack windows, the large tier of `gc_stack.c` (header `gc_stack_window.h`); see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
-
-The later modules are appended at the very end of the amalgamation source
-list, so no earlier code moves.
-
-`gc_mark.c` (688) and `gc_collect_scoped.c` (676) are above the 500-line
-preference and well under the 1,000-line ceiling. Each is one cohesive family:
-marking, and the scoped/per-owner collections. The compiler split kept two
-modules above the preference for the same reason (`specials_def.c`,
-`specials_ctlcond.c`). The totals are larger than a plain line shuffle because
-every module carries the project license header, the AI-authored module note
-and its own include block.
+| File | Contents |
+|---|---|
+| `src/core/gc_charge.c` | Accounts for collection triggers when an allocation is elided. |
+| `src/core/gc_pressure.c` | Records pressure observations independently of the trigger policy. |
+| `src/core/gc_record.c` | Marks and manages record storage. |
+| `src/core/gc_young_record.c` | Applies the collector’s birth and charge policy to inline young records. |
+| `src/core/gc_nursery.c` | Records and replays collector callbacks for completeness checks. |
+| `src/core/gc_nursery_walk.c` | Independent reachability walk included by `gc_nursery.c`. |
+| `src/core/gc_nursery_census.c` | Physical census included by `gc_nursery_walk.c`. |
+| `src/core/gc_nursery_ev.c` | Scheduler root inventory included by `ev.c`. |
+| `src/core/gc_nursery_proc.c` | Process root inventory included by `proc.c`. |
+| `src/core/gc_nursery_pages.c` | Tracks nursery page states outside the managed heap. |
+| `src/core/gc_nursery_unlisted.c` | Opt-in unlisted births and materialization before heap-list consumers. Requires the page build and both runtime switches documented in this file. |
+| `src/core/gc.c` | the lazily attached GC policy, the pressure hint, the phase 1.1 collection epoch, the stamp log, and `bender_gc_epoch_next` |
+| `src/core/gc_internal.h` | private interface between these modules (see Linkage), the slab storage types, the shared macros |
+| `src/core/gc_mark.c` | `bender_mark` and its recursion budget, the per-type markers, the bunch markers, the iterative closure-environment work list and its drain, funcdef and function marking, compiler root marking, the fiber marker and the shallow fiber mark |
+| `src/core/gc_sweep.c` | abstract finalizers, `bender_deinit_block`, the liveref check, `bender_sweep_list` with its generational and owner filters, the quarantine drain and its cap, `bender_sweep` |
+| `src/core/gc_slab.c` | the size-class lookup, the owner-bucket teardown, the arena switch, the per-VM slab state, the page allocator, the page directory, the hot page-for-pointer probe, the G1c lane pages |
+| `src/core/gc_stack.c` | the fiber stack pool over the lane pages, the dispatch to the window tier, and the pool and window accounting check |
+| `src/core/gc_owner.c` | object age and owning-fiber queries, the P-lanes code-cache pinning family, the arena statistics, `bender_gc_page_info`, the pinning test hook |
+| `src/core/gc_alloc.c` | `bender_slab_alloc` with its bump, shy and recycled routes, `bender_gc_release`, a dying fiber's cursors, page teardown, the old-list merge |
+| `src/core/gc_trim.c` | the G1b trim mode, the freelist purge, the trim pass and its check, the major reset |
+| `src/core/gc_sweep_heaps.c` | the weak-drop walk, the stale reachable-bit clear, the per-kind sweep driver, the page-table and heap verifiers, the parked-fiber drain, the global and owned sweeps |
+| `src/core/gc_census.c` | the per-owner page-count introspection table, census insertion and swap removal, the scoped-immunity query, `bender_gc_touch`, the minor reachability gate |
+| `src/core/gc_barrier.c` | the generational write barrier and its owner-bucket append, the remembered-set cap, `bender_gcalloc` |
+| `src/core/gc_roots.c` | scratch teardown and lookup, the deferred-value drain, `bender_mark_roots` |
+| `src/core/gc_verify.c` | the young-edge verifier and the minor verifier (development only, env-gated) |
+| `src/core/gc_collect_scoped.c` | the cross-fiber remembered set's owner buckets, the per-fiber minor reset and no-candidate short circuits, the scoped-mode switch, the retire lists, `bender_collect_fiber_minor`, the per-proc shared roots, the proc verifier, `bender_collect_process` |
+| `src/core/gc_collect.c` | the per-lane probe clock, the probed entry points, the major-census log, `bender_collect`, the minor and full collect bodies |
+| `src/core/gc_teardown.c` | the root array and identity comparison, the shadow roots, unrooting, the census splice, the process-exit finalizers, `bender_clear_memory`, the GC suspend primitives |
+| `src/core/gc_scratch.c` | the scratch memory API |
+| `src/core/gc_alloc_fast.h` | C4 (AI-authored, added after the split): `bender_gcalloc_fast`, the inline bump fast path for small objects on a fiber's own nursery cursor, and `bender_gcalloc_inline`, which the array, tuple and table constructors call; everything it declines goes to `bender_gcalloc_slow` in `gc_barrier.c`. Listed after `gc_internal.h` in the amalgamation headers |
+| `src/core/gc_stats.c` | AI-authored, added after the split: collection counts and times per kind, the pause histogram, promoted bytes and the `gcstats` core function (header `gc_stats.h`) |
+| `src/core/gc_minor_reclaim.c` | AI-authored, added after the split: the weak-container registry and the minor weak clear, immediate release in minor sweeps, the minor page trim pacing, and promotion pacing (header `gc_minor_reclaim.h`); see [gc-promotion-policy.md](gc-promotion-policy.md) |
+| `src/core/gc_stack_shrink.c` | AI-authored, added after the split: the parked value-stack shrink at the end of each major; see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
+| `src/core/gc_young.h` | AI-authored (G1/G2 nursery Step 1): the private interface of the young-page modules: page kinds, the young-eligible type mask, the fixed 128-page reserve, the plain-fiber predicate, `bender_young_note_storage`. Listed after `gc_internal.h` in the amalgamation headers; see [gc-nursery-design.md](gc-nursery-design.md) |
+| `src/core/gc_young_pages.c` | AI-authored (Steps 1-2): young-page claim and refill, the cursor sync (`bender_young_sync`), the native cursor predicate (`bender_young_native_cursor`), the reserve, a dying fiber's hand-over to the orphan list, enumeration of every young object, the stamp pre-clear, the typed barrier entries (`bender_gc_barrier_array/_table/_record`) with the young fast exit, and the header-bit static asserts |
+| `src/core/gc_young_alloc.h` | AI-authored (Step 2): the VM's young birth (`bender_young_alloc_fast`: the one-word cursor bump plus the birth's credit) and `bender_young_charge`. Listed after `gc_young.h` and `src/include/bender-native-alloc.h` in the amalgamation headers |
+| `src/include/bender-native-alloc.h` | AI-authored (Step 2, Goose #13): the exported young bump (`bender_native_young_bump`), the young header and the inline young array generated native code builds (`bender_native_young_array`); layout constants checked by `gc_young_pages.c`; see `BENDER_NATIVE_FRAME_VERSION` in `src/include/bender-native-frame.h` for the ABI |
+| `src/core/gc_young_sweep.c` | AI-authored (Step 1): the young sweep (O(1) reset of a page with no marked object, promotion in place with stamps intact, cursor-aware chain walk) and the teardown walk |
+| `src/core/gc_young_verify.c` | AI-authored (Step 1): `BENDER_HEAP_VERIFY` checks of young pages and the reset-page recheck |
+| `src/core/gc_remember.c` | AI-authored (G1 Step 5): the remembered log (append, overflow, detach into `rem_work`, the end-of-minor filter, the major's per-object assignment) and the child walker `bender_gen_each_child` shared by tracing, the filter and the verifiers (header `gc_gen_barrier.h`); see [gc-generational-step5-design.md](gc-generational-step5-design.md) |
+| `src/core/gc_gen_verify.c` | AI-authored (G1 Step 5): the verifiers V1 (invariant G) and V2 (completeness) and the `BENDER_HEAP_VERIFY` checks of the generational bits |
+| `src/core/gc_gen_old.c` | AI-authored (G1 Step 5.4): the tenure predicate and tenure, the major's old-list sweep and log rebuild, the generational minor's log handling and root containers, the teardown splice |
+| `src/core/gc_stack_window.c` | AI-authored, added after the split: 1 MiB value-stack windows, the large tier of `gc_stack.c` (header `gc_stack_window.h`); see [fiber-stack-shrink.md](fiber-stack-shrink.md) |
 
 ## Linkage
 
@@ -100,20 +99,12 @@ rather than `static`, so all helpers of a module share one linkage rule.
 
 ## Build lists
 
-The modules are listed in the Makefile (`BENDER_CORE_SOURCES`, and the header in
-`BENDER_LOCAL_HEADERS`), in `meson.build` (`core_src`, `core_headers`) and in
-the amalgamation lists in `src/boot/boot.ben`. `build_win.bat` and `plan9.mk`
-glob `src/core/*.c`.
-
-In the amalgamation the new modules come directly after `gc.c`, in the order of
-the table above, which is the order the code had in the original file. The
-translation unit therefore holds the same code in the same order, so every
-function outside that block keeps its address. That matters because a 36-byte
-shift before `run_vm` was measured to move whole-program time by about 4%
-(`docs/internals/bytecode-module-map.md`). `gc_internal.h` is listed after
-`compile.h`, because it refers to `BenderCompiler`.
-
-Keep this ordering when adding or renaming modules here.
+Use `BENDER_CORE_SOURCES` in `Makefile` and `core_src` in `meson.build`
+for the separately compiled units. Check the amalgamation list in
+`src/boot/boot.ben` for inclusion order. The table describes responsibilities;
+it does not prescribe link order. Files included by another C file must
+not also be linked as independent units. See [code placement](code-layout.md)
+for the observed sensitivity to changes in layout.
 
 ## Hot text
 
@@ -242,7 +233,7 @@ charge their whole slot, and `bender_array_n` and records would charge the
 major trigger their slot instead of their header or size), so Step 2 keeps
 the Step 1 schedule with the deferred exact charge above instead.
 
-## Observable differences
+## Observable differences at the original split
 
 `bender_assert` failure messages report the new file names and line numbers,
 and so do the `__FILE__`-derived strings and the cold assertion paths they

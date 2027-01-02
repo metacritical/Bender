@@ -112,10 +112,12 @@ the implementation.
 
 - **Kernel language.** Prefer Bender kernels compiled ahead of time and
   shared between the interpreter and compiled applications.
-  - The i→k→j GEMM order keeps each output's summation order, so vectorized code stays VM-exact.
+  - Preserve the documented accumulation order for each output. See
+    `src/linalg/gemm.ben` for the exact and fused kernels.
   - Use native bridges for platform operations such as GPU submission.
-- **No external BLAS on the CPU path.** We build our own BLIS-style kernels: cache tiling, packing,
-  register blocking, SIMD, multi-core.
+- **CPU multiplication** uses Bender kernels and output tiling. Native
+  attachment is handled by `src/linalg/tensor.ben`. The explicit MPS device
+  uses a separate platform implementation.
 - **An N-dimensional tensor core from day one:** shape, strides, views and broadcasting, with
   matrices as the 2-D case.
 - **A lazy expression graph,** evaluated in one call (`eval`, and `map-eval` for repeated small
@@ -132,9 +134,11 @@ the implementation.
   changing precision or placement.
   - The ANE path remains a private, opt-in prototype, not a general tensor
     device. CUDA has capability metadata, not a compute implementation.
-- **ML layers in Bender:** [`bender.ml`](ml.md) includes model operations, cross-entropy,
-  parameter-tree gradients, Adam, training policies, and data helpers.
-  Broader model and device coverage is future work.
+- **Library boundaries.** Use `bender.ml` for preprocessing, regression
+  and metrics, `bender.dl` for neural layers and training, and
+  `bender.dl.tardigrad` for scalar graphs and gradient steps. Existing
+  `ml/` aliases remain available. `bender.plot` produces SVG text without
+  a display or GPU. See the [library guide](ml.md).
 
 ## 5. Compiler backend decisions
 

@@ -1,5 +1,7 @@
 # Bender delivery handoff (AI-authored)
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 ## Integration scope
 
 The qualified runtime and source changes are the 117 commits from local `master` at `583b0452835d80ce46fdbf451fc611aedeccf70d` through `delivery/metal-f32` at `78c7bb13917f405eb067060a446b98e035dfaafa`. The follow-up handoff adds repository instructions and this note only. This pass does not reconcile other branches or worktrees, import their dirty files, promote experiments, or publish to a remote.

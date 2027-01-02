@@ -1,5 +1,7 @@
 # Static analysis (cluster 2, S1–S9): handoff for a new agent
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 AI-authored handoff note, written 2026-12-14 at the project owner's request so that
 a separate agent can start the static-analysis track in its own worktree while
 the coordinating session finishes the Goose table. Priorities and the order of work are the owner's; see

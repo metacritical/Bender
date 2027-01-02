@@ -1,8 +1,8 @@
-# Bender AOT Compiler — Coverage-First Strategy
+# Historical AOT coverage experiments
 
 > Note (AI-authored): the `file:line` references below name `bytecode.c`, `compile.c`, `specials.c` and `tools/callgraph.ben` as they were when this was written; those files have since been split into modules, so the line numbers no longer match. See [bytecode-module-map.md](bytecode-module-map.md), [callgraph-modules.md](callgraph-modules.md) to find the current location.
 
-CANONICAL PLAN. Lives here because repo-root `implementation_plan.md` is the default `plan_write` path and has been clobbered three times by subagents; ignore that file.
+For current build policy see [Building Bender](../building.md) and the [compiler guide](../compiler.md). The tasks, branches and measurements below describe the original experiments.
 
 ## North star
 AOT VM compiler for games, no JIT (iOS/Switch), Lisp-family, 1–2 MB runtime — GOAL lineage. **Dynamic-first**: untyped code fast via inference/widening + PGO; types OPT-IN where a compiler report says they pay; mandatory static typing is a NON-GOAL. Baseline: interpreter 0.032× Rust; AOT+PGO release 0.47–0.48× LuaJIT; release `run_vm` share ≈42%. Target class IL2CPP/Static-Hermes (~2–3× native), not Rust parity.

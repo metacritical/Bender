@@ -1,5 +1,7 @@
 # PGO (cluster 2, P1–P10): handoff for a new agent
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 AI-authored handoff note, written 2026-12-14 at the project owner's request so that
 a separate agent can take over profile-guided optimisation in its own worktree.
 Priorities are the owner's (`todos.md` §2, "Profile facts" and "Using the

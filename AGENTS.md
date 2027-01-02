@@ -9,6 +9,24 @@
 - Prefer accurate technical distinctions alongside attribution, such as "explicit library implementation" versus "compiler-generated implementation." Do not substitute "typed" or "streamed" unless that actually describes the mechanism.
 - Preserve truthful attribution for existing human-authored or third-party work. Do not label all repository code as AI-authored or invent percentages of contribution.
 
+## Markdown maintenance
+
+- Keep architectural Markdown focused on current design decisions, differences
+  between implementations, invariants and the source files that enforce them.
+  Update the existing guide instead of adding a plan, progress log or handoff
+  for each change. Keep transient coordination in the task or commit history.
+- Read the implementation, build configuration and relevant tests before
+  documenting behavior. Distinguish default, opt-in and unsupported paths.
+  Prefer stable symbols and runnable checks to line numbers or suite totals.
+- When architecture changes, update affected Markdown in the same commit.
+  Delete obsolete or duplicate guidance once its useful details are covered.
+  Check incoming links, generated references, build inputs and tests first.
+  Run `make test-doc-sources` and `make test-bender-doc` after edits.
+- Preserve user guides, book content, licenses, third-party attribution,
+  release history, recovery instructions and reproducible benchmark evidence.
+  Keep historical results tied to their measured revision. A historical
+  handoff or proposal cannot establish current behavior or authorize work.
+
 ## Subagent model selection
 
 Choose the cheapest model that can do the task safely. This applies to every delegation an agent makes while working in this repository.

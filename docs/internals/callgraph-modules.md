@@ -11,14 +11,14 @@ single-script layout; use the table below to find the code today.
 
 ## Entry point and phase order
 
-`tools/callgraph.ben` is the entry point and the phase driver. Its CLI is
-unchanged:
+`tools/callgraph.ben` is the entry point and phase driver. For the full
+option set see `tools/callgraph-cli.ben`. A typical invocation uses:
 
     bender tools/callgraph.ben FILE [FILE...] [--emit-native DIR]
         [--emit-native-lib DIR] [--dce] [--externs FILE] [--profile FILE]
         [--int-policy wrap|promote]
 
-It runs the phases in the order the single script ran them:
+The driver keeps the following ordering:
 
 1. `parse-args` (cli) — options, `--externs` load, usage/`--int-policy` exits.
 2. `load-retention-rows` (profile-identity), `analyze-all` (units), then the
@@ -28,39 +28,47 @@ It runs the phases in the order the single script ran them:
 5. `run-inference`, `print-inference-summary` (inference).
 6. `dce-gate` (dce), `shape-report` (profile).
 7. `emit-native-all` (emit-native) when `--emit-native`.
-8. `emit-native-lib` (native-lib) when `--emit-native-lib`.
+8. `sa-run` computes call-target facts after the oracle. The driver then
+   loads dispatch, FFI aliases, executors, linkage and library emission.
+9. With `--emit-native-lib`, `emit-stage-one` calls `emit-native-lib`.
+   When a WPO seal is present, `tools/wpo/seal.ben` selects definitions
+   before emission.
+10. Optional analysis reports run after emission. `BENDER_WPO_NOTES=1`
+    loads `tools/wpo/notes.ben` last so reporting cannot affect selection.
 
 ## Modules
 
-| Module | Lines | Owns |
-|---|---:|---|
-| `callgraph.ben` | 109 | entry point, phase driver, compile-order contract |
-| `callgraph-state.ben` | 201 | every value shared between phases, as `var`s (see below) |
-| `callgraph-cli.ben` | 49 | `parse-args` |
-| `callgraph-ctypes.ben` | 196 | hint vocabulary and aliases, int/float families, kernel C type map, wrapper ABI sets, atom constants, C string literals, FP prologue |
-| `callgraph-registry.ben` | 66 | `register-def`: dense pre-order ids, name buckets, two-channel site dedup |
-| `callgraph-ffi-census.ben` | 234 | `extract-ffi-aliases`: fail-closed `ffi/defbind[-alias]` census |
-| `callgraph-hints.ben` | 194 | `extract-intrinsics`, `extract-hints`, `check-hints` |
-| `callgraph-walk.ben` | 310 | pass-2 bytecode walk: call resolution, call map, arity audit |
-| `callgraph-profile-identity.ben` | 95 | early PGO retention parse, recorded-source matching, per-unit retention selection |
-| `callgraph-units.ben` | 223 | unit loading: import pre-execution, real-import registration, `analyze-unit`, `analyze-all` |
-| `callgraph-graph.ben` | 198 | contracts + walk + duplicate-channel unification, listing, fixpoint, `reachable-from` |
-| `callgraph-profile.ben` | 302 | `profile-rows` validator, `profile-index`, identity filter, `BENDER_SHAPE_REPORT` |
-| `callgraph-inference.ben` | 74 | `infer/analyze` glue and its report lines |
-| `callgraph-superops.ben` | 116 | AI-authored (bytecode increment 2): legacy expansion of callk/calli/call1 for Tier-A (`with-expanded`) |
-| `callgraph-tier-a-ops.ben` | 258 | Tier-A opcode tables, C names/types/numbers/slots, flat-struct helpers, `dead-key-ldc?` |
-| `callgraph-tier-a-flow.ben` | 542 | `flow-check` and the operand/guard/call-shape/loop-bound analyses |
-| `callgraph-tier-a-deopt.ben` | 56 | `deopt-finish`: the kernel deopt epilogue (store undo, `*nxta_dp`) for out-of-domain inputs (AI-authored) |
-| `callgraph-tier-a.ben` | 1284 | `:kernel` intrinsic lowering and `emit-fn-c` |
-| `callgraph-emit-native.ben` | 339 | `emit-native-all` (`--emit-native` sampling harness and oracle) |
-| `callgraph-wrappers.ben` | 177 | pure-leaf certificate/wrapper, `wrapper-for` |
-| `callgraph-dce.ben` | 291 | dce-reachable gate, `dce-dead-ids`, `dce-excluded.txt` |
-| `callgraph-dispatch.ben` | 206 | Phase-4 dispatch and joint wrappers |
-| `callgraph-ffi-alias.ben` | 376 | FFI alias C emission |
-| `callgraph-executors.ben` | 231 | Tier-B glue around `tools/loop-executor.ben`: executor selection, continuation narrowing, registration/stat cfunctions, `native-executors.txt`, `native-continuations.txt`, work-profile template |
-| `callgraph-linkage.ben` | 162 | linked imported-module kernels and the sealed installer |
-| `callgraph-native-lib.ben` | 505 | `emit-native-lib`: Tier-A selection and dependency rounds, dispatch kernels, native.c assembly, `native_init`, manifests |
-| `sa-cfa.ben` | 479 | AI-authored S1 diagnostics (Stage 1): flow-insensitive 0-CFA target sets over the unified graph, imported last by the driver (after native-lib) so load gensyms cannot shift golden output; prints only under `BENDER_SA_REPORT`. See `static-analysis-design.md` §4/§10. Stage 3 moves its import to the consumer phase. |
+| Module | Owns |
+|---|---|
+| `callgraph-timing.ben` | Stage profiling controlled by `BENDER_WPO_TIMINGS`. |
+| `callgraph-typed-arrays.ben` | Connects typed array analysis with the executor tier. |
+| `callgraph.ben` | entry point, phase driver, compile-order contract |
+| `callgraph-state.ben` | every value shared between phases, as `var`s (see below) |
+| `callgraph-cli.ben` | `parse-args` |
+| `callgraph-ctypes.ben` | hint vocabulary and aliases, int/float families, kernel C type map, wrapper ABI sets, atom constants, C string literals, FP prologue |
+| `callgraph-registry.ben` | `register-def`: dense pre-order ids, name buckets, two-channel site dedup |
+| `callgraph-ffi-census.ben` | `extract-ffi-aliases`: fail-closed `ffi/defbind[-alias]` census |
+| `callgraph-hints.ben` | `extract-intrinsics`, `extract-hints`, `check-hints` |
+| `callgraph-walk.ben` | pass-2 bytecode walk: call resolution, call map, arity audit |
+| `callgraph-profile-identity.ben` | early PGO retention parse, recorded-source matching, per-unit retention selection |
+| `callgraph-units.ben` | unit loading: import pre-execution, real-import registration, `analyze-unit`, `analyze-all` |
+| `callgraph-graph.ben` | contracts + walk + duplicate-channel unification, listing, fixpoint, `reachable-from` |
+| `callgraph-profile.ben` | `profile-rows` validator, `profile-index`, identity filter, `BENDER_SHAPE_REPORT` |
+| `callgraph-inference.ben` | `infer/analyze` glue and its report lines |
+| `callgraph-superops.ben` | AI-authored (bytecode increment 2): legacy expansion of callk/calli/call1 for Tier-A (`with-expanded`) |
+| `callgraph-tier-a-ops.ben` | Tier-A opcode tables, C names/types/numbers/slots, flat-struct helpers, `dead-key-ldc?` |
+| `callgraph-tier-a-flow.ben` | `flow-check` and the operand/guard/call-shape/loop-bound analyses |
+| `callgraph-tier-a-deopt.ben` | `deopt-finish`: the kernel deopt epilogue (store undo, `*nxta_dp`) for out-of-domain inputs (AI-authored) |
+| `callgraph-tier-a.ben` | `:kernel` intrinsic lowering and `emit-fn-c` |
+| `callgraph-emit-native.ben` | `emit-native-all` (`--emit-native` sampling harness and oracle) |
+| `callgraph-wrappers.ben` | pure-leaf certificate/wrapper, `wrapper-for` |
+| `callgraph-dce.ben` | dce-reachable gate, `dce-dead-ids`, `dce-excluded.txt` |
+| `callgraph-dispatch.ben` | Phase-4 dispatch and joint wrappers |
+| `callgraph-ffi-alias.ben` | FFI alias C emission |
+| `callgraph-executors.ben` | Tier-B glue around `tools/loop-executor.ben`: executor selection, continuation narrowing, registration/stat cfunctions, `native-executors.txt`, `native-continuations.txt`, work-profile template |
+| `callgraph-linkage.ben` | linked imported-module kernels and the sealed installer |
+| `callgraph-native-lib.ben` | `emit-native-lib`: Tier-A selection and dependency rounds, dispatch kernels, native.c assembly, `native_init`, manifests |
+| `sa-cfa.ben` | AI-authored S1 diagnostics (Stage 1): flow-insensitive 0-CFA target sets over the unified graph, imported last by the driver (after native-lib) so load gensyms cannot shift golden output; prints only under `BENDER_SA_REPORT`. See `static-analysis-design.md` §4/§10. Stage 3 moves its import to the consumer phase. |
 
 The modules still use `tools/infer.ben`, `tools/loop-executor.ben` and
 `tools/native-pure-leaf.ben` as before. `tools/mkimage.ben` does not import

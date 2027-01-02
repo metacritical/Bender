@@ -825,6 +825,10 @@
 # silently falling back to plain source. Explicit text blocks are transcripts,
 # diagrams or logs rather than code.
 (def profiles-guide (string (slurp (string full-docs "/g-internals-wpo-build-profiles.html"))))
+(def aot-history (string (slurp (string full-docs "/g-internals-aot-plan.html"))))
+(assert (contains? aot-history "<h4>Implementation history</h4>"))
+(assert (contains? aot-history "current architecture</a>"))
+(assert (not (contains? profiles-guide "This record describes an earlier revision or proposal.")))
 (each id ["plans" "dispatch" "bootstrap" "stage2"]
   (assert (contains? profiles-guide (string "src=\"flow-" id ".svg\"")) id))
 (def array-evidence-link "g-internals-wpo-spec-progress.html#ordinary-array-wpo-evidence-at-ebf80055b")

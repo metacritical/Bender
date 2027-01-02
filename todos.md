@@ -1,4 +1,10 @@
-# Bender to-do list
+# Historical optimization tracker
+
+This is a recovery record for the revisions named below. Its branch states,
+ticket counts and proposed work describe that campaign. For current behavior
+see the [architecture](docs/architecture.md), [compiler](docs/compiler.md)
+and [benchmark results](docs/benchmarks.md). Check Git ancestry before
+resuming a ticket.
 
 AI-maintained. The priorities and the order of work are the project owner's. Items are ticked as they land, and each ticked item records its master commit.
 

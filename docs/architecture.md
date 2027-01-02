@@ -24,6 +24,13 @@ The compiler and REPL still read source through `src/core/parse.c`.
 The [experimental Bender reader](clj-spec.md) is a separate, opt-in
 library for comparing Spec grammars with native parsing.
 
+For implementation changes, use the [compiler](internals/compiler-module-map.md),
+[bytecode](internals/bytecode-module-map.md), [call graph](internals/callgraph-modules.md)
+and [collector](internals/gc-module-map.md) maps. Each identifies the
+source module responsible for a decision. `make test-doc-sources` checks
+these maps against the source tree. Earlier implementation plans describe
+the revisions they investigated.
+
 ## How an application reaches machine code
 
 <!-- Execution, profile and tail-call updates AI-authored by OpenAI GPT-6.3 Astra. -->

@@ -1,5 +1,7 @@
 # Handoff: Bender/bender multi-core, memory, and the native census
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 Repo: `/Users/pankajdoharey/Development/Projects/bender` (branch `ttfx-mixed-regions`).
 HEAD at handoff: `d605333e`. Tracked tree clean at time of writing.
 

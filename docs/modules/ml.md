@@ -5,7 +5,7 @@ To learn weights from observations, import the library once:
 (import bender.ml :as ml)
 ```
 
-This adds `ml/fit-linear`, `ml/mse`, `ml/fit-mean` and `ml/impute` to
+This adds `ml/fit-linear`, `ml/mse`, `ml/fit-mean`, `ml/impute` and `ml/tokenize` to
 the familiar operations. You can also choose `:as model` and call
 `model/fit-linear`. The [ML Book](b2l.md) uses the first spelling.
 For neural networks use `(import bender.dl :as dl)`. Operations such as

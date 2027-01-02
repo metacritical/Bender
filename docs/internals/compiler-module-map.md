@@ -9,24 +9,29 @@ split (`docs/internals/bytecode-module-map.md`). The code moved verbatim,
 and the original code keeps its authorship and license header. No behavior,
 bytecode, ABI or exported symbol changed.
 
-| File | Lines | Contents |
-|---|---:|---|
-| `src/core/compile.c` | 486 | default fopts, compiler errors and lints, slot naming and allocation, scope push and pop, shadow checks, `benderc_resolve` (symbol resolution, upvalue capture) |
-| `src/core/compile_call.c` | 463 | return and target slots, argument slot lists (`benderc_toslots[kv]`, `benderc_pushslots`, splices), `benderc_throwaway`, frontend inlining, `(string ...)` literal folding, `benderc_call` with the superinstruction hook (bytecode increment 2) |
-| `src/core/compile_value.c` | 413 | the form compiler: data constructors (constant folding, FFI-alias tuple scratch, table and buffer constructors), `macroexpand1`, `benderc_value` |
-| `src/core/compile_funcdef.c` | 226 | `bender_def_addflags`, `benderc_pop_funcdef` |
-| `src/core/compile_api.c` | 319 | optimization level and the increment 1 legacy-codegen switch, compiler init/deinit, `benderc_optimize_funcdef` with analysis retention, `benderc_pin`, `bender_compile_lint`, `bender_compile`, the `compile` and `compile/escape-report` core library |
-| `src/core/compile_selftail.c` | 256 | AI-authored (added after the split): self tail calls of a named fn with fixed plain-symbol parameters compile to parameter moves plus a backward `jmp` to the instruction after `ldself` (`benderc_selftail_begin`/`_try`); falls back to `tcall` for variadic, `&opt`, `&keys`, `&named`, destructured or spliced calls and once a closure has captured the frame. Suite: `test/suite-self-tail-jump.ben` |
-| `src/core/specials.c` | 163 | jump-range checks, `quote`, `splice`, `quasiquote`, `unquote` |
-| `src/core/specials_destructure.c` | 318 | `destructure` (tuples, arrays, structs, tables, `&` rest, `:keys`/`:or`) |
-| `src/core/specials_def.c` | 511 | `set`, `var`, `def`: attribute tables, dohead destructuring, local naming, the var and def leaves, increment 1 def coalescing, the def analysis-retention sidecar (one cohesive family, just above the preferred size) |
-| `src/core/specials_cond.c` | 221 | branch-condition lowering for `if` and `while`: the legacy `(= nil x)` matcher and the increment 1 classifier with its jump-opcode selection |
-| `src/core/specials_ctlcond.c` | 499 | AI-authored (bytecode increment 3, added after the split): conditions compiled in control context, and the generation-3 switch (`docs/internals/bytecode-inc3-coalesce.md`) |
-| `src/core/specials_ctlflow.c` | 221 | AI-authored (bytecode increment 3): generation-3 `if` (from its condition on) and `while`, which call into `specials_ctlcond.c` |
-| `src/core/specials_control.c` | 452 | `if`, `do`, `upscope`, `benderc_addfuncdef`, `break`, `while` |
-| `src/core/specials_fn.c` | 274 | `fn` |
-| `src/core/specials_table.c` | 62 | the special-form table and `benderc_special` |
-| `src/core/compile_internal.h` | 100 | private interface between these modules (see Linkage) |
+| File | Contents |
+|---|---|
+| `src/core/compile_numeric.c` | Selects guarded numeric instructions using compiler metadata. |
+| `src/core/compile_ssa.c` | Captures semantic SSA alongside ordinary compilation. |
+| `src/core/compile_ssa_flow.c` | Tracks structured control flow and local versions. |
+| `src/core/compile_ssa_cells.c` | Preserves ordering of boxed environment reads and writes for captured mutable bindings. |
+| `src/core/specials_recur.c` | Checks tail position and arity before lowering `recur`. |
+| `src/core/compile.c` | default fopts, compiler errors and lints, slot naming and allocation, scope push and pop, shadow checks, `benderc_resolve` (symbol resolution, upvalue capture) |
+| `src/core/compile_call.c` | return and target slots, argument slot lists (`benderc_toslots[kv]`, `benderc_pushslots`, splices), `benderc_throwaway`, frontend inlining, `(string ...)` literal folding, `benderc_call` with the superinstruction hook (bytecode increment 2) |
+| `src/core/compile_value.c` | the form compiler: data constructors (constant folding, FFI-alias tuple scratch, table and buffer constructors), `macroexpand1`, `benderc_value` |
+| `src/core/compile_funcdef.c` | `bender_def_addflags`, `benderc_pop_funcdef` |
+| `src/core/compile_api.c` | optimization level and the increment 1 legacy-codegen switch, compiler init/deinit, `benderc_optimize_funcdef` with analysis retention, `benderc_pin`, `bender_compile_lint`, `bender_compile`, the `compile` and `compile/escape-report` core library |
+| `src/core/compile_selftail.c` | AI-authored (added after the split): self tail calls of a named fn with fixed plain-symbol parameters compile to parameter moves plus a backward `jmp` to the instruction after `ldself` (`benderc_selftail_begin`/`_try`); falls back to `tcall` for variadic, `&opt`, `&keys`, `&named`, destructured or spliced calls and once a closure has captured the frame. Suite: `test/suite-self-tail-jump.ben` |
+| `src/core/specials.c` | jump-range checks, `quote`, `splice`, `quasiquote`, `unquote` |
+| `src/core/specials_destructure.c` | `destructure` (tuples, arrays, structs, tables, `&` rest, `:keys`/`:or`) |
+| `src/core/specials_def.c` | `set`, `var`, `def`: attribute tables, dohead destructuring, local naming, the var and def leaves, increment 1 def coalescing, the def analysis-retention sidecar (one cohesive family, just above the preferred size) |
+| `src/core/specials_cond.c` | branch-condition lowering for `if` and `while`: the legacy `(= nil x)` matcher and the increment 1 classifier with its jump-opcode selection |
+| `src/core/specials_ctlcond.c` | AI-authored (bytecode increment 3, added after the split): conditions compiled in control context, and the generation-3 switch (`docs/internals/bytecode-inc3-coalesce.md`) |
+| `src/core/specials_ctlflow.c` | AI-authored (bytecode increment 3): generation-3 `if` (from its condition on) and `while`, which call into `specials_ctlcond.c` |
+| `src/core/specials_control.c` | `if`, `do`, `upscope`, `benderc_addfuncdef`, `break`, `while` |
+| `src/core/specials_fn.c` | `fn` |
+| `src/core/specials_table.c` | the special-form table and `benderc_special` |
+| `src/core/compile_internal.h` | private interface between these modules (see Linkage) |
 
 Superinstruction planning stays in its own module, `src/core/superops.c`.
 The increment 3 modules sit right after `specials_cond.c` in every build
@@ -62,39 +67,14 @@ diffing them against the originals shows only these lines.
 
 ## Build lists
 
-The modules are listed in the Makefile (`BENDER_CORE_SOURCES`, and the
-header in `BENDER_LOCAL_HEADERS`), in `meson.build` and in the amalgamation
-lists in `src/boot/boot.ben`. `build_win.bat` and `plan9.mk` glob
-`src/core/*.c`. The pure-fallback runner and the C0 fixture source read
-these lists or glob `src/core`, so they needed no change.
+Use `BENDER_CORE_SOURCES` in `Makefile` and `core_src` in `meson.build`
+for the separately compiled units. Check the amalgamation list in
+`src/boot/boot.ben` for inclusion order. The table describes responsibilities;
+it does not prescribe link order. Files included by another C file must
+not also be linked as independent units. See [code placement](code-layout.md)
+for the observed sensitivity to changes in layout.
 
-In the amalgamation each family's modules come directly after the
-original, in the original's order: compile.c, compile_call.c,
-compile_value.c, compile_funcdef.c, compile_api.c; then specials.c,
-specials_destructure.c, specials_def.c, specials_cond.c,
-specials_control.c, specials_fn.c, specials_table.c. The translation unit
-therefore holds the same code in the same order. Because the shared helpers
-are still `static` there, the compiler generates the same code. Measured on
-arm64 macOS for both the plain and the `NATIVE_EXECUTORS=1` builds, every
-text symbol, including `run_vm` and `bender_native_trampoline`, keeps its
-address, and `__text` has the same size. The only instruction differences
-are these:
-
-- `__LINE__` immediates in `bender_assert` calls;
-- `adrp`/`add` offsets into `__cstring`, which grows because `__FILE__`
-  now differs per module;
-- in two intermediate commits, two 24-byte linker-outlined stubs in ev.c
-  error paths swap their numbering;
-- four const-data symbols placed after `__cstring`
-  (`bender_ffi_type_info`, `bender_growstack_segv` messages,
-  `bender_slab_classes`) shift by 8 bytes, with the 22 `add` instructions
-  that address them.
-
-Keep this ordering when adding or renaming modules here. A layout shift
-before `run_vm` can move whole-program timings
-(`docs/internals/bytecode-module-map.md`).
-
-## Observable differences
+## Observable differences at the original split
 
 `bender_assert` failure messages report the new file names and line
 numbers. Nothing else is observable: the compiler emits byte-identical

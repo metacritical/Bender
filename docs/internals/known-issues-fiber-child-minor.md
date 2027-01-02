@@ -1,4 +1,4 @@
-# Known issue: child-fiber completion minor sweeps captured parent locals
+# Resolved: child-fiber completion and captured parent locals
 
 ## Status
 FIXED (b4a28cb1). Reproduced deterministically on 14b66fb3 and on 2421de6e,

@@ -1,5 +1,7 @@
 # proc/lanes: VM-per-Core Process Parallelism
 
+Historical record. Branch state, commands and proposed work below apply to the recorded revisions. See the [architecture](../architecture.md) and [build guide](../building.md) for current behavior.
+
 > Practical operator guide (captured-state semantics, `BENDER_LANES`,
 > per-process memory, measurement discipline):
 > `docs/internals/lanes-and-captured-state.md`.
