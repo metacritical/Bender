@@ -3,6 +3,7 @@
 # boundary. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./cfg)
 (import ./retain-batches :as batches)
+(import ./packed-banks :as banks)
 (import ../native-unboxed-forward :as forward)
 (import ../native-unboxed-full-write :as fill)
 (import ../bytecode-compat :as bc)
@@ -63,7 +64,8 @@
           (put exits pc true)))))
   (assert (and repeats (<= (length kept) 96) (<= (length receivers) 6)))
   (each slot (keys receivers) (assert (nil? (writes slot))))
-  {:candidate candidate :receivers (sort (keys receivers)) :rows kept :exits exits})
+  {:candidate candidate :receivers (sort (keys receivers)) :rows kept :exits exits
+   :slots (d :slotcount)})
 
 (defn plan [d candidate] (try (analyze d candidate) ([_] nil)))
 
@@ -247,13 +249,15 @@
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_updates, nx_retained_shifts;
-static BENDER_THREAD_LOCAL uint64_t nx_retained_packed;
+static BENDER_THREAD_LOCAL uint64_t nx_retained_packed, nx_retained_windows, nx_retained_rotations;
 static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
           nx_retained_regions, nx_retained_calls);
   fprintf(stderr, "wpo-retained updates=%" PRIu64 " shifts=%" PRIu64 "\n",
           nx_retained_updates, nx_retained_shifts);
   fprintf(stderr, "wpo-retained packed=%" PRIu64 "\n", nx_retained_packed);
+  fprintf(stderr, "wpo-retained windows=%" PRIu64 "\n", nx_retained_windows);
+  fprintf(stderr, "wpo-retained rotations=%" PRIu64 "\n", nx_retained_rotations);
 }
 #endif
 static inline int nx_retained_number(Bender value) {
@@ -278,7 +282,7 @@ static inline double nx_retained_operand(Bender value) {
 }
 ```)
 
-(defn- emit-region [line name proof]
+(defn- emit-region [line name proof writer-plan full]
   (def {:candidate candidate :rows rows :receivers receivers :exits exits} proof)
   (def {:start start :call call :load load :callee callee :dst dst :site site :args args} candidate)
   (def [writer source] args)
@@ -292,6 +296,11 @@ static inline double nx_retained_operand(Bender value) {
   (def ranges (intervals proof narrow temps))
   (def flows (if (empty? narrow) {:reads {} :stores {}} (read-values proof narrow temps)))
   (def carried (merge @{} temps (flows :reads)))
+  (def window (batches/window-plan proof narrow carried ranges))
+  (def packed (when (and (= "1" (os/getenv "BENDER_WPO_I32_PACKED_BANKS"))
+                         (not (empty? (ranges :guards))))
+                (banks/select proof narrow temps ranges flows writer-plan full)))
+  (def aux (get window :array))
   (defn iv [s] (string "idx_" s))
   (out "NX_WPO_UNBOXED_NOINLINE static int32_t " name
        "(BenderFiber *f, BenderFuncDef *d, Bender *s, Bender callee, BenderNativePollCache *cache) {")
@@ -328,22 +337,28 @@ static inline double nx_retained_operand(Bender value) {
     (out "  memset(decoded, 0, 16 * sizeof(*decoded));"))
   (out "  for (int32_t i = 0; i < " src "->count; ++i)")
   (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return " start ";")
+  (batches/borrow out start)
+  (when window (batches/begin out window start (proof :slots)))
+  (when packed (banks/begin out src))
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_regions;\n#endif")
   (out "r" start ":;")
+  (when window (batches/settle out))
   (out "  resume = " start ";")
   (when (= 'ldu (load :op))
     (out "  if (binding->u64 != callee.u64) goto publish;"))
+  (when packed (banks/invoke out (site :fn) dest src))
   (out "  if (!" (site :fn) "_retained(" dest ", " src
        ", banks[active == 0], decoded, cache, &ticks, &result)) goto publish;")
-  (out "  bender_native_poll_consume_cached(cache, ticks);")
+  (out "  NX_RETAIN_CONSUME(ticks);")
+  (when window (batches/reserve out))
   (out "  ++calls;")
   (out "  active = active == 0;")
   (out "  " (slot callee) " = callee; " (slot dst) " = bender_wrap_number(result);")
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_calls;\n#endif")
   (out "  goto r" (inc call) ";")
   (defn poll []
-    (out "  if (!bender_native_poll_room_cached(cache, 1)) goto publish;")
-    (out "  bender_native_poll_consume_cached(cache, 1);"))
+    (out "  if (!" (batches/room window "1") ") goto publish;")
+    (batches/consume out window "1"))
   (each pc (sort (keys rows))
     (def {:op op :args operands :successors succ :negation negation :uses uses :defs defs} (rows pc))
     (def [a b c] operands)
@@ -394,19 +409,23 @@ static inline double nx_retained_operand(Bender value) {
           (assign "bender_wrap_boolean(" x " " (cmp-op op) " " y ")")))
       negation
       (do
-        (out "  if (!bender_checktype(" (slot b) ", BENDER_CFUNCTION) ||")
-        (out "      !bender_native_is_not_cfun(bender_unwrap_cfunction(" (slot b) "))) goto publish;")
+        (unless (get-in window [:constants pc])
+          (out "  if (!bender_checktype(" (slot b) ", BENDER_CFUNCTION) ||")
+          (out "      !bender_native_is_not_cfun(bender_unwrap_cfunction(" (slot b) "))) goto publish;"))
         (poll)
         (assign "bender_wrap_boolean(!bender_truthy(" (slot c) "))"))
       (has-value? '[call1 calli] op)
       (do
         (subscript b)
-        (when-let [change (batches/update-plan proof narrow carried ranges pc)]
-          (batches/emit-update out change))
+        (when-let [change (get-in window [:updates pc])]
+          (batches/emit-update out change window))
         (poll)
         (cond
+          (get-in packed [:reads pc])
+          (do (banks/load out (get-in packed [:reads pc])) (integer "value"))
           (= b source) (integer "decoded[index]")
           (= b writer) (integer "banks[active][index]")
+          (= b aux) (assign "aux_ok ? bender_wrap_integer(aux[index]) : " (array-name b) "->data[index]")
           (assign (array-name b) "->data[index]")))
       (has-value? '[put puti] op)
       (do
@@ -419,6 +438,7 @@ static inline double nx_retained_operand(Bender value) {
         (cond
           (= a source) (out "  decoded[index] = value; dirty = 1;")
           (= a writer) (out "  banks[active][index] = value;")
+          (= a aux) (batches/store out a "value")
           (out "  " (array-name a) "->data[index] = bender_wrap_integer(value);")))
       (error :retain-operation))
     (when-let [guard ((ranges :guards) pc)]
@@ -429,11 +449,15 @@ static inline double nx_retained_operand(Bender value) {
       (each receiver (sort (keys (guard :limits)))
         (out "      || " hi (if ((guard :limits) receiver) " >= " " > ") (array-name receiver) "->count"))
       (out "     )) { resume = " (inc pc) "; goto publish; }")
+      (when-let [rotation (get-in packed [:shifts pc])]
+        (banks/rotate out rotation window))
       (when-let [shift (batches/shift-plan proof narrow temps ranges pc)]
-        (batches/emit-shift out shift)))
+        (batches/emit-shift out shift window)))
     (out "  goto r" (first succ) ";"))
   (each pc (sort (keys exits)) (out "r" pc ": resume = " pc "; goto publish;"))
   (out "publish:")
+  (when window (batches/finish out window))
+  (when packed (banks/finish out))
   (out "  if (dirty) for (int32_t i = 0; i < " src "->count; ++i)")
   (out "    " src "->data[i] = bender_wrap_integer(decoded[i]);")
   (out "  if (active >= 0) for (int32_t i = 0; i < " dest "->count; ++i)")
@@ -459,11 +483,11 @@ static inline double nx_retained_operand(Bender value) {
                  proof (plan d candidate)
                  full (fill/prove (body :length-plan))
                  _ (= [1] (full :sources))]
-        (when (empty? emitted) (line prelude))
+        (when (empty? emitted) (line prelude) (line batches/poll-support))
         (unless (emitted name)
           ((body :emit) line (string name "_retained") (assoc (body :length-plan) :retain-i32 true))
           (put emitted name true))
         (def region (string "nx_retain_" id "_" start))
-        (emit-region line region proof)
+        (emit-region line region proof (body :length-plan) full)
         (put per (candidate :call) (assoc site :retained region)))))
-  (unless (empty? emitted) (line "#endif")))
+  (unless (empty? emitted) (line "#undef NX_RETAIN_ROOM\n#undef NX_RETAIN_CONSUME\n#undef NX_RETAIN_VIEW\n#endif")))

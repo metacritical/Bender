@@ -4,6 +4,71 @@
 
 (defn- check [ok] (unless ok (error :packed-reverse)))
 
+# Walk backwards from the initial high endpoint. Follow each phi on its
+# own incoming edge, and stop at any possible change to the packed bytes.
+# A cycle or a large diamond can exhaust the proof budget; the scalar
+# endpoint remains available. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- endpoint [flow rows preds loads headers h hi]
+  (def records (flow :values))
+  (def todo @[[(dec h) h hi]])
+  (var lane nil)
+  (var left 64)
+  (while (not (empty? todo))
+    (check (pos? left))
+    (-- left)
+    (def [pc target id] (array/pop todo))
+    (def phi (records id))
+    (def value
+      (if (and (= :phi (phi :kind)) (= target (phi :pc)))
+        (do
+          (def edges (filter |(= pc ($ :pred)) (phi :inputs)))
+          (check (= 1 (length edges)))
+          ((first edges) :value))
+        id))
+    (def v (records value))
+    (def row (rows pc))
+    (check (not (or (headers pc) (has-value? '[put puti] (row :op)))))
+    (def producer (and (= :def (v :kind)) (= pc (v :pc))))
+    (if (and producer (loads pc))
+      (do
+        (def index ((row :args) 2))
+        (check (or (nil? lane) (= lane index)))
+        (set lane index))
+      (do
+        (def prev (if producer
+                    (do (check (has-value? '[movn movf] (row :op)))
+                        (get-in flow [:uses pc 0 :value]))
+                    value))
+        (check (and (pos? pc) (preds pc)))
+        (each p (preds pc) (array/push todo [p pc prev])))))
+  lane)
+
+# Collapse just the induction, source read and store of a pure copy.
+# The full-write proof gives the zero seed, unit stride, exact bound
+# and unique entry/exit. Preserve the final comparison and its transfers.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(defn- copy-summary [plan full read-pc]
+  (def {:flow flow :rows rows} plan)
+  (def exit (full :exit))
+  (def h (- exit 6))
+  (def op (get-in rows [read-pc :op]))
+  (check (and (= read-pc (+ h 2)) (= (full :fill) (+ h 3))
+              (has-value? '[in get call1] op)
+              (= 'lt (get-in rows [h :op])) (= 'jmpno (get-in rows [(inc h) :op]))
+              (= [h] (get-in rows [(dec exit) :successors]))))
+  (def index (get-in flow [:uses h 0 :value]))
+  (each v (flow :values)
+    (def pc (v :pc))
+    (when (and pc (<= h pc (dec exit)))
+      (cond
+        (= :phi (v :kind)) (check (= index (v :id)))
+        (= pc (+ h 4))
+        (do
+          (check (= 1 (length (v :users))))
+          (def edge (first (v :users)))
+          (check (and (= :phi (edge :kind)) (= index (edge :value)) (= (dec exit) (edge :pred))))))))
+  {:header h :exit exit :index index :polls (if (= 'call1 op) 2 1)})
+
 (defn- classify [plan full bounds]
   (def {:flow flow :rows rows} plan)
   (def records (flow :values))
@@ -61,14 +126,31 @@
       (put headers h {:lo lo :hi hi :polls polls})
       (for pc (+ h 2) (+ h 9) (put inner pc true))))
   (check (not (empty? headers)))
+  (def preds @{})
   (eachp [pc row] rows
+    (each target (row :successors)
+      (unless (preds target) (put preds target @[]))
+      (array/push (preds target) pc))
     (unless (or (inner pc) (= pc fill))
       (def code (row :op))
       (check (not (has-value? '[put puti] code)))
       (when (and (has-value? '[call1 calli in get inim geti] code) (= 0 (input pc 0)))
         (check (and (has-value? '[calli inim geti] code) (<= 0 ((row :args) 2) 15)))
         (put loads pc true))))
-  {:headers headers :inner inner :loads loads :fill fill})
+  (each h (keys headers)
+    (def proof (headers h))
+    (when-let [lane (try (endpoint flow rows preds loads headers h (proof :hi)) ([_] nil))]
+      (put headers h (assoc proof :lane lane))))
+  # A caller may supply only vector bytes when the copy is the sole
+  # source use and that read has no other consumer. Keep its poll.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (defn sole [id pc index]
+    (def uses ((records id) :users))
+    (and (= 1 (length uses)) (= :use ((first uses) :kind))
+         (= pc ((first uses) :pc)) (= index ((first uses) :index))))
+  (def copy (when (and (sole 1 read-pc 0) (sole (input fill 2) fill 2)) read-pc))
+  (def summary (when copy (try (copy-summary plan full read-pc) ([_] nil))))
+  {:headers headers :inner inner :loads loads :fill fill :copy-only copy :summary summary})
 
 (defn select [plan full bounds]
   (try (classify plan full bounds) ([_] nil)))
@@ -78,7 +160,7 @@
     !defined(__AARCH64EB__) && !defined(BENDER_RETAIN_SCALAR)
 ```)
 
-(defn dispatch [out name]
+(defn dispatch [out name vector-result commit-cells]
   # The retained caller initializes at least 16 cells of its 128-cell
   # decoded bank. Out-of-range lanes can only force scalar execution.
   (out guard)
@@ -92,8 +174,21 @@
       uint8x16_t lanes = vcombine_u8(vmovn_u16(vcombine_u16(vmovn_u32(a), vmovn_u32(b))),
                                     vmovn_u16(vcombine_u16(vmovn_u32(c), vmovn_u32(d))));
 ```)
-  (out "      return " name "_packed(ls_0, ls_1, cells, decoded, cache, polls, result, lanes);")
+  (if vector-result
+    (do
+      (out "      int32_t cost; double value;")
+      (out "      if (!" name "_packed(ls_0, ls_1, &cost, &value, lanes, &lanes) ||")
+      (out "          !bender_native_poll_room_cached(cache, cost)) return 0;")
+      (out commit-cells)
+      (out "      *polls = cost; *result = value; return 1;"))
+    (out "      return " name "_packed(ls_0, ls_1, cells, decoded, cache, polls, result, lanes);"))
   (out "    }\n  }\n#endif"))
+
+(defn skip-copy [out proof]
+  # Both callers guard 1..16 elements. No preceding backedge is possible.
+  (out "  /* Packed copy: all source bytes already in lanes. */")
+  (out "  latches = original->count; ticks += " (string (proof :polls)) " * latches;")
+  (out "  ls_" (string (proof :index)) " = latches;"))
 
 (defn reverse-loop [out proof]
   (def lo (string "ls_" (proof :lo)))
@@ -107,7 +202,19 @@
   (out "    ticks += " (string (proof :polls)) " * n;")
   (out "    const uint8x16_t ramp = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};")
   (out "    uint8x16_t off = vsubq_u8(ramp, vdupq_n_u8((uint8_t)" lo "));")
-  (out "    uint8x16_t idx = vsubq_u8(vdupq_n_u8((uint8_t)" hi "), off);")
+  (def scalar (string "    uint8x16_t idx = vsubq_u8(vdupq_n_u8((uint8_t)" hi "), off);"))
+  (if-let [lane (proof :lane)]
+    (do
+      # Keep the vector dependency even when the scalar value is also
+      # needed for the iteration count. The empty asm emits no instruction.
+      (out "#ifndef BENDER_RETAIN_SCALAR_ENDPOINT")
+      (out "    uint8x16_t endpoint = vdupq_laneq_u8(lanes, " (string lane) ");")
+      (out "    __asm__(\"\" : \"+w\"(endpoint));")
+      (out "    uint8x16_t idx = vsubq_u8(endpoint, off);")
+      (out "#else")
+      (out scalar)
+      (out "#endif"))
+    (out scalar))
   (out "    if (" lo " != 0) idx = vorrq_u8(idx, vcgtq_u8(off, vdupq_n_u8((uint8_t)(" hi " - " lo "))));")
   (out "    lanes = vqtbx1q_u8(lanes, lanes, idx);")
   (out "    " lo " += n; " hi " -= n;\n  }"))

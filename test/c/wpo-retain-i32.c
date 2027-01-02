@@ -13,6 +13,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef REFUSE_VIEW
+/* Exercise an older runtime which leaves the requested view untouched.
+ * AI-authored by OpenAI GPT-6.3 Astra. */
+#include <bender-native-poll.h>
+static unsigned refused_views;
+#define bender_native_poll_view(version, size, out) (++refused_views, 0)
+#endif
 #include "native.c"
 
 static void attach(BenderFiber *f) {
@@ -377,8 +384,16 @@ static void interval(BenderTuple pair, int limit, int budget, int at, int stores
 #include "wpo-retain-update.h"
 #endif
 
+#ifdef WINDOW_SHIFT
+#include "wpo-retain-window.h"
+#endif
+
 #ifdef REVERSE_INTERVAL
 #include "wpo-retain-reverse.h"
+#endif
+
+#ifdef ROTATION
+#include "wpo-retain-rotation.h"
 #endif
 
 #ifdef READ_VALUE
@@ -460,6 +475,10 @@ int main(int argc, char **argv) {
     BenderTuple pair = bender_unwrap_tuple(functions);
 #if defined(REVERSE_INTERVAL)
     check_reversals();
+#elif defined(ROTATION)
+    check_rotations(pair);
+#elif defined(WINDOW_SHIFT)
+    check_windows(pair);
 #elif defined(UPDATE_CELL)
     update_cell(pair, 3, 10, 9, 0);
     update_cell(pair, 3, 11, 12, 0);
@@ -468,6 +487,8 @@ int main(int argc, char **argv) {
     update_cell(pair, -0.0, 12, 17, 0);
     update_cell(pair, 0.25, 12, 11, 0);
     update_cell(pair, INT32_MIN, 12, 11, 0);
+    for (int budget = 37; budget <= 101; ++budget)
+        update_cell(pair, 5, budget, 18, 3);
     puts("PASS retained updates: exact charges, frame slots, overflow, fallback and VM replay");
 #elif defined(READ_VALUE)
     read_value(pair, 0);
@@ -486,6 +507,11 @@ int main(int argc, char **argv) {
     puts("PASS retained intervals: source endpoint, six interrupts, mutation and GC");
     puts("PASS retained intervals: guard, read and backedge PCs, slots, polls and VM growth");
 #elif defined(INDICES)
+#if defined(REFUSE_VIEW) && defined(BENDER_NATIVE_POLL_CACHE_INLINE) && !defined(BENDER_NO_INTERPRETER_INTERRUPT)
+    indices(pair, 0, 100, 5, 0, 0);
+    assert(refused_views == 1);
+    puts("PASS rejected poll view: unchanged PUSH2, slots, arrays, quantum and VM replay");
+#else
     indices(pair, -0.0, 100, 5, 0, 0);
     indices(pair, 3.5, 100, 5, 0, 0);
     indices(pair, INT32_MIN, 100, 11, 1, 9);
@@ -493,6 +519,7 @@ int main(int argc, char **argv) {
     indices(pair, 0, 10, 18, 1, 9);
     indices(pair, 0, 11, 20, 1, 10);
     puts("PASS retained indices: live guards, overflow, same-slot read, polls and replay");
+#endif
 #else
     check(pair, 100, 17, 0, 4, 2);
     check(pair, 100, 17, 0, 4, 3);

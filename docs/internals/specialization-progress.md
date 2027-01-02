@@ -1170,3 +1170,130 @@ collection, panic and suspension. Compile the runtime with
 `-DBENDER_STRING_SCRATCH_ONLY` to compare the previous path. Keep
 results separate from changes to file reads and registry size.
 Implementation and tests AI-authored by OpenAI GPT-6.3 Astra.
+
+## Retained caller measurements and poll accounting
+
+2027-01-02. AI-authored by OpenAI GPT-6.3 Astra under Pankaj Doharey's
+direction. Separate single-worker runs on Apple M2 Pro, Clang 21 and
+Rust 1.100.1. Medians below are milliseconds for fresh processes,
+including startup, I/O and exit. No PGO or JIT. All timings exclude
+one warmup per size and configuration. Every launch checked its output.
+
+At `6d512de06`, the clean native build passed 189,209 checks without
+skips and 48 examples. Fannkuch used inputs 10 and 9, ten balanced rounds
+each. Reverse complement used regular FASTA files of 4,066,745 and
+2,440,090 bytes, sixteen balanced rounds each. The scalar/vector controls
+relink the same launcher and native unit, varying only the relevant
+preprocessor switch. The retained comparison uses the
+[opt-in switches](../../bench/bytecode-coverage/README.md#retained-integer-arrays)
+including `I32_BOUNDS`.
+
+| Program | Build | Main | Held out |
+|---|---|---:|---:|
+| Fannkuch | Production | 403.029 | 46.818 |
+| Fannkuch | Retained | 308.273 | 38.408 |
+| Fannkuch | Retained, scalar control | 317.191 | 38.955 |
+| Fannkuch | Retained, vector control | 309.242 | 38.176 |
+| Fannkuch | Algorithm-aligned Rust | 161.505 | 18.476 |
+| Reverse complement | Production | 18.432 | 15.588 |
+| Reverse complement | Scalar control | 20.123 | 16.442 |
+| Reverse complement | Vector control | 18.328 | 15.441 |
+| Reverse complement | Rust | 15.076 | 10.877 |
+
+The two optimized Bender applications lost every round to their Rust
+peers. The packed writer contained one `tbx.16b` site; its scalar control
+contained none. The caller still had 31 sites that could fill its poll
+cache. That static count does not measure the frequency of refills.
+
+In an independent diagnostic, generated C from the same retained unit
+was relinked with the `01a688d1f` runtime. The unmodified caller took
+305.830 / 36.797 ms. Local frame slots, invariant checks and a second
+decoded array brought this to 283.961 / 34.305 ms. A 64-poll reservation
+then gave 257.199 / 32.007 ms, improving all 16 paired rounds at both
+sizes. Adding speculative integer arithmetic gave 259.151 / 32.233 ms.
+Aligned Rust took 158.928 / 17.014 ms. These edits estimate costs; they
+do not measure the compiler change below.
+
+`tools/wpo/retain-batches.ben` now stages one counter array only where a
+checked update exists. It preserves boxed access on decode failure and
+settles the exact caller debit at each writer entry and exit. For an
+ARM64 Clang host run `make clean`, `make CC=clang NATIVE_EXECUTORS=1 all`,
+`build/bender -v`, `build/bender --no-jit test/suite-wpo-retain-i32.ben`
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32`, sequentially.
+The linked test checks every shift budget at lengths 30, 31, 32, 33, 64
+and 127 after three caller polls. It checks all slots, resume PCs,
+array contents, GC and mutation before VM replay. Broader profitability
+and the remaining gap to Rust are open; production defaults are unchanged.
+
+### Reusing a byte in a packed reversal
+
+An independent diagnostic on the same host used 20 balanced rounds per
+size and one warmup, 420 checked launches in total. The starting retained
+unit took 310.552 / 39.623 ms. Borrowing the poll view once took
+277.835 / 36.638 ms. A version with local slots, invariant checks, integer
+mirrors, a borrowed view and short copies took 245.129 / 33.036 ms.
+Changing just the high endpoint from a general register broadcast to
+`dup.16b` from a vector lane gave 178.627 / 27.483 ms. Aligned Rust
+took 162.536 / 20.042 ms and won every round. This diagnostic includes
+edits to generated C that are absent from the compiler.
+
+`tools/wpo/packed-reverse.ben` now follows the initial high endpoint
+through moves and incoming SSA values for at most 64 edges. Each path
+must end in a read of the same destination lane without crossing a store
+or another reversal. Failure keeps the scalar broadcast. The original
+endpoint still controls bounds, latch count, poll charge and live-out
+values. Neither runtime eligibility nor the retained caller switches
+change. After a clean native build, run
+`build/bender --no-jit test/suite-wpo-induction-bounds.ben` and
+`make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32` for the proof,
+stale reads and linked comparisons. On ARM64 Clang, compare with
+`-DBENDER_RETAIN_SCALAR_ENDPOINT` using the same launcher and runtime.
+AI-authored by OpenAI GPT-6.3 Astra.
+
+### Retained caller poll addresses
+
+`tools/wpo/retain-batches.ben` borrows the current thread's poll view
+once per retained region. The caller cannot switch threads or invoke
+Bender before publication. The view copies only addresses, and the
+existing inline helpers preserve volatile reads, atomic interrupt checks
+and compiler barriers. The writer still checks its own transaction. A
+runtime refusal exits at the initial push before a debit or a store.
+Builds without inline support keep the cache helpers.
+
+With a clean native build, run `make CC=clang NATIVE_EXECUTORS=1
+test-wpo-retain-i32`. The linked tests exercise a refused view and
+compare shift recovery under borrowed, cached, runtime-only and
+unreserved polling. Compile the same generated C with
+`-DBENDER_RETAIN_CACHED_POLLS` and/or `-DBENDER_RETAIN_NO_WINDOW`
+to isolate lookup cost and reservation cost. In a development ARM64
+disassembly the caller had one possible cache fill instead of 34.
+Execution-time impact needs separate measurement. The retained path
+remains opt-in. AI-authored by OpenAI GPT-6.3 Astra.
+
+### Packed source rotations and staged writes (opt-in)
+
+`BENDER_WPO_I32_PACKED_BANKS=1` with bounded retained callers enables
+[rotation analysis](../../tools/wpo/packed-banks.ben) on little-endian
+ARM64 Clang. Each caller access to either array must be accounted for.
+The source read in the writer must feed just the full overwrite. For a
+pure copy with only an index phi, the packed writer sets the final index
+to the destination length, charges one latch per cell plus one poll per
+callable read, and executes the original exit comparison. Other copies
+keep the loop. Reversals still check their bounds and the 128-latch cap.
+
+The separate writer returns a vector, result and poll charge. Only after
+a successful reservation can they replace the previous result. A rotation
+from `L` through `H` charges `2 * (H - L)` polls in addition to the saved
+read, preserves the last shifted byte and index, and leaves a false test.
+The original shift runs if the range, latch budget or poll budget prevents
+batching. Both arrays are materialized before VM reentry.
+
+After a clean native build run `build/bender --no-jit
+test/suite-wpo-induction-bounds.ben`, `build/bender --no-jit
+test/suite-wpo-retain-i32.ben` and `make CC=clang NATIVE_EXECUTORS=1
+test-wpo-retain-i32`. The linked test compares all 2,520 budgets for a
+three-call example in both modes, including lengths 2 through 17, a
+nonzero rotation start, out-of-byte values, suspension, mutation and
+collection. The scalar control uses `-DBENDER_RETAIN_SCALAR`. A development
+disassembly of the separate writer showed no stack traffic. Profitability
+requires independent timings. AI-authored by OpenAI GPT-6.3 Astra.

@@ -16,6 +16,8 @@ GAME = ROOT / "bench/benchmarksgame"
 COUNTS = re.compile(rb"^wpo-retained regions=(\d+) calls=(\d+)$", re.M)
 BATCHES = re.compile(rb"^wpo-retained updates=(\d+) shifts=(\d+)$", re.M)
 PACKED = re.compile(rb"^wpo-retained packed=(\d+)$", re.M)
+WINDOWS = re.compile(rb"^wpo-retained windows=(\d+)$", re.M)
+ROTATIONS = re.compile(rb"^wpo-retained rotations=(\d+)$", re.M)
 PROGRAM = """(defn adjust [dest src]
   (def n (length dest))
   (for i 0 n (put dest i (src i)))
@@ -56,12 +58,13 @@ def qualify(work):
             raise RuntimeError((argv, p.returncode, p.stdout[-500:], p.stderr[-2200:]))
         return p
 
-    def compile_program(name, source, barrier=False, bounds=False):
+    def compile_program(name, source, barrier=False, bounds=False, banks=False):
         image = work / name
         native = work / (name + "-native/native.c")
         if not barrier:
             run(CLI, "--aot", source, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
-                BENDER_WPO_I32_BOUNDS="1" if bounds else "0")
+                 BENDER_WPO_I32_BOUNDS="1" if bounds else "0",
+                 BENDER_WPO_I32_PACKED_BANKS="1" if banks else "0")
         if bounds:
             assert "int32_t idx_" in native.read_text() and "/* WPO i32 induction bounds */" in native.read_text()
         assert re.search(r"next = nx_retain_\d+_\d+\(", native.read_text())
@@ -110,6 +113,7 @@ def qualify(work):
             print(run(work / "linked", source, BENDER_NATIVE_NO_CONTINUATION="1").stdout.decode(), end="")
     check_linked("sample", PROGRAM.split("(def args")[0], [])
     check_linked("indexed", indexed.split("(def args")[0], ["-DINDICES"])
+    check_linked("indexed", indexed.split("(def args")[0], ["-DINDICES", "-DREFUSE_VIEW"])
     for n,kind,value,want in [(3,"plain","10",17), (128,"plain","-17",17), (129,"plain","3",0),
                               (5,"alias","3",0), (3,"plain","2147483647",1), (3,"plain","0.25",1)]:
         args = [str(n), kind, value]
@@ -142,7 +146,16 @@ def qualify(work):
     probe = run(bounded, "7")
     (updates, shifts), = BATCHES.findall(probe.stderr)
     assert int(updates) > 4900 and int(shifts) > 4900, (updates, shifts)
+    assert int(WINDOWS.findall(probe.stderr)[0]) == int(COUNTS.findall(probe.stderr)[0][1])
+    assert "allowance = NX_RETAIN_ROOM(64)" in code
+    assert code.count("borrowed = bender_native_poll_cache_view(cache)") == 1
+    caller = code.split("borrowed = bender_native_poll_cache_view(cache)")[1].split("bender_native_retained_account")[0]
+    assert "poll_room_cached" not in caller and "poll_consume_cached" not in caller
+    assert "NX_RETAIN_CONSUME(ticks)" in caller and "NX_RETAIN_CONSUME(used)" in caller
+    assert "bender_native_is_not_cfun(bender_unwrap_cfunction(d->constants[" in code
+    assert "memcpy(frame, local, sizeof local)" in code
     assert "Packed interval reversal" in code and "vqtbx1q_u8" in code
+    assert "vdupq_laneq_u8(lanes, 0)" in code
     packed = int(PACKED.findall(probe.stderr)[0])
     assert packed == 0 or packed == int(COUNTS.findall(probe.stderr)[0][1])
     if platform.system() == "Darwin" and platform.machine() == "arm64" and packed:
@@ -159,7 +172,7 @@ def qualify(work):
     assert "value = temp_37;" in code.split("r46: resume = 46;",1)[1].split("goto r47;",1)[0]
     region = code.split("/* WPO retained index interval */")[1].split("if (++edges > 4096)")[0]
     assert region.count("->count") == 1 and " >= " in region
-    assert "__builtin_add_overflow" not in region and "poll_room_cached" in region
+    assert "__builtin_add_overflow" not in region and "NX_RETAIN_ROOM" in region
     assert "WPO retained index interval" not in (work / "permutation-native/native.c").read_text()
     for n in ("3", "7", "8"):
         expected = run(CLI, "--no-jit", GAME / "fannkuch.ben", n, BENDER_NATIVE_EXECUTORS="0").stdout
@@ -167,6 +180,49 @@ def qualify(work):
         assert hits_with_bounds > 0, n
         assert compare(bounded,[n],expected,BENDER_NATIVE_FORCE_DEOPT="1") == (0,0)
     print("permutation: regions",regions,"commits",hits,"full-barrier fallback passed")
+
+    # A separate source and a nonzero rotation start exercise both
+    # materialization and the one-way scalar exit. AI-authored by OpenAI GPT-6.3 Astra.
+    assert "Retained packed banks:" not in code
+    vectors = compile_program("vectors", GAME / "fannkuch.ben", bounds=True, banks=True)
+    code = (work / "vectors-native/native.c").read_text()
+    assert "Retained packed banks:" in code and "vqtbl1q_u8(source, order)" in code
+    assert "Packed copy: all source bytes already in lanes." in code
+    assert "source, &staged) || !NX_RETAIN_ROOM(ticks)" in code
+    for opts in ({}, {"BENDER_TIMESLICE": "1", "BENDER_QUANTUM_REFILL": "0"},
+                 {"BENDER_NATIVE_FORCE_DEOPT": "1"}, {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"}):
+        r = run(vectors, "7", **opts)
+        assert r.stdout == oracle
+        rotations = int(ROTATIONS.findall(r.stderr)[0])
+        if not opts and packed:
+            assert rotations == int(shifts)
+        if "BENDER_NATIVE_FORCE_DEOPT" in opts:
+            assert rotations == 0
+    rotation = work / "rotation.ben"
+    rotation.write_text("""(defn adjust [dst src]
+  (def n (length dst))
+  (for i 0 n (put dst i (src i)))
+  (var i 0) (var j (dst 0))
+  (while (< i j)
+    (def t (dst i)) (put dst i (dst j)) (put dst j t) (++ i) (-- j))
+  (def v (dst 0)) v)
+(defn process [dst src limit]
+  (var total 0) (var i 0)
+  (for pass 0 3
+    (+= total (adjust dst src))
+    (def old (src 1))
+    (set i 1)
+    (while (< i limit)
+      (put src i (src (+ i 1)))
+      (++ i))
+    (put src limit old))
+  total)
+(print (process @[0 0 0 0] @[3 0 1 2] 3))
+""")
+    compile_program("rotation", rotation, bounds=True, banks=True)
+    assert "Retained packed banks:" in (work / "rotation-native/native.c").read_text()
+    for extra in ([], ["-DBENDER_RETAIN_SCALAR"]):
+        check_linked("rotation", rotation.read_text().split("(print (process")[0], ["-DROTATION", *extra])
 
     # An independent interval, arbitrary bytes, and both induction values
     # in the return expression. AI-authored by OpenAI GPT-6.3 Astra.
@@ -197,9 +253,20 @@ def qualify(work):
 (print (string/format "%q %q" src dst))
 """)
     reverse_image = compile_program("reverse", reverse, bounds=True)
-    assert "Packed interval reversal" in (work / "reverse-native/native.c").read_text()
+    original = (work / "reverse-native/native.c").read_text()
+    assert "Packed interval reversal" in original and "vdupq_laneq_u8(lanes," not in original
     for flags in (["-DREVERSE_INTERVAL"], ["-DREVERSE_INTERVAL", "-DBENDER_RETAIN_SCALAR"]):
         check_linked("reverse", reverse.read_text().split("(def args")[0], flags)
+    # Read the high endpoint from the newly copied destination. Exercise
+    # a nonzero lane and a lower endpoint that need not be zero.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    lane = work / "lane.ben"
+    lane.write_text(reverse.read_text().replace("(var j (src 1))", "(var j (dst 1))"))
+    compile_program("lane", lane, bounds=True)
+    assert "vdupq_laneq_u8(lanes, 1)" in (work / "lane-native/native.c").read_text()
+    for extra in ([], ["-DBENDER_RETAIN_SCALAR_ENDPOINT"]):
+        check_linked("lane", lane.read_text().split("(def args")[0],
+                     ["-DREVERSE_INTERVAL", "-DDEST_ENDPOINT", *extra])
     for v in ("0", "3", "9", "256", "-0.0", "9.25"):
         args = ["11", v]
         expected = run(CLI, "--no-jit", reverse, *args, BENDER_NATIVE_EXECUTORS="0").stdout
@@ -289,6 +356,36 @@ def qualify(work):
             overflow = text == ("2147483647" if operation == "+" else "-2147483648")
             assert count == (0 if overflow or text == "0.25" else 3), (direction, text, count)
             assert compare(image, [text], expected, BENDER_NATIVE_FORCE_DEOPT="1") == (0, 0)
+
+    # Leave three unpaid polls before a shift that can span a window.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    crossing = work / "crossing.ben"
+    crossing.write_text(PROGRAM.split("(defn process")[0] + """
+(defn process [dst src aux key limit]
+  (var total 0)
+  (var i 0)
+  (for pass 0 2
+    (+= total (adjust dst src))
+    (put aux key (- (aux key) 1))
+    (when (> (aux key) 0) (++ total))
+    (+= total (src 0))
+    (set i 0)
+    (while (< i limit)
+      (put src i (src (+ i 1)))
+      (++ i))
+    (when (< limit 0) (put src limit 1)))
+  total)
+(print (process @[0 0 0] @[9 10 11 12] @[3] 0 3))
+""")
+    compile_program("crossing", crossing, bounds=True)
+    body = (work / "crossing-native/native.c").read_text()
+    assert "Retained forward shift" in body and "Retained integer update and reload" in body
+    # Repeat the exact interruption oracle with cache lookup at each
+    # operation, without a window and with the runtime poll helpers.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    for extra in ([], ["-DBENDER_RETAIN_CACHED_POLLS"], ["-DBENDER_RETAIN_NO_WINDOW"],
+                  ["-DBENDER_RETAIN_CACHED_POLLS", "-DREFUSE_VIEW"]):
+        check_linked("crossing", crossing.read_text().split("(print (process")[0], ["-DWINDOW_SHIFT", *extra])
 
     # One read feeds two stores across a diamond and a second polled read.
     # Mutating the original array must leave the loaded scalar unchanged.

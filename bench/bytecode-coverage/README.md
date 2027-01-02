@@ -315,6 +315,26 @@ temporaries and executes the original exit test. If either reservation
 fails, the individual instructions still run up to the next required
 poll. No new production default. AI-authored by OpenAI GPT-6.3 Astra.
 
+When the update proof succeeds, a retained caller can copy up to 64
+frame slots and decode one extra counter array (up to 128 cells). Any
+cell outside the exact int32 domain keeps that array boxed. The caller
+checks a constant `not` binding at entry only when its load is the sole
+predecessor. After a successful writer it can reserve 64 caller polls
+if more than 64 remain or the quantum is disabled. The writer keeps its
+own checks. A batch crossing the window must fit together with every
+unpaid poll. Before writer reentry or VM recovery, charge just the work
+done. All exits restore the frame and publish completed array changes.
+Use the linked target below for quantum boundaries, partial shifts and
+mutation during suspension. AI-authored by OpenAI GPT-6.3 Astra.
+
+The retained caller borrows the current thread's poll addresses once
+when the inline poll view is supported. Each reservation still reads the
+live interrupt flag and quantum, and each debit updates the live balance.
+A rejected borrow returns to the original `PUSH2` with no effects.
+When compiling the generated C, `BENDER_RETAIN_CACHED_POLLS` restores
+the per-operation lookup; `BENDER_RETAIN_NO_WINDOW` disables only the
+64-poll reservation. AI-authored by OpenAI GPT-6.3 Astra.
+
 An ARM64 Clang refinement of the same experiment keeps up to 16 byte
 values in one NEON register. It requires a complete, unchanged copy
 followed by one or more verified interval reversals. Both endpoints
@@ -331,6 +351,27 @@ test/suite-wpo-induction-bounds.ben` checks that all four accesses
 are proved on the actual entry edge and rejects an extra loop-carried
 value, a later write or an unsupported indexed read. AI-authored by
 OpenAI GPT-6.3 Astra.
+
+For an interval whose high endpoint comes from an immediate destination
+read, the packed writer can duplicate the original byte directly from
+its NEON register. Every incoming path must prove the same unchanged
+lane. Mixed lanes, arithmetic and stale reads keep the scalar endpoint.
+Define `BENDER_RETAIN_SCALAR_ENDPOINT` while compiling the generated C
+to control this one choice. `test-wpo-retain-i32` also compares 344,115
+cases in each endpoint mode, using lane 1 with variable lower bounds.
+AI-authored by OpenAI GPT-6.3 Astra.
+
+`BENDER_WPO_I32_PACKED_BANKS=1` additionally keeps a short source and the
+last successful destination in two NEON vectors between calls. Enable
+the retained caller and `BENDER_WPO_I32_BOUNDS=1` first. The caller
+must leave the destination alone and access the source only through
+proven rotations: save `src[L]`, copy `src[i+1]` to `src[i]` while
+`i < H`, and put the saved byte at `H`. `L` is a constant lane; `H` can
+vary. The source must have at most 16 cells, each an integer from 0
+through 255. An empty or refused rotation expands both vectors into
+the ordinary integer banks and continues there. A refused writer keeps
+the last successful destination. The switch is off by default.
+AI-authored by OpenAI GPT-6.3 Astra.
 
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
