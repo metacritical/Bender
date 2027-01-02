@@ -229,7 +229,7 @@ python3 -B bench/wpo_jit_report.py ../jit-modes/results.json ../jit-modes.csv
 ```
 
 Use a fresh output directory. The runner trains on smaller inputs,
-checks held-out results against the VM, and records JIT entries on
+checks the larger test inputs against the VM, and records JIT entries on
 separate runs. Six launch orders compare VM, VM with JIT, VM with
 profile-guided JIT warmup, static native WPO, and trained native WPO
 with the JIT disabled and enabled. A training run with no matching

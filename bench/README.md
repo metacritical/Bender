@@ -5,8 +5,10 @@ the [benchmark bytecode coverage gate](bytecode-coverage/README.md).
 
 See the [application benchmarks](../docs/benchmarks.md) for the current
 production comparison with C and Rust and the earlier multilingual session.
-`python3 bench/application_report.py --check` verifies both sets of published
-medians and recomputes the comparisons. `make test-stage1-report` also checks
+`python3 bench/application_report.py --check` verifies the published
+Game medians and million-hop trials and recomputes the comparisons.
+See [the wave runner](cross-runtime/README.md#use-the-game-production-flags)
+for the production WPO command. `make test-stage1-report` also checks
 the [historical Stage 1 measurements](results/stage1-688345da3/README.md).
 The catalog below has its own workload selection and WPO policy.
 

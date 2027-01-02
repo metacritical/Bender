@@ -2,7 +2,7 @@
 
 On the five Game programs with comparable original Rust implementations,
 Bender `15a83767d` recorded lower median times on **five main inputs and
-three held-out inputs**. Reverse complement and N-body changed order on
+three small inputs**. Reverse complement and N-body changed order on
 the smaller inputs. Both comparisons were sensitive to which size ran
 first. The wider suite still has substantial gaps.
 
@@ -14,7 +14,7 @@ observations are specific to the revisions, workloads and host below.
 ## Original Game programs
 
 The host was an Apple M2 Pro running macOS 26.6.2, Apple Clang 21.0.0
-and Rust 1.100.1. Each value is the median **main / held-out** elapsed
+and Rust 1.100.1. Each value is the median **main / small** elapsed
 time in milliseconds. Lower is faster. The timer covers process startup,
 input, output and exit. Compilation, training, the warm-up block, checking
 the result digest and debugger runs are outside the measured rounds.
@@ -50,7 +50,7 @@ The percentage below is `100 × (geometric mean − 1)`; negative favors Bender.
 Round wins compare individual paired observations. The counts distinguish
 a narrow median advantage from consistently faster execution.
 
-| Peer | Main median wins | Main round wins | Main gap | Held-out median wins | Held-out round wins | Held-out gap |
+| Peer | Main median wins | Main round wins | Main gap | Small median wins | Small round wins | Small gap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Rust | 5/5 | 44/50 | −27.55% | 3/5 | 38/50 | −24.23% |
 | Clang -O2 | 7/7 | 70/70 | −49.05% | 7/7 | 66/70 | −41.22% |
@@ -63,7 +63,7 @@ units. Startup also changed: five deferred frameworks on all nine and
 closed-image startup on binary trees, Mandelbrot, reverse complement
 and Fannkuch. The comparison varies all twelve switches together.
 
-## What held-out means
+## Why use small inputs?
 
 The smaller input was excluded from profile training. It was used in
 earlier evaluations, so this is a test of a profile on another input,
@@ -75,9 +75,9 @@ nine programs. Timing these two sizes cannot isolate the effect of PGO.
 For reverse complement the input shrank by 40%. Bender's time fell
 17.71% and Rust's fell 27.21%. Fixed costs can matter more in shorter
 runs. This program did not use profile feedback. For N-body, the two
-held-out medians differed by 1.232 ms, or 1.02%.
+small-input medians differed by 1.232 ms, or 1.02%.
 
-| Held-out input | Bender wins when first | When second | All rounds | Paired median Δ (ms) | Paired Q1 to Q3 (ms) |
+| Small input | Bender wins when first | When second | All rounds | Paired median Δ (ms) | Paired Q1 to Q3 (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Reverse complement | 0/5 | 4/5 | 4/10 | +0.792 | −0.867 to +3.785 |
 | N-body | 0/5 | 4/5 | 4/10 | +1.017 | −2.380 to +1.617 |
@@ -90,7 +90,7 @@ five-round subsets had different mixes of positions.
 
 The earlier `358ab2da7` experiment explicitly enabled the twelve passes.
 Its five original Rust comparisons gave −27.23% / −23.73% and 5/5 / 3/5
-median wins. Its held-out N-body sample split 5/5 by round. Keep these
+median wins. Its small N-body sample split 5/5 by round. Keep these
 independent measurements separate from the production defaults above.
 
 ## Follow-up: balancing input order and launch position
@@ -104,9 +104,9 @@ across both orders. The last two columns count Bender wins against Rust.
 | Program | Size | Bender ms | Rust ms | Gap | Paired median Δ (ms) | First | Second |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Reverse complement | Main | 15.443 | 16.751 | −7.81% | −1.190 | 15/20 | 15/20 |
-| Reverse complement | Held-out | 11.852 | 11.727 | +1.07% | −0.090 | 10/20 | 10/20 |
+| Reverse complement | Small | 11.852 | 11.727 | +1.07% | −0.090 | 10/20 | 10/20 |
 | N-body | Main | 195.941 | 206.416 | −5.07% | −7.471 | 19/20 | 16/20 |
-| N-body | Held-out | 121.271 | 123.665 | −1.94% | −2.032 | 14/20 | 15/20 |
+| N-body | Small | 121.271 | 123.665 | −1.94% | −2.032 | 14/20 | 15/20 |
 
 Reverse complement split the 40 smaller-input rounds evenly. Comparing
 its separate medians gives +0.125 ms; taking the median of paired
