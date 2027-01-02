@@ -1069,6 +1069,39 @@ Positive `entries` and `ops` show that the executor ran. Measuring compile
 time requires a separate comparison; these counters alone cannot establish
 a speedup.
 
+### Future Stage 2 experiment: fiber creation
+
+How much of the cost of starting a fiber comes from the Bender code
+around the runtime calls? Pankaj Doharey proposed testing whether that
+code could benefit from native compilation. This is a research question.
+Today's Stage 2 specializes one of the compiler's own analysis routines;
+switching compilers alone leaves the application's execution path intact.
+
+In the [million-hop comparison](benchmarks.md#wave-with-game-production-flags),
+Bender spent 1,328.5 ms building the chain and Tokio spent 208 ms.
+That timer covers the entire loop. Each iteration of the
+[Bender program](../bench/cross-runtime/wave-fiber.ben) creates a channel,
+captures two endpoints in a closure and queues a fiber. WPO accepted
+the profile and emitted no native body for the loop or the worker.
+The [channel operations and scheduler](../src/core/ev.c) and the
+[fiber allocator](../src/core/fiber.c) already run in C.
+
+Bender queues these fibers on one VM. The [Rust program](../bench/cross-runtime/wave-rust/src/main.rs)
+uses Tokio's current-thread runtime. Both schedule tasks in user space.
+The timings cannot isolate scheduler overhead, allocation, collection or
+bytecode dispatch. In particular, the worker waits for its first turn
+until the event loop runs. Making the worker's arithmetic faster would
+leave its creation cost in place.
+
+For a future experiment, first measure those costs separately. If the
+setup loop accounts for substantial time, compare its bytecode with a
+guarded native version using the same runtime. Reuse Stage 2's attachment
+checks where applicable. Keep one fiber and one capacity-one channel per
+hop, preserve captured values, GC roots, polling and suspension, and
+verify the final token is 1,000,000 in both modes. Report construction,
+handoff and process time separately from compiler build time.
+<!-- Proposal from Pankaj Doharey. Analysis AI-authored by OpenAI GPT-6.3 Astra. -->
+
 ## Where to go next
 
 - [Getting started](getting-started.md) shows the whole path from source to

@@ -150,7 +150,10 @@
 
 # --- a project site -----------------------------------------------------------------------
 
-(def out (scratch-dir (string (or (os/getenv "TMPDIR") "/tmp") "/bender-doc-test")))
+(def temp-root (if (has-value? [:windows :mingw] (os/which))
+                 (or (os/getenv "TEMP") (os/getenv "TMP") ".")
+                 (or (os/getenv "TMPDIR") "/tmp")))
+(def out (scratch-dir (string temp-root "/bender-doc-test")))
 (gen-site (string out "/proj") fixture)
 (def proj (string out "/proj"))
 
@@ -267,7 +270,7 @@
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
 (def ways (string (slurp (string core-dir "/g-ways-of-the-bender.html"))))
 (each marker ["Ways of the Bender" "readings.ben" "report.ben" "g-module-namespaces.html"
-              "g-clj-spec.html" "g-architecture.html" "g-compiler.html"])
+              "g-clj-spec.html" "g-architecture.html" "g-compiler.html"]
   (assert (contains? ways marker) (string "tutorial: " marker)))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-ways-of-the-bender.html\""))
 (assert (contains? (string (slurp (string core-dir "/index.html"))) "href=\"g-getting-started.html\"")
@@ -297,6 +300,9 @@
              (string (slurp (string core-dir "/" name)))) name))
 (assert (contains? (string (slurp (string core-dir "/m-core.html"))) "full tail recursion"))
 (def full-docs (gen-site (string out "/highlight-coverage") "--internals"))
+(assert (contains? (string (slurp (string full-docs "/g-compiler.html")))
+                   "href=\"g-benchmarks.html#wave-with-game-production-flags\"")
+        "archive builds retain current wave links")
 # Internal downloads preserve the exact tracked report data and PDF.
 (each [out-name tracked]
       [["bender-cheatsheet.pdf" "docs/bender-cheatsheet.pdf"]
@@ -568,7 +574,7 @@
               "href=\"g-architecture.html#calls-and-recovery\""]
   (assert (contains? benchmark-hub marker) (string "recursion comparison: " marker)))
 (def architecture (string (slurp (string core-dir "/g-architecture.html"))))
-(each marker ["Ruby-style lambda" "BNUM" "g-benchmarks.html#million-hop-trampoline-wave"])
+(each marker ["Ruby-style lambda" "BNUM" "g-benchmarks.html#million-hop-trampoline-wave"]
   (assert (contains? architecture marker) (string "frontend and runtime: " marker)))
 (assert (contains? architecture "src=\"flow-routes.svg\"") "architecture diagram")
 (each marker ["id=\"calls-and-recovery\"" "id=\"who-assigns-registers\""
@@ -629,7 +635,7 @@
 (assert (= "src/core/a.c" (html/repo-path "docs/../src/./core/a.c")) "repo-path resolves . and ..")
 (each form [["doc"] ["--doc"]]
   (def cli-out (string out "/cli-" (first form)))
-  (def code (os/execute ["./build/bender" #@form fixture "-o" cli-out "-q"] :p))
+  (def code (os/execute [(os/realpath (dyn :executable)) #@form fixture "-o" cli-out "-q"]))
   (assert (= 0 code) (string "bender " (first form) " exits 0"))
   (assert (os/stat (string cli-out "/m-shapes.html")) (string "bender " (first form) " writes the site")))
 (def src-site (gen-site (string out "/guide-src") "--core" "--source-url" "https://example.org/r/"))
@@ -638,7 +644,9 @@
 (each id ["parts" "bootstrap" "stage2" "guards" "application"]
   (assert (contains? public-compiler (string "src=\"flow-" id ".svg\"")) id))
 (each marker ["bootstrap interpreter" "kernel.a" "Attach native executor"
-              "Stage 1 is the default and recommended compiler" "Stage 2 is experimental"
+               "Stage 1 is the default and recommended compiler" "Stage 2 is experimental"
+               "id=\"future-stage-2-experiment-fiber-creation\"" "current-thread runtime"
+               "g-benchmarks.html#wave-with-game-production-flags"
               "Application executable" "BENDER_STAGE2_DISABLE=1" "test-wpo-stage2"
               "kind=length-receiver"]
   (assert (contains? public-compiler marker) (string "public bootstrap guide: " marker)))
@@ -689,7 +697,7 @@
   (each marker ["Rust for breakfast. Tensors for lunch." "Clojure-inspired Lisp"
                 "href=\"g-benchmarks.html#main-inputs\">all five comparable main inputs</a>"
                 "href=\"g-ml.html\">Train models</a>" "native tensor kernels and automatic differentiation"
-                "Janet by Calvin Rose" "Pankaj Doharey"])
+                "Janet by Calvin Rose" "Pankaj Doharey"]
     (assert (contains? home marker) (string "homepage introduction and credits: " marker)))
   (assert (not (contains? home "A dynamic Lisp forked from Janet.")))
   (assert (contains? home "class=\"feature\"") "home feature rows")

@@ -259,9 +259,10 @@ separates chain construction from passing a single token. At `3d85e8dc6`
 the production WPO build took a median 1,328.5 ms to build the chain
 and 476 ms for the handoff. The profile recorded 1,000,001 loop calls.
 The compiler accepted the profile, but the zero-argument closures
-supplied no explicit kernel inputs. No native wave body was emitted. A
-useful follow-up is to measure allocation, queue setup and collection
-during construction while checking the same result and scheduling rules.
+supplied no explicit kernel inputs. No native wave body was emitted.
+The fiber allocator and channel primitives already run in C. The
+[proposed Stage 2 experiment](compiler.md#future-stage-2-experiment-fiber-creation)
+explains how to distinguish their cost from the surrounding bytecode.
 <!-- AI-authored by OpenAI GPT-6.3 Astra. -->
 
 ## Two views of the program

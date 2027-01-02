@@ -197,6 +197,11 @@
   [site]
   (def idx (name-index site))
   (def by-file (tabseq [g :in (site :guides) :when (g :file)] (g :file) g))
+  # Only older sections moved to the archive. Preserve links to current
+  # measurements in both site builds. AI-authored by OpenAI GPT-6.3 Astra.
+  (def current-sections
+    (when-let [page (get by-file "docs/benchmarks.md")]
+      (tabseq [[_ _ id] :in (md/headings (page :text))] id true)))
   (defn rewrite-from [file]
     (def dir (if file (string/join (slice (string/split "/" file) 0 -2) "/") "docs"))
     (fn [url]
@@ -205,6 +210,7 @@
         (let [[relative fragment] (string/split "#" url 0 2)
               path (repo-path (string dir "/" relative))
               guide (get by-file (if (and (= path "docs/benchmarks.md") fragment
+                                           (not (get current-sections fragment))
                                           (get by-file "docs/benchmark-legacy.md"))
                                    "docs/benchmark-legacy.md" path))
               suffix (if fragment (string "#" fragment) "")

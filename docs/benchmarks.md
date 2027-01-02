@@ -153,6 +153,8 @@ The compiler selected **zero scalar specializations** with a budget of
 256. It emitted no application kernels or frame executors. The loop and
 worker functions take no arguments and access captured values. The
 native kernel path needs explicit inputs. The VM ran the wave bytecode.
+The [Stage 2 research note](compiler.md#future-stage-2-experiment-fiber-creation)
+explains which operations already run in C and what the spawn timer covers.
 
 The WPO build beat native AOT in seven of ten rounds. Its median time
 was 3.75% lower inside the program and 2.10% lower end to end. With
