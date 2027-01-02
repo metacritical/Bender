@@ -42,7 +42,12 @@ static void syntax_render(BenderBuffer *out, const char *s, int len, int from, i
         int start = i;
         const char *style = NULL;
         char c = s[i++];
-        if (c == '#' || c == ';') {
+        if (c == '#' && i < len && strchr("@_?", s[i])) {
+            /* Reader prefixes consume at most three bytes. The following
+             * expression still needs its own syntax and clipping. */
+            if (s[i++] == '?' && i < len && s[i] == '@') i++;
+            style = "\x1b[34m";
+        } else if (c == '#' || c == ';') {
             style = "\x1b[90m";
             i = len;
         } else if (c == '"') {
@@ -62,11 +67,11 @@ static void syntax_render(BenderBuffer *out, const char *s, int len, int from, i
                 while (i < len && s[i] == '`') i++;
                 if (i - run == width) break;
             }
+        } else if (c == '@' || strchr("()[]{}'~,|", c)) {
+            style = "\x1b[34m";
         } else if (!strchr(separators, c)) {
             while (i < len && !strchr(separators, s[i])) i++;
             style = syntax_atom(s + start, i - start);
-        } else if (strchr("()[]{}'~|", c)) {
-            style = "\x1b[34m";
         }
         if (i <= from) continue;
         if (start < from) start = from;

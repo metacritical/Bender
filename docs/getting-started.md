@@ -33,7 +33,7 @@ see [qualified imports](module-namespaces.md).
 ### Terminal editing
 
 On a supported interactive terminal the REPL highlights forms, numbers,
-keywords, strings, delimiters and comments as you type. Try
+keywords, strings, delimiters, reader prefixes and comments as you type. Try
 `(def point [:x 12 :y 8]) ; coordinates`. Highlighting covers the current
 line; history and the evaluator receive the original bytes. Use `bender -n`
 or set `NO_COLOR=1` for plain text. Pipes, redirected streams, `TERM=dumb`
