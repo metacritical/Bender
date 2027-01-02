@@ -84,9 +84,12 @@
   (def closer (string/trim line))
   (and (>= (length closer) (length marker)) (all |(= $ (first marker)) closer)))
 (defn- item-text [l] (or (first (peg/match bullet l)) (first (peg/match numbered l))))
+# A comment can follow prose without a blank line. End the paragraph
+# before the block renderer consumes it. AI-authored by OpenAI GPT-6.3 Astra.
+(defn- comment-start? [l] (string/has-prefix? "<!--" (string/triml l)))
 (defn- block-start? [l]
   (or (peg/match fence-open l) (peg/match heading l) (peg/match rule l)
-      (item-text l) (peg/match quote-line l)))
+      (item-text l) (peg/match quote-line l) (comment-start? l)))
 (defn- pipe-row? [l] (and (not (blank? l)) (string/find "|" l)))
 
 (defn- split-row
@@ -154,7 +157,7 @@
           (blank? l) (go more acc)
 
           # HTML comments are notes for the doc's authors and never rendered.
-          (string/has-prefix? "<!--" (string/trim l))
+          (comment-start? l)
           (let [body (take-while |(not (string/find "-->" $)) ls)
                 skip (+ 1 (length body))]
             (go (drop (if (string/find "-->" l) 1 skip) ls) acc))

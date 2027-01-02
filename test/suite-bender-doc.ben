@@ -119,6 +119,10 @@
 (assert (= (r "# Title") "<h1 id=\"title\">Title</h1>") "heading with slug id")
 (assert (contains? (r "### Deep one") "<h3 id=\"deep-one\">") "level-3 heading")
 (assert (= (r "one\ntwo\n\nthree") "<p>one\ntwo</p>\n<p>three</p>") "paragraphs")
+(assert (= (r "one\n<!-- note -->\ntwo\n  <!-- longer\nnote -->\nthree")
+           "<p>one</p>\n<p>two</p>\n<p>three</p>") "author comments after prose")
+(assert (contains? (r "```text\n<!-- sample -->\n```") "&lt;!-- sample --&gt;")
+        "comments in code examples stay visible")
 (assert (contains? (r "- a\n- b") "<ul>\n<li>a</li>\n<li>b</li>\n</ul>") "bullet list")
 (assert (contains? (r "1. a\n2. b") "<ol>\n<li>a</li>\n<li>b</li>\n</ol>") "numbered list")
 (assert (contains? (r "- a\n  - b\n- c") "<li>a\n<ul>\n<li>b</li>\n</ul></li>") "nested list")
@@ -269,6 +273,7 @@
 (assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
 (def getting-started (string (slurp (string core-dir "/g-getting-started.html"))))
+(assert (not (contains? getting-started "&lt;!--")) "getting started hides author comments")
 (each marker ["began as a fork of" "href=\"https://janet-lang.org\">Janet</a>"
               "Calvin Rose" "Clojure dialect" "more closely resemble those of Clojure than those of Janet"
               "href=\"g-clojure-style.html#destructuring\"" "href=\"g-bender-thread.html\""
@@ -727,7 +732,7 @@
   (assert (contains? comp "data-pane=\"c\"") "compiler guide has Result/C panes")
   (assert (contains? comp "class=\"toc\"") "guide nav nests numbered headings")
   (assert (contains? comp "class=\"pager\"") "guide has previous/next links")
-  (assert (not (contains? comp "<!--")) "author comments are not rendered")
+  (assert (not (or (contains? comp "<!--") (contains? comp "&lt;!--"))) "author comments are not rendered")
   (assert (contains? comp "nr2_level") "real generated C appears in the compiler guide"))
 (let [page (string (slurp (string core-dir "/m-core.html")))]
   (assert (contains? page "class=\"syntax\"") "entries have a syntax box")
