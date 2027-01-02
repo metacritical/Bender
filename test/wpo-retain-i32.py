@@ -111,6 +111,7 @@ def qualify(work):
             print(run(work / "linked", source, BENDER_NATIVE_NO_CONTINUATION="1").stdout.decode(), end="")
     check_linked("sample", PROGRAM.split("(def args")[0], [])
     check_linked("indexed", indexed.split("(def args")[0], ["-DINDICES"])
+    check_linked("indexed", indexed.split("(def args")[0], ["-DINDICES", "-DREFUSE_VIEW"])
     for n,kind,value,want in [(3,"plain","10",17), (128,"plain","-17",17), (129,"plain","3",0),
                               (5,"alias","3",0), (3,"plain","2147483647",1), (3,"plain","0.25",1)]:
         args = [str(n), kind, value]
@@ -144,7 +145,11 @@ def qualify(work):
     (updates, shifts), = BATCHES.findall(probe.stderr)
     assert int(updates) > 4900 and int(shifts) > 4900, (updates, shifts)
     assert int(WINDOWS.findall(probe.stderr)[0]) == int(COUNTS.findall(probe.stderr)[0][1])
-    assert "allowance = bender_native_poll_room_cached(cache, 64)" in code
+    assert "allowance = NX_RETAIN_ROOM(64)" in code
+    assert code.count("borrowed = bender_native_poll_cache_view(cache)") == 1
+    caller = code.split("borrowed = bender_native_poll_cache_view(cache)")[1].split("bender_native_retained_account")[0]
+    assert "poll_room_cached" not in caller and "poll_consume_cached" not in caller
+    assert "NX_RETAIN_CONSUME(ticks)" in caller and "NX_RETAIN_CONSUME(used)" in caller
     assert "bender_native_is_not_cfun(bender_unwrap_cfunction(d->constants[" in code
     assert "memcpy(frame, local, sizeof local)" in code
     assert "Packed interval reversal" in code and "vqtbx1q_u8" in code
@@ -165,7 +170,7 @@ def qualify(work):
     assert "value = temp_37;" in code.split("r46: resume = 46;",1)[1].split("goto r47;",1)[0]
     region = code.split("/* WPO retained index interval */")[1].split("if (++edges > 4096)")[0]
     assert region.count("->count") == 1 and " >= " in region
-    assert "__builtin_add_overflow" not in region and "poll_room_cached" in region
+    assert "__builtin_add_overflow" not in region and "NX_RETAIN_ROOM" in region
     assert "WPO retained index interval" not in (work / "permutation-native/native.c").read_text()
     for n in ("3", "7", "8"):
         expected = run(CLI, "--no-jit", GAME / "fannkuch.ben", n, BENDER_NATIVE_EXECUTORS="0").stdout
@@ -330,7 +335,12 @@ def qualify(work):
     compile_program("crossing", crossing, bounds=True)
     body = (work / "crossing-native/native.c").read_text()
     assert "Retained forward shift" in body and "Retained integer update and reload" in body
-    check_linked("crossing", crossing.read_text().split("(print (process")[0], ["-DWINDOW_SHIFT"])
+    # Repeat the exact interruption oracle with cache lookup at each
+    # operation, without a window and with the runtime poll helpers.
+    # AI-authored by OpenAI GPT-6.3 Astra.
+    for extra in ([], ["-DBENDER_RETAIN_CACHED_POLLS"], ["-DBENDER_RETAIN_NO_WINDOW"],
+                  ["-DBENDER_RETAIN_CACHED_POLLS", "-DREFUSE_VIEW"]):
+        check_linked("crossing", crossing.read_text().split("(print (process")[0], ["-DWINDOW_SHIFT", *extra])
 
     # One read feeds two stores across a diamond and a second polled read.
     # Mutating the original array must leave the loaded scalar unchanged.

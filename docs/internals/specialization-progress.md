@@ -1045,3 +1045,23 @@ change. After a clean native build, run
 stale reads and linked comparisons. On ARM64 Clang, compare with
 `-DBENDER_RETAIN_SCALAR_ENDPOINT` using the same launcher and runtime.
 AI-authored by OpenAI GPT-6.3 Astra.
+
+### Retained caller poll addresses
+
+`tools/wpo/retain-batches.ben` borrows the current thread's poll view
+once per retained region. The caller cannot switch threads or invoke
+Bender before publication. The view copies only addresses, and the
+existing inline helpers preserve volatile reads, atomic interrupt checks
+and compiler barriers. The writer still checks its own transaction. A
+runtime refusal exits at the initial push before a debit or a store.
+Builds without inline support keep the cache helpers.
+
+With a clean native build, run `make CC=clang NATIVE_EXECUTORS=1
+test-wpo-retain-i32`. The linked tests exercise a refused view and
+compare shift recovery under borrowed, cached, runtime-only and
+unreserved polling. Compile the same generated C with
+`-DBENDER_RETAIN_CACHED_POLLS` and/or `-DBENDER_RETAIN_NO_WINDOW`
+to isolate lookup cost and reservation cost. In a development ARM64
+disassembly the caller had one possible cache fill instead of 34.
+Execution-time impact needs separate measurement. The retained path
+remains opt-in. AI-authored by OpenAI GPT-6.3 Astra.

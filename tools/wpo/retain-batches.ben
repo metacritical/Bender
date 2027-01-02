@@ -4,6 +4,28 @@
 
 (def- comparisons '{gtim ">" ltim "<" eqim "==" neqim "!="})
 
+# The region has no VM reentry or thread migration. Copy the three
+# addresses, never the values. A rejected borrow returns to the original
+# PUSH2 before staging any effects. AI-authored by OpenAI GPT-6.3 Astra.
+(def poll-support ```
+#if defined(BENDER_NATIVE_POLL_CACHE_INLINE) && !defined(BENDER_NO_INTERPRETER_INTERRUPT) && \
+    !defined(BENDER_RETAIN_CACHED_POLLS)
+#define NX_RETAIN_VIEW
+#define NX_RETAIN_ROOM(n) bender_native_view_room(&polls, (n))
+#define NX_RETAIN_CONSUME(n) bender_native_view_consume(&polls, (n))
+#else
+#define NX_RETAIN_ROOM(n) bender_native_poll_room_cached(cache, (n))
+#define NX_RETAIN_CONSUME(n) bender_native_poll_consume_cached(cache, (n))
+#endif
+```)
+
+(defn borrow [out start]
+  (out "#ifdef NX_RETAIN_VIEW")
+  (out "  const BenderNativePollView *borrowed = bender_native_poll_cache_view(cache);")
+  (out "  if (!borrowed) return " start ";")
+  (out "  const BenderNativePollView polls = *borrowed;")
+  (out "#endif"))
+
 (defn update-plan
   "Match a boxed array read, immediate change, store, reload and test.
    The two scratch slots must be dead by overwrite, including any integer
@@ -68,10 +90,12 @@
   (out "    if (!nx_i32_decode(a" a "->data[i].u64, &aux[i])) { aux_ok = 0; break; }"))
 
 (defn settle [out]
-  (out "  if (used) { bender_native_poll_consume_cached(cache, used); used = 0; }"))
+  (out "  if (used) { NX_RETAIN_CONSUME(used); used = 0; }"))
 
 (defn reserve [out]
-  (out "  allowance = bender_native_poll_room_cached(cache, 64) ? 64 : 0;")
+  (out "#ifndef BENDER_RETAIN_NO_WINDOW")
+  (out "  allowance = NX_RETAIN_ROOM(64) ? 64 : 0;")
+  (out "#endif")
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  if (allowance) ++nx_retained_windows;\n#endif"))
 
 (defn finish [out window]
@@ -86,16 +110,16 @@
 # prefix and the transaction together. A refused batch can retry one poll.
 (defn room [window n]
   (if window
-    (string "((" n ") <= allowance - used || bender_native_poll_room_cached(cache, used + (" n ")))")
-    (string "bender_native_poll_room_cached(cache, " n ")")))
+    (string "((" n ") <= allowance - used || NX_RETAIN_ROOM(used + (" n ")))")
+    (string "NX_RETAIN_ROOM(" n ")")))
 
 (defn consume [out window n]
   (if window
     (do (out "  used += " n ";")
         (out "  if (used >= allowance) {")
-        (out "    bender_native_poll_consume_cached(cache, used); used = allowance = 0;")
+        (out "    NX_RETAIN_CONSUME(used); used = allowance = 0;")
         (out "  }"))
-    (out "  bender_native_poll_consume_cached(cache, " n ");")))
+    (out "  NX_RETAIN_CONSUME(" n ");")))
 
 (defn store [out a value]
   (out "  if (aux_ok) aux[index] = " value ";")

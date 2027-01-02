@@ -327,6 +327,14 @@ done. All exits restore the frame and publish completed array changes.
 Use the linked target below for quantum boundaries, partial shifts and
 mutation during suspension. AI-authored by OpenAI GPT-6.3 Astra.
 
+The retained caller borrows the current thread's poll addresses once
+when the inline poll view is supported. Each reservation still reads the
+live interrupt flag and quantum, and each debit updates the live balance.
+A rejected borrow returns to the original `PUSH2` with no effects.
+When compiling the generated C, `BENDER_RETAIN_CACHED_POLLS` restores
+the per-operation lookup; `BENDER_RETAIN_NO_WINDOW` disables only the
+64-poll reservation. AI-authored by OpenAI GPT-6.3 Astra.
+
 An ARM64 Clang refinement of the same experiment keeps up to 16 byte
 values in one NEON register. It requires a complete, unchanged copy
 followed by one or more verified interval reversals. Both endpoints

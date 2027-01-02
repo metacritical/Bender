@@ -56,7 +56,11 @@ static void check_windows(BenderTuple pair) {
             bender_vm.quantum_remaining = budget;
             uint64_t windows = nx_retained_windows, shifts = nx_retained_shifts;
             assert(CALLER.execute(f, d, &pc) == BENDER_NATIVE_VM);
+#ifdef BENDER_RETAIN_NO_WINDOW
+            assert(nx_retained_windows == windows);
+#else
             assert(nx_retained_windows == windows + (budget > 73));
+#endif
             assert(nx_retained_shifts == shifts + (paid >= 2 * n));
             assert(bender_vm.quantum_remaining == 1 && pc == d->bytecode + at);
             assert(f->stackstart == f->stacktop && !memcmp(s, expected, sizeof expected));
@@ -89,5 +93,8 @@ static void check_windows(BenderTuple pair) {
             bender_gcunroot(bender_wrap_fiber(f));
         }
     }
+#if defined(REFUSE_VIEW) && defined(BENDER_NATIVE_POLL_CACHE_INLINE)
+    assert(refused_views > 0);
+#endif
     puts("PASS retained windows: all shift budgets, publication, VM replay, mutation and GC");
 }

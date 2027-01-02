@@ -177,8 +177,13 @@
   (assert (get-in proof [:exits (dec (length (caller :bytecode)))]))
   (each part ["nx_retained_separate(" "nx_ls_disjoint(" (string "bender_native_retained_room(f, " (leaf :slotcount) ")")
               "int32_t *cells, const int32_t *decoded" "banks[active == 0]" "active = active == 0;"
-              "if (active >= 0)" "if (dirty)" "return resume;"]
+              "if (active >= 0)" "if (dirty)" "return resume;"
+              "const BenderNativePollView polls = *borrowed;"
+              "NX_RETAIN_CONSUME(ticks);" "NX_RETAIN_ROOM(1)"]
     (assert (string/find part code) part))
+  (assert (< (string/find "borrowed = bender_native_poll_cache_view(cache)" code)
+             (string/find (string "if (!borrowed) return " start ";") code)
+             (string/find "++nx_retained_regions" code)))
   (def emit (forward/prepare caller (selected 0)))
   (def inline @"")
   (emit (fn [& xs] (buffer/push-string inline #@xs "\n")) caller start)
