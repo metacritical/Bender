@@ -1,0 +1,49 @@
+(import bender.plot :as plot)
+(def rng (math/rng 11))
+(def sizes [100 200 500 1000 2000 5000 10000])
+# Use 500 test sets for a quick simulation. Increase to 10000 for the full run.
+(def trials 500)
+(defn coverage [eps n]
+  (def bound (math/sqrt (/ (math/log 40) (* 2 n))))
+  (var normal 0)
+  (var hoeffding 0)
+  (repeat trials
+    (var mistakes 0)
+    (repeat n (when (< (math/rng-uniform rng) eps) (++ mistakes)))
+    (def e (/ mistakes n))
+    (def delta (math/abs (- e eps)))
+    (when (<= delta (* 1.96 (math/sqrt (/ (* e (- 1 e)) n)))) (++ normal))
+    (when (<= delta bound) (++ hoeffding)))
+  [(/ normal trials) (/ hoeffding trials)])
+(defn curves [eps]
+  (def results (mapv |(coverage eps $) sizes))
+  [(mapv |($ 0) results) (mapv |($ 1) results)])
+(spit "coverage.svg"
+      (plot/line (mapv math/log sizes) [#@(curves 0.17) #@(curves 0.01) (mapv (fn [_] 0.95) sizes)]
+                 :legend ["Normal 17%" "Hoeffding 17%" "Normal 1%" "Hoeffding 1%" "95%"]
+                 :xlabel "Log test size" :ylabel "Coverage"))
+# %%
+# Keep the votes for the first thousand models as running totals.
+(def n 1000)
+(def k 10000)
+(defn bit [] (math/rng-int rng 2))
+(def labels (mapv (fn [_] (bit)) (range n)))
+(def votes (array/new-filled n 0))
+(var kept 0)
+(var best 0)
+(def curve @[])
+(for j 0 k
+  (def guesses (mapv (fn [_] (bit)) (range n)))
+  (def score (/ (length (filterv identity (mapv = labels guesses))) n))
+  (set best (max best score))
+  (array/push curve best)
+  (when (and (< j 1000) (> score 0.5))
+    (++ kept)
+    (for i 0 n (put votes i (+ (votes i) (guesses i))))))
+(def ks (mapv math/log (range 1 (inc k))))
+(spit "selection.svg" (plot/line ks [curve (mapv |(+ 0.5 (math/sqrt (/ $ (* 2 n)))) ks)]
+                     :legend ["Observed" "Bound"] :xlabel "Log classifiers" :ylabel "Best accuracy"))
+# %%
+(def majority (mapv |(if (> $ (/ kept 2)) 1 0) votes))
+(pp {:vote (/ (length (filterv identity (mapv = majority labels))) n)
+     :best-single (curve 999)})

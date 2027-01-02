@@ -1,0 +1,70 @@
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(def rng (la/rng 6))
+(def n 1000)
+(def source (la/to-nested (la/randn n 2 :rng rng)))
+(def target (la/to-nested (la/add (la/randn n 2 :rng rng) (la/tensor [2 0]))))
+(defn boundary [x] (- (* 0.5 x x) 1))
+(defn class-id [[x y]] (if (> y (boundary x)) 1 0))
+(def ys (mapv class-id source))
+(def yt (mapv class-id target))
+# %%
+(defn score [[u v b] [x y]] (+ (* u x) (* v y) b))
+(defn fit [rows labels &opt weights]
+  (def count (length rows))
+  (default weights (array/new-filled count 1))
+  (def rate (/ 0.1 (reduce + 0 weights)))
+  (var model [0 0 0])
+  (repeat 2000
+    (var du 0) (var dv 0) (var db 0)
+    (for i 0 count
+      (def p (/ 1 (+ 1 (math/exp (- (score model (rows i)))))))
+      (def r (* (weights i) (- p (labels i))))
+      (+= du (* r ((rows i) 0)))
+      (+= dv (* r ((rows i) 1)))
+      (+= db r))
+    (set model (mapv (fn [w g] (- w (* rate g))) model [du dv db])))
+  model)
+# %%
+(def domain (fit [#@source #@target] [#@(array/new-filled n 0) #@(array/new-filled n 1)]))
+(def beta (mapv |(math/exp (score domain $)) source))
+(def total (reduce + 0 beta))
+(pp [domain (reduce max 0 beta) (/ (* total total) (reduce + 0 (mapv * beta beta)))])
+# %%
+(def models [(fit source ys) (fit source ys beta) (fit source ys (mapv |(min 5 $) beta))])
+(defn accuracy [m rows labels]
+  (cls/accuracy (mapv |(if (pos? (score m $)) 1 0) rows) labels))
+(each model models (pp [(accuracy model target yt) (accuracy model source ys)]))
+(def p (/ (reduce + 0 yt) n))
+(pp (max p (- 1 p)))
+# %%
+(def grid (mapv |(+ -2.5 (/ $ 7)) (range 50)))
+(defn line [[u v b]] (mapv |(/ (- (+ (* u $) b)) v) grid))
+(spit "boundaries.svg" (plot/line grid [(mapv boundary grid) #@(mapv line models)]
+    :legend ["True" "Plain" "Weighted" "Clipped"] :xlabel "x1" :ylabel "x2"))
+# %%
+(def [train [X y]] (cls/fashion "fashion.bin"))
+(def classifier (cls/train train 10 10 256 0.1 (math/rng 18)))
+(def logits (la/to-nested (cls/logits classifier X)))
+(def predictions (mapv cls/argmax logits))
+# %%
+# Split each class evenly for the smaller sample. Hide labels after sampling.
+(def order (math/rng 10))
+(def classes (range 10))
+(def shuffled (reg/permutation order (length y)))
+(defn indices [j] (filterv |(= j (y $)) shuffled))
+(def src (mapcat |(take 50 (indices $)) classes))
+(defn requested [j] (if (= j 6) 40 5))
+(def tgt (mapcat |(take (requested $) (drop 50 (indices $))) classes))
+(def C (cls/normalize-counts (cls/confusion (mapv predictions src) (mapv y src) 10)))
+(def observed (mapv predictions tgt))
+(def mu (mapv (fn [j] (/ (length (filterv |(= $ j) observed)) (length tgt))) classes))
+(def estimate (la/to-array (reg/least-squares C (la/from-array mu 10 1))))
+(each j classes (pp [(cls/labels j) (/ (requested j) (length tgt)) (mu j) (estimate j)]))
+# %%
+(def correction (mapv |(math/log (/ (max 1e-6 $) 0.1)) estimate))
+(def adjusted (mapv |(cls/argmax (mapv + (logits $) correction)) tgt))
+(def actual (mapv y tgt))
+(pp {:original (cls/accuracy observed actual) :adjusted (cls/accuracy adjusted actual)})

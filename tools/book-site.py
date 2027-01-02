@@ -58,10 +58,15 @@ def language_tabs(number, bender, python):
 
 def notebook(body, number, filename):
     source = (assets / filename).read_text()
+    requires_fashion = '"fashion.bin"' in source
     cells = source.strip().split("\n# %%\n")
     root = assets.parents[1]
     with tempfile.TemporaryDirectory() as directory:
         script = Path(directory) / filename
+        if requires_fashion:
+            for item in ["fashion.bin", "FASHION-LICENSE"]:
+                (site / item).write_bytes((assets / item).read_bytes())
+            (Path(directory) / "fashion.bin").write_bytes((assets / "fashion.bin").read_bytes())
         script.write_text('\n(print "---cell---")\n'.join(cells))
         output = subprocess.check_output(
             [root / "build/bender", script], cwd=directory, text=True,
@@ -105,6 +110,12 @@ def notebook(body, number, filename):
             panel += (f'<p><a href="{filename}">Download Section {number} as a Bender program</a>. '
                       'Run the cells in order in a fresh directory. Outputs below come from the Bender build. '
                       'Random streams and timings can differ from the Python examples.</p>')
+            if requires_fashion:
+                panel += ('<p>Save <a download href="fashion.bin">fashion.bin</a> beside the program. '
+                          'This offline example uses 100 training and 100 validation images per class. '
+                          'Its scores apply only to this sample. '
+                          '<a href="https://github.com/zalandoresearch/fashion-mnist">Fashion-MNIST</a> '
+                          '© 2017 Zalando SE · <a href="FASHION-LICENSE">MIT license</a>.</p>')
         tabs = language_tabs(f"{number}-{key}-{i}", panel, match[0])
         body = body[:match.start()] + tabs + body[match.end():]
     if figures:

@@ -1,0 +1,41 @@
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+(import bender.plot :as plot)
+(each p [0.001 0.01 0.1 0.5]
+  (def tp (* 0.9 p))
+  (def fp (* 0.05 (- 1 p)))
+  (pp {:prevalence p :accuracy (+ tp (* 0.95 (- 1 p))) :recall 0.9 :precision (/ tp (+ tp fp))}))
+# %%
+(def [train [X y]] (cls/fashion "fashion.bin"))
+(def model (cls/train train 10 10 256 0.1 (math/rng 18)))
+(def logits (cls/logits model X))
+(def rows (la/to-nested logits))
+(def predictions (mapv cls/argmax rows))
+(pp (cls/accuracy predictions y))
+# %%
+(defn confidence [scores]
+  (mapv |(reduce max 0 $) (la/to-nested (dl/softmax scores))))
+(def correct (mapv = predictions y))
+(def conf (confidence logits))
+# %%
+(def [counts means acc ece] (cls/reliability conf correct 10))
+(each i (range 10)
+  (when (pos? (counts i)) (pp [i (counts i) (means i) (acc i)])))
+(pp ece)
+# %%
+# Use at least 10 observations per bin for this smaller validation set.
+(def used (filterv |(>= (counts $) 10) (range 10)))
+(def xs (mapv means used))
+(spit "reliability.svg" (plot/line xs [(mapv acc used) xs]
+    :legend ["Classifier" "Calibrated"] :xlabel "Mean confidence" :ylabel "Accuracy"))
+# %%
+(def half (/ (length y) 2))
+(def temperatures (mapv |(/ $ 100) (range 50 201)))
+(defn nll [t] (/ (reduce + 0 (cls/nll (take half rows) (take half y) t)) half))
+(def scores (mapv nll temperatures))
+(def best (temperatures (index-of (reduce min math/inf scores) scores)))
+(defn held-out [t]
+  (def scaled (la/div (la/slice logits [half (length y)]) t))
+  (last (cls/reliability (confidence scaled) (drop half correct) 10)))
+(pp {:temperature best :before (held-out 1) :after (held-out best)})

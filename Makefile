@@ -3025,6 +3025,7 @@ uninstall:
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml/linear.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/metrics.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/preprocessing.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml/regression.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml/classification.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/dl.ben' '$(DESTDIR)$(BENDER_PATH)/bender/dl/tardigrad.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/dl/layers.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/dl'

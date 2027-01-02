@@ -22,6 +22,25 @@ matrices. Both use temporary CPU arrays internally. Check the examples
 with `build/bender test/suite-regression.ben`, `make docs` and
 `python3 -B test/book-site.py build/site`.
 
+## Classification
+
+`(import bender.ml.classification :as cls)` supplies the CPU Float64
+softmax regression, confusion counts and calibration tools used in
+[Chapter 3](b2l-03.md). A batch is a matrix of flattened images and a
+vector of class IDs. `cls/train` shuffles each epoch with the supplied RNG.
+`cls/normalize-counts` normalizes true-class columns; `cls/reliability`
+reports expected calibration error with empty bins contributing zero.
+
+The Bender programs use the first 100 examples of each label from each
+official split of [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist)
+(© 2017 Zalando SE, [MIT license](https://github.com/zalandoresearch/fashion-mnist/blob/master/LICENSE)). Download
+`fashion.bin` from the section and run the program in the same directory.
+To reproduce the sample from the four official `.gz` files in `data/fashion`,
+run `python3 tools/book-fashion.py /path/to/data/fashion`. Each record
+contains the class byte followed by 784 pixels. The 1,000 training rows
+precede the 1,000 validation rows. Section 3.6 splits validation rows by
+class to leave enough shirts for its shifted distribution.
+
 ## CSV columns and device choice
 
 [Section 1.2](b2l-01.md) prepares ten houses. `bender.csv` returns a

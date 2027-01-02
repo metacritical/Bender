@@ -1,0 +1,93 @@
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+(import bender.plot :as plot)
+(defn softmax [row]
+  (def exps (mapv math/exp row))
+  (def z (reduce + 0 exps))
+  (mapv |(/ $ z) exps))
+# %%
+(def probabilities (mapv softmax [[1 2.2 0.3] [0 0 0]]))
+(pp probabilities)
+(pp (mapv |(reduce + 0 $) probabilities))
+# %%
+# dl/softmax subtracts the largest logit in each row.
+(pp (la/to-nested (dl/softmax (la/tensor [[1000 0 0]]))))
+# %%
+(defn predict [model x]
+  (mapv cls/argmax (la/to-nested (cls/logits model x))))
+# %%
+(defn accuracy [model [x y]] (cls/accuracy (predict model x) y))
+# %%
+(defn optimizer [lr] (fn [model batch] (cls/step model batch lr)))
+# %%
+(defn initial [d k] {:w (la/zeros d k) :b (la/zeros 1 k)})
+# %%
+(defn forward [model x] (dl/softmax (cls/logits model x)))
+# %%
+(def ids [0 2])
+(def examples [[0.1 0.3 0.6] [0.3 0.2 0.5]])
+(defn selected [rows targets] (mapv (fn [row j] (row j)) rows targets))
+(pp (selected examples ids))
+# %%
+(defn cross-entropy [rows targets]
+  (mapv |(- (math/log (max 1e-30 $))) (selected rows targets)))
+(pp (cross-entropy examples ids))
+# %%
+(defn loss [model [x y]]
+  (/ (reduce + 0 (cross-entropy (la/to-nested (forward model x)) y)) (length y)))
+# %%
+(def [train valid] (cls/fashion "fashion.bin"))
+(def order (math/rng 18))
+(def step (optimizer 0.1))
+(var model (initial 784 10))
+(def history @[])
+(repeat 10
+  (set model (reduce step model (cls/batches train 256 order)))
+  (array/push history (loss model valid)))
+(spit "training.svg" (plot/line (range 1 11) history :xlabel "Epoch" :ylabel "Validation loss"))
+# %%
+(defn evaluate [model data] {:loss (loss model data) :accuracy (accuracy model data)})
+# %%
+(pp (evaluate model valid))
+# %%
+(pp (evaluate model train))
+# %%
+(def [X y] valid)
+(def predicted (predict model X))
+(pp (take 10 predicted))
+# %%
+(defn caption [i] (string (cls/labels (y i)) " → " (cls/labels (predicted i))))
+(pp (mapv caption (range 10)))
+(def strip (la/hcat #@(mapv |(la/reshape (la/slice X $) 28 28) (range 4))))
+(spit "predictions.svg" (plot/heatmap (la/to-nested strip)
+                                     :title (string/join (mapv caption (range 4)) " / ")))
+# %%
+# The counts are the product of transposed predicted and true one-hot matrices.
+(def N (cls/confusion predicted y 10))
+(pp (la/sum N))
+# %%
+(def C (cls/normalize-counts N))
+(spit "confusion.svg" (plot/heatmap (la/to-nested C)
+                                   :xlabel "True class" :ylabel "Predicted class"))
+# %%
+(def mistakes (mapv (fn [i] (mapv (fn [j] (if (= i j) 0 (la/at N i j))) (range 10)))
+                    (range 10)))
+(def flat (mapcat identity mistakes))
+(def worst (cls/argmax flat))
+(pp [(cls/labels (mod worst 10)) (cls/labels (math/floor (/ worst 10))) (flat worst)])
+# %%
+(def templates (la/reshape (la/t (model :w)) 10 28 28))
+(def gallery (la/hcat #@(mapv |(la/slice templates $) (range 10))))
+(spit "templates.svg" (plot/heatmap (la/to-nested gallery) :title "Class weights in label order"))
+# %%
+(defn classifier [data] (cls/train data 10 10 256 0.1 (math/rng 18)))
+# %%
+# When training from logits, use log-sum-exp to avoid clipping tiny probabilities.
+(defn stable-loss [rows y] (cls/nll rows y))
+# %%
+(pp (stable-loss [[1000 0 0] [1000 0 0]] [0 1]))
+# %%
+(def concise (classifier train))
+(pp (evaluate concise valid))
+(assert (deep= (la/to-array (model :w)) (la/to-array (concise :w))))

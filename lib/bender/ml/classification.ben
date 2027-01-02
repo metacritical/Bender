@@ -1,0 +1,129 @@
+# CPU Float64 classification helpers. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+(import ./regression :as reg)
+
+(def labels
+  "Fashion-MNIST class names in dataset order."
+  ["T-shirt" "Trouser" "Pullover" "Dress" "Coat" "Sandal" "Shirt" "Sneaker" "Bag" "Boot"])
+
+(defn fashion
+  "Read the book's balanced Fashion-MNIST sample. Each 785-byte record
+  stores a label and 784 grayscale pixels. Return [training validation]
+  with 1000 rows each. Pixels are scaled to the unit interval."
+  [path]
+  (def raw (slurp path))
+  (assert (= (length raw) (* 2000 785)) "expected the book's fashion.bin")
+  (defn read-set [start]
+    (def ids (range start (+ start 1000)))
+    (def y (mapv |(raw (* 785 $)) ids))
+    (assert (all |(< $ 10) y))
+    (def pixels @[])
+    (each i ids
+      (def offset (inc (* 785 i)))
+      (for j 0 784 (array/push pixels (/ (raw (+ offset j)) 255))))
+    [(la/from-array pixels 1000 784) y])
+  [(read-set 0) (read-set 1000)])
+
+(defn argmax
+  "Index of the first maximum."
+  [row]
+  (assert (pos? (length row)))
+  (index-of (reduce max (- math/inf) row) row))
+
+(defn accuracy
+  "Fraction of predictions equal to the corresponding class IDs."
+  [predicted actual]
+  (assert (and (pos? (length actual)) (= (length actual) (length predicted))))
+  (/ (length (filterv identity (mapv = predicted actual))) (length actual)))
+
+(defn one-hot
+  "Convert zero-based class IDs to a dense indicator matrix."
+  [y classes]
+  (def t (la/zeros (length y) classes))
+  (for i 0 (length y)
+    (assert (and (int? (y i)) (<= 0 (y i)) (< (y i) classes)))
+    (la/set-at! t 1 i (y i)))
+  t)
+
+(defn confusion
+  "Return raw counts, with predicted classes in rows and true classes in columns."
+  [predicted actual classes]
+  (assert (= (length predicted) (length actual)))
+  (la/matmul (la/t (one-hot predicted classes)) (one-hot actual classes)))
+
+(defn normalize-counts
+  "Divide each nonempty column by its sum. Absent labels retain zero columns."
+  [counts]
+  (def [n d] (la/shape counts))
+  (def sums (la/to-array (la/matmul (la/ones 1 n) counts)))
+  (la/div counts (la/from-array (mapv |(if (zero? $) 1 $) sums) 1 d)))
+
+(defn logits
+  "Score a batch of flattened rows. Returns raw scores, before softmax."
+  [model x]
+  (la/add (la/matmul x (model :w)) (model :b)))
+
+(defn nll
+  "Per-example negative log likelihood from rows of logits, using a shifted
+  log-sum-exp. Temperature must be positive."
+  [rows y &opt temperature]
+  (default temperature 1)
+  (assert (and (pos? temperature) (= (length rows) (length y))))
+  (mapv (fn [row target]
+          (def high (reduce max (- math/inf) row))
+          (def z (reduce + 0 (mapv |(math/exp (/ (- $ high) temperature)) row)))
+          (+ (math/log z) (/ (- high (row target)) temperature))) rows y))
+
+(defn batches
+  "Partition a matrix and class vector. Supply a math RNG to shuffle.
+  Without shuffling, return views of the input matrix."
+  [[x y] size &opt rng]
+  (def n (first (la/shape x)))
+  (assert (and (= n (length y)) (int? size) (pos? size)))
+  (def ids (if rng (reg/permutation rng n) (range n)))
+  (def rows (when rng (la/to-nested x)))
+  (mapv (fn [batch]
+          [(if rng (la/tensor (mapv rows batch))
+               (la/slice x [(first batch) (inc (last batch))]))
+           (mapv y batch)]) (partition size ids)))
+
+(defn step
+  "SGD on average softmax cross-entropy. Return fresh weights and bias."
+  [model [x y] rate]
+  (def scores (logits model x))
+  (def [n classes] (la/shape scores))
+  (def delta (la/sub (dl/softmax scores) (one-hot y classes)))
+  (defn adjust [p input]
+    (la/sub p (la/mul (/ rate n) (la/matmul (la/t input) delta))))
+  {:w (adjust (model :w) x) :b (adjust (model :b) (la/ones n 1))})
+
+(defn train
+  "Train a linear classifier from zero with a reproducible sequence of
+  shuffled batches. Supply a math RNG to control the shuffle."
+  [[x y] classes epochs size rate rng]
+  (assert (and (int? epochs) (pos? epochs) (pos? rate)))
+  (var m {:w (la/zeros ((la/shape x) 1) classes) :b (la/zeros 1 classes)})
+  (repeat epochs
+    (each batch (batches [x y] size rng) (set m (step m batch rate))))
+  m)
+
+(defn reliability
+  "Bin confidence scores in [0,1] and Boolean correctness. Return counts,
+  per-bin mean confidence and accuracy, and expected calibration error."
+  [confidence correct bins]
+  (def total (length correct))
+  (assert (and (pos? total) (= total (length confidence)) (pos? bins) (int? bins)))
+  (def n (array/new-filled bins 0))
+  (def conf (array/new-filled bins 0))
+  (def acc (array/new-filled bins 0))
+  (for i 0 total
+    (def p (confidence i))
+    (assert (and (<= 0 p 1) (boolean? (correct i))))
+    (def j (min (dec bins) (math/floor (* bins p))))
+    (put n j (inc (n j)))
+    (put conf j (+ p (conf j)))
+    (when (correct i) (put acc j (inc (acc j)))))
+  (def error-sum (reduce + 0 (mapv math/abs (mapv - conf acc))))
+  (def denom (mapv |(max 1 $) n))
+  [(vec n) (mapv / conf denom) (mapv / acc denom) (/ error-sum total)])

@@ -1,0 +1,40 @@
+(import bender.ml.classification :as cls)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+# %%
+# The plot library returns an SVG string. Write it to view in a browser.
+(defn display [path svg] (spit path svg))
+# %%
+# The downloadable subset has 100 images per class per split.
+(defn fashion [] (cls/fashion "fashion.bin"))
+# %%
+(def [train valid] (fashion))
+(pp [(length (train 1)) (length (valid 1))])
+# %%
+(defn text-labels [ids] (mapv cls/labels ids))
+(pp (text-labels (range 10)))
+# %%
+(defn loader [data rng] (cls/batches data 256 rng))
+# %%
+(def rng (math/rng 8))
+(defn training [] (loader train rng))
+(defn validation [] (loader valid nil))
+# %%
+(def [X y] (first (training)))
+(def images (la/reshape X -1 1 28 28))
+(pp (la/shape (la/slice images 0)))
+# %%
+(pp [(la/shape images) (la/dtype images) (length y) (type y)])
+# %%
+(def start (os/clock :monotonic))
+(def count (reduce + 0 (mapv |(length ($ 1)) (training))))
+(pp [count (- (os/clock :monotonic) start)])
+# %%
+(defn visualize [[x ids]]
+  (def strip (la/hcat #@(mapv |(la/reshape (la/slice x $) 28 28) (range 5))))
+  (plot/heatmap (la/to-nested strip)
+                :title (string/join (text-labels (take 5 ids)) " / ")))
+# %%
+(def batch (first (validation)))
+(display "clothes.svg" (visualize batch))
+(pp (text-labels (take 5 (batch 1))))
