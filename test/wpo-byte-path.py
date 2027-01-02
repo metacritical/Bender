@@ -20,7 +20,7 @@ def check(work):
     env.update(BENDER_TOOLS=str(ROOT / "tools"), BENDER_PATH=str(ROOT / "lib"),
                BENDER_NO_PROFILE="1", BENDER_JIT="off", BENDER_NATIVE_LOOP_STRIP_LOG="1",
                BENDER_WPO_CALL_ABI="1", BENDER_WPO_GLOBAL_ARRAYS="1", BENDER_WPO_BYTE_SPANS="1",
-               BENDER_WPO_MOVE_CYCLES="1", XDG_CACHE_HOME=str(work))
+               BENDER_WPO_MOVE_CYCLES="1", BENDER_WPO_NEST="1", XDG_CACHE_HOME=str(work))
 
     def run(*argv, **flags):
         r = subprocess.run(argv, cwd=work, env={**env, **flags}, stdin=subprocess.DEVNULL,
@@ -34,6 +34,8 @@ def check(work):
     suspended = [s for s in oracle.stdout.splitlines() if s.startswith(b"suspended ")]
     assert len(suspended) == 12 and b"buffer/push-byte" in suspended[-2]
     assert suspended[7].endswith(b'<cfunction buffer/push-byte> @"abcdef"]')
+    mixed = [s for s in oracle.stdout.splitlines() if s.startswith(b"mixed ")]
+    assert len(mixed) == 14 and b"6 false true nil]" in mixed[2] and b"255 37 false 255]" in mixed[6]
     for setting in ("0", "1"):
         base = work / ("arm" + setting)
         log = run(CLI, "--aot", FIXTURE, "--native", "--no-jit", "--no-auto-pgo",
@@ -49,7 +51,7 @@ def check(work):
         header = str(min(map(int, headers))).encode()
         names = (generated / "native-executors.txt").read_bytes()
         inspectors = []
-        for fn in (b"inspect-arm", b"inspect-result"):
+        for fn in (b"inspect-arm", b"inspect-result", b"inspect-nest"):
             num = re.search(rb"^(\d+) " + fn + rb"$", names, re.M)[1]
             start = min(map(int, re.findall(rb"loop-strip " + fn + rb" (\d+)\.\.\d+ admitted",
                                            log.stderr + log.stdout)))

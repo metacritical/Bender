@@ -593,7 +593,7 @@
 # bytecode users, but debug/stack reads every slot. Keep the last write
 # for such slots, including any reuse for other values on another arm.
 # AI-authored by OpenAI GPT-6.3 Astra.
-(defn- call-scratch [cx p]
+(defn- joined-slots [p]
   (def scratch @{})
   (defn note [st]
     (each-key st (fn [slot] (if (= :dead (st slot)) (put scratch slot true)))))
@@ -603,6 +603,9 @@
     (each-key (pass :before) (fn [pc] (note ((pass :before) pc)))))
   (visit (p :a))
   (visit (p :b))
+  scratch)
+
+(defn- call-scratch [cx p]
   # A buffer is read from its original frame cell throughout the strip.
   # Keep buffer appends and private array loops in separate strips.
   (var i 0)
@@ -610,7 +613,7 @@
     (check (nil? ((cx :priv-bufs) ((p :written) i))) :append-buffer-write)
     (++ i))
   (check (or (empty? (cx :priv-bufs)) (empty? (cx :priv-arrs))) :append-array-loop)
-  (put p :append-scratch scratch))
+  (put p :append-scratch (joined-slots p)))
 
 (defn finish
   "Plan fields: :calls-cx, the receivers the handles provide, site polls."
@@ -639,5 +642,13 @@
       (if (cx :any)
         (do (put p :calls true) (put p :call1 true) (put p :site-polls polls)
             (if (cx :priv-chunk) (put p :priv-chunk (cx :priv-chunk)))))))
+  # A nested loop's test may reuse a numeric slot for a boolean. Even
+  # without a private call, the last value is visible through debug/stack.
+  # Only ordinary scalar writes to locals occur in these nests.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (when (and (p :inner) (not (or (p :calls-cx) (p :dyn) (p :records) (p :fmas)))
+             (all (fn [k] (or (= k :arr) (= k :seq))) (values (p :receivers))))
+    (def joined (joined-slots p))
+    (unless (empty? joined) (put p :append-scratch joined)))
   p)
 

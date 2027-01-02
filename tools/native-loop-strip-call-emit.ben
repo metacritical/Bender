@@ -168,7 +168,7 @@
   (if slots
     (do
       (def cx (p :calls-cx))
-      (def site ((cx :sites) pc))
+      (def site (if cx ((cx :sites) pc)))
       (var q (if site (site :start) pc))
       (while (<= q pc)
         (def row ((p :rows) q))
@@ -178,7 +178,7 @@
             (def t ((((p :a) :after) q) dst))
             (def value
               (cond
-                ((cx :load) q) (hv ((cx :load) q))
+                (if cx ((cx :load) q)) (hv ((cx :load) q))
                 (= t :num) (string "bender_wrap_number(" (local dst t) ")")
                 (= t :bool) (string "bender_wrap_boolean(" (local dst t) ")")
                 (not= t :dead) (ref-local dst)

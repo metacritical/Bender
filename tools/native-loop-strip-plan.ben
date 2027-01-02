@@ -138,10 +138,10 @@
 # AI-authored: slot liveness over the whole definition (live-in per pc), for
 # joins of a slot whose types differ on the incoming paths. When the slot is
 # dead at the join (every path redefines it before any read, inside or after
-# the region) its state becomes :dead: it is never read in that state, and
-# exits do not publish it (the VM never reads the frame slot before writing
-# it, so its stale value is unobservable). A live conflicting join is still
-# refused (:type-join).
+# the region) its state becomes :dead: no bytecode reads it in that state.
+# debug/stack can still read the slot. Ordinary scalar nests and private
+# buffer/array calls save the last write separately in native-loop-strip-call.
+# A live conflicting join is still refused (:type-join).
 (defn- live-in [rows]
   # Written without gensym-producing macros (loaded for every strip).
   (def n (length rows))

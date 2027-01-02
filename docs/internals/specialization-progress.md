@@ -49,6 +49,17 @@ fallback; this test makes no claim about machine-code entry. Grouped
 dependent reversals and adjacent products remain disabled. The test
 records no timings. AI-authored by OpenAI GPT-6.3 Astra.
 
+## Debugger-visible numeric and boolean joins
+
+In an ordinary scalar loop nest, an inner comparison can reuse the
+slot that held an outer numeric literal. No subsequent instruction need
+read that slot before overwriting it, but a suspended fiber exposes it
+to `debug/stack`. The unboxed strip now preserves the last value on
+either arm, seeding from the original frame for zero trips. The linked
+`make CC=clang NATIVE_EXECUTORS=1 test-wpo-byte-path` check on ARM64
+includes the two types, zero visits, arrays and buffers, suspension,
+collection and resume. AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Experimental integer children of recursive calls
 
 `BENDER_WPO_RECURSIVE_I32=1` asks the ARM64 Clang C emitter to run pure
