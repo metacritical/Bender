@@ -112,7 +112,12 @@
 # owns its old ID, let the event loop reap it before retrying the restart.
 # The channel-gated watchdog in suite-lane-stop-straggler.sh separately
 # requires the refusal before release; any other startup error fails here.
-(ev/with-deadline 30
+# Keep the same 640k workload and stop bound. Emulated ARM workers
+# can still be draining after the native restart deadline.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :as runner)
+(def emulated (runner/arm-qemu-settings (os/which) (os/arch) (os/getenv "SUBRUN" "") nil))
+(ev/with-deadline (if emulated 180 30)
   (while (zero? (proc/lanes))
     (def [ok result] (protect (proc/lanes-start 2)))
     (unless ok

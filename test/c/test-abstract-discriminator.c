@@ -52,8 +52,9 @@ static int dirty_slot_birth(size_t payload) {
     void *first = bender_abstract(&probe_type, payload);
     check_plain(first, &probe_type, payload);
     BenderSlabPage *page = bender_slab_page_for(bender_abstract_head(first));
-    BenderSlabState *ss = bender_vm.slab_state;
-    if (!page || !BENDER_SLAB_IN_ARENA(ss, page) ||
+    /* page_for validates both arena and directory-backed pages. ILP32
+     * has only the latter. AI-authored by OpenAI GPT-6.3 Astra. */
+    if (!page || cls < 0 || page->class_index != cls ||
             (size_t) page->bump + bender_slab_classes[cls] > BENDER_SLAB_USABLE) return 0;
     BenderAbstractHead *next = (void *)((char *) BENDER_SLAB_SLOTS(page) + page->bump);
     BENDER_SLAB_UNPOISON(next, bender_slab_classes[cls]);
@@ -147,7 +148,7 @@ int main(void) {
     check_plain(bender_unwrap_abstract(tv), &bender_tvec_type,
                 bender_abstract_head(bender_unwrap_abstract(tv))->size);
     forged_record();
-    if (arena && !strcmp(arena, "1")) assert(dirty_hits > 0);
+    assert(dirty_hits > 0);
     printf("abstract discriminator: %d checks, %d dirty-slot births, ctl_init=%s arena=%s\n",
            checks, dirty_hits, ctl ? ctl : "default", arena ? arena : "default");
     bender_collect();
