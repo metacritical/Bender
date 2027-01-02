@@ -2,35 +2,35 @@
 
 <img src="assets/bender.png" alt="Bender Bending Rodríguez" width="168" align="right">
 
-**Rust for breakfast. Tensors for lunch.**
+**Bender** is a [Clojure dialect](docs/getting-started.md) for
+**high-performance applications, games, and machine learning**. Try a
+game mechanic in the interactive prompt (REPL), test it against an
+executable specification, and compile the same code into a standalone
+application.
 
-Bender is a [Clojure dialect](docs/getting-started.md) that began as a fork of Janet. On an Apple
-M2 Pro it beat Rust on [five of five comparable main inputs](docs/benchmarks.md#main-inputs).
-Explore an idea in the REPL, check it against an executable specification,
-or [train a model](docs/ml-tutorials.md) with the bundled tensor kernels
-and automatic differentiation. Compile the same `.ben` file to a
-standalone program.
+Bender aims for [the speed of Rust](#benchmarks) with the readability
+of Lisp. You can write functions without type declarations and share
+data without annotating lifetimes. Garbage collection and runtime checks
+provide memory safety for ordinary Bender code, with no borrow checker.
 
-The Bender compiler packs the REPL, bytecode VM, core image and runtime
-into one executable. See [how to measure it](docs/building.md#what-the-compiler-binary-contains)
-and [three compilation routes](#compiler-architecture).
+Use Bender to run simulations, process large datasets, or train neural
+networks with built-in tensor operations and automatic differentiation.
+You can also [embed Bender in a C application](docs/building.md#embedding)
+or use it for scripting.
 
-> Lisp readability. C-like performance. Spec-driven correctness. Garbage-collected memory safety.
+**Website:** [selfdotsend.com/Bender](https://selfdotsend.com/Bender/)
 
-[Documentation](https://selfdotsend.com/Bender/) ·
 [Getting started](docs/getting-started.md) ·
 [Ways of the Bender](docs/ways-of-the-bender.md) ·
 [ML tutorials](docs/ml-tutorials.md) ·
 [Cheat sheet](docs/bender-cheatsheet.md) ([PDF](docs/bender-cheatsheet.pdf)) ·
-[Compiler](docs/compiler.md) · [Architecture](docs/architecture.md#how-an-application-reaches-machine-code) ·
-[Benchmarks](docs/benchmarks.md)
+[Benchmarks](#benchmarks) · [Downloads](#downloads)
 
-[Latest stable release](https://github.com/metacritical/Bender/releases/latest) ·
-[All releases and previews](https://github.com/metacritical/Bender/releases)
+## A first look
 
-<!-- release-packages -->
-**[Bender v1.0.0](https://github.com/metacritical/Bender/releases/tag/v1.0.0)** · [macOS Apple silicon](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-arm64.tar.gz) ([SHA-256](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-arm64.tar.gz.sha256)) · [macOS Intel](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-x86_64.tar.gz) ([SHA-256](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-x86_64.tar.gz.sha256))
-<!-- /release-packages -->
+Suppose a game awards points only for positive scores. Read the
+[scoring rule](examples/quickstart/scores.ben) from top to bottom:
+take the scores, keep the positive ones, then add them up.
 
 ```clojure
 (defn total-score [{:keys [scores]}]
@@ -41,10 +41,18 @@ and [three compilation routes](#compiler-architecture).
 (print (total-score {:scores [3 -1 9 4]}))  ; 16
 ```
 
-Bender infers representations from the program and checks assumptions at
-runtime. You can write ordinary functions like [this one](examples/quickstart/scores.ben)
-without type declarations. The [design philosophy](docs/design-principles.md)
-sets the performance goal; the measurements below show where the compiler stands.
+`{:keys [scores]}` extracts the scores from the player's data. The `->>`
+macro passes each result to the next operation. Here `3 + 9 + 4` gives `16`.
+
+## Downloads
+
+[Latest stable release](https://github.com/metacritical/Bender/releases/latest) ·
+[All releases and previews](https://github.com/metacritical/Bender/releases) ·
+[Installation guide](docs/building.md)
+
+<!-- release-packages -->
+**[Bender v1.0.0](https://github.com/metacritical/Bender/releases/tag/v1.0.0)** · [macOS Apple silicon](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-arm64.tar.gz) ([SHA-256](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-arm64.tar.gz.sha256)) · [macOS Intel](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-x86_64.tar.gz) ([SHA-256](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-x86_64.tar.gz.sha256))
+<!-- /release-packages -->
 
 ## Build and run
 
@@ -210,8 +218,19 @@ is an experimental build of the compiler itself. For a C host, see
 
 ## Compiler architecture
 
+> Lisp readability. C-like performance. Spec-driven correctness. Garbage-collected memory safety.
+
+The [compiler](docs/compiler.md) packages the REPL, bytecode VM, core image
+and runtime in [one executable](docs/building.md#what-the-compiler-binary-contains).
 The installation also supplies Bender modules, headers and runtime archives.
 Clang, LLD and the experimental libtcc driver are separate.
+
+For ordinary Bender values, garbage collection prevents use-after-free
+and double-free errors. Rust checks ownership and borrowing at compile
+time. Bender relies on the runtime and does not provide Rust's compile-time
+data-race guarantees. Unsafe operations and foreign code require separate
+care. See the [design principles](docs/design-principles.md) and
+[runtime architecture](docs/architecture.md#how-an-application-reaches-machine-code).
 
 Bender can generate C or encode ARM64 instructions itself. The third
 route uses **libtcc** to compile generated C and link the application.
@@ -269,9 +288,7 @@ make NATIVE_EXECUTORS=1 test-bender-doc
 make NATIVE_EXECUTORS=1 docs
 ```
 
-See [Contributing](CONTRIBUTING.md) for project practices. Ordinary Bender
-values are garbage-collected; explicit unsafe operations and foreign code
-have their own safety requirements.
+See [Contributing](CONTRIBUTING.md) for project practices.
 
 ## Origins and license
 
