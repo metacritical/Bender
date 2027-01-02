@@ -249,6 +249,15 @@ binary64 products and additions still execute. The [proof and test
 commands](internals/specialization-progress.md#exact-polynomial-divisors)
 describe the bounds and fallback. This experiment is disabled by default.
 
+On ARM64 Clang, with differences enabled, `BENDER_WPO_FOLD_PAIRS=1`
+computes adjacent products before adding them in order.
+`BENDER_WPO_FOLD_ROWS=1` instead places two independent output rows
+in vector lanes when the compiler can prove the complete loop shape
+and the runtime can reserve both rows. The switches can be combined:
+the product path then handles eligible single rows. Both are opt-in.
+See [independent rows](internals/specialization-progress.md#independent-output-rows)
+for the required bounds, interrupt checks and replay tests.
+
 Low-level `--aot --native` can execute the application during a build by
 replaying cached training inputs. To skip automatic training and collection,
 use `--no-auto-pgo` and leave `BENDER_AUTO_PGO` unset. `--aot --release`

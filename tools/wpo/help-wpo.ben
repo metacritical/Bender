@@ -35,6 +35,7 @@
    ["BENDER_WPO_ORDERED_FOLDS" "0" "Disable production unrolling of numeric kernel products in ordered array sums."]
    ["BENDER_WPO_FOLD_DIFFERENCES" "1" "Use exact first and second differences for bounded polynomial divisors in ordered folds."]
    ["BENDER_WPO_FOLD_PAIRS" "1" "Pair independent products under FOLD_DIFFERENCES on ARM64 Clang, keeping serial additions."]
+   ["BENDER_WPO_FOLD_ROWS" "1" "Pair independent output rows under FOLD_DIFFERENCES on ARM64 Clang, preserving each sum's order."]
    ["BENDER_WPO_DIRECT" "0" "Disable guarded direct closure calls. This does not select the AOT backend."]
    ["BENDER_WPO_F64_FLOW" "1" "Propagate double values through eligible typed-vector operations."]
    ["BENDER_WPO_GLOBAL_ARRAYS" "0" "Disable production shared array proofs and guarded byte loop paths."]

@@ -860,6 +860,58 @@ but only 9/18 and 0/18 over Rust. All 114 fresh processes passed output
 checks, including the six warmups. This comparison includes startup and
 exit, uses one worker, and disables JIT and PGO. Peak one-minute load
 reached 7.06. A lower main-input median alone does not establish parity.
+The same revision passed 189,382 checks with zero skips across 528
+suite logs and 48 examples. These results cover scalar differences only.
+
+### Independent output rows
+
+`tools/wpo/fold-rows.ben` places successive rows of a counted loop
+in separate ARM64 vector lanes. Each lane visits columns from left to
+right, with a binary64 division, multiplication and addition for every
+term. Both lanes load the same input element. The existing proof of
+exact polynomial divisors applies to each row independently. This
+experiment and its tests are AI-authored by OpenAI GPT-6.3 Astra under
+Pankaj Doharey's direction.
+
+The outer loop must copy its row index, start the sum and column at
+zero, store the result once into a bounded array and advance by one.
+Both loops must use the same bound `n`. The planner checks all twelve
+slot roles, the inner call and scratch layout, loop transfers, integer
+facts and bounds. Entry requires two rows left, column zero,
+`16 <= n <= 32768`, disjoint input and output storage over the accessed
+prefixes, a prechecked numeric input and FPCR zero. Both the generated
+unit and runtime must permit immediate array writes without barriers.
+Telemetry, retirement census and commit probes exclude the shortcut.
+
+The first row costs `3*n + 1` polls including its outer latch. The
+second prefix costs `3*(n-1)`. Reserve `6*n` polls plus outstanding
+work, including room for the two calls in the last scalar iteration.
+Check the live interrupt flag after at most 64 column pairs (384
+original polls), including a final check before publication. On
+refusal, restore FPSR and continue with the original reservation and
+untouched rows. On acceptance, finish and store the first row, charge
+`6*n - 2`, and enter the last ordinary iteration of the second row.
+Its two calls reconstruct the temporaries; the normal latches handle
+the remaining polls and any suspension. A single row or insufficient
+room still permits the ordinary ordered fold.
+
+Use a clean native ARM64 Clang build with Python 3, then run:
+
+```sh
+build/bender --no-jit test/suite-wpo-fold-rows.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-fold-rows
+BENDER_WPO_FOLD_DIFFERENCES=1 BENDER_WPO_FOLD_ROWS=1 build/bender build bench/benchmarksgame/spectralnorm.ben --production --backend c --no-pgo --no-jit --no-incremental -o build/norm-rows
+build/norm-rows 100
+```
+
+Expect `1.274219991`. The linked test compares the generated loops
+with the original ordered strips, including every budget across three
+rows, successive pairs, transient and persistent interrupts, overlap,
+exception flags, PC, frame slots and remaining quantum. It compares
+suspended application output with the interpreter, checks the assembly
+for vector arithmetic without contraction, and checks commit-probe
+exclusion in the preprocessed unit. `-DBENDER_FOLD_SCALAR` disables
+both vector paths. `--no-wpo` disables all three experiments.
 
 ## First-match threshold searches
 
