@@ -7,6 +7,10 @@
 (assert (= ["-lm" "-lpthread" "-ldl" "-latomic"] (cg/libraries :linux :arm)))
 (assert (= ["-lm" "-lpthread" "-ldl"] (cg/libraries :linux :aarch64)))
 (assert (= ["-lm" "-lpthread" "-ldl"] (cg/libraries :macos :arm)))
+(assert (= ["-lm" "-lpthread" "-ldl"] (cg/libraries :linux :s390x)))
+(assert (= ["-lm" "-lpthread" "-ldl"] (cg/libraries :linux :aarch64 "-lucontext")))
+(each arch [:s390 :s390x]
+  (assert (= ["-lm" "-lpthread" "-ldl" "-lucontext"] (cg/libraries :linux arch " -lucontext "))))
 
 (def cmd "/usr/bin/qemu-arm-static  -L /arm")
 (assert (= "/arm" ((arm-qemu-settings :linux :arm cmd nil) :prefix)))

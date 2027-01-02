@@ -57,6 +57,14 @@ cross-compiling. Both the plain and native AOT link commands include
 `-latomic` for the runtime's 64-bit counters. Install the target's
 libatomic development files. No custom `--ldflags` are needed.
 
+On Linux s390 and s390x, when the system C library lacks `ucontext`,
+install the target's libucontext development package and export
+`BENDER_UCONTEXT_LIBS=-lucontext` for both `make` and `bender build`.
+Plain and native images place the library after the runtime archive.
+The split-object driver accepts this suffix, including for PGO links.
+Leave the variable unset on systems that provide these functions in libc.
+<!-- Linker note AI-authored by OpenAI GPT-6.3 Astra. -->
+
 On Windows the CLI recognizes both separators in the path to
 `bender.exe`. It looks for `tools` beside a repository executable or
 above `build`, and for `lib/bender/tools` above `bin` in an installed

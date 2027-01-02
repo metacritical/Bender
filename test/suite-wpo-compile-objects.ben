@@ -74,6 +74,14 @@
                [#@prefix "stage dir/launcher.o" "stage dir/native.o" archive
                 "-lm" "-lpthread" "-latomic" "-o" "stage dir/image"])
         "Linux ARM runtime dependency stays in the link task")
+# The runtime archive needs libucontext on musl s390x, including the
+# staged PGO link. AI-authored by OpenAI GPT-6.3 Astra.
+(def s390-plan (objects/plan [#@prefix launcher native-source archive "-lm" "-lpthread"
+                              "-lucontext" "-DBENDER_AOT_TRAINED=1" "-o" (string target ".pgo-tmp")] stage))
+(assert (deep= (get-in s390-plan [:tasks 2 :argv])
+               [#@prefix "stage dir/launcher.o" "stage dir/native.o" archive
+                "-lm" "-lpthread" "-lucontext" "-DBENDER_AOT_TRAINED=1" "-o" "stage dir/image"])
+        "Linux s390 runtime dependency stays in the link task")
 (each [why argv]
       [["non-indexed" {:argv stock}]
        ["non-string" (replace-arg stock 0 :cc)]
@@ -93,6 +101,9 @@
        ["arbitrary static library" (replace-arg stock archive-index archive "/foreign/extra.a")]
        ["arbitrary linker flags" (replace-arg stock archive-index archive "-Wl,--as-needed")]
        ["misplaced libatomic" (replace-arg stock archive-index archive "-latomic")]
+       ["misplaced libucontext" (replace-arg stock archive-index archive "-lucontext")]
+       ["libucontext after frameworks" (replace-arg pgo (- (length pgo) 3)
+                                                    "-lucontext" "-DBENDER_AOT_TRAINED=1")]
        ["libatomic after frameworks" (replace-arg pgo (- (length pgo) 3)
                                                   "-latomic" "-DBENDER_AOT_TRAINED=1")]
        ["solo framework" (replace-arg stock archive-index archive "-framework" "IOSurface")]
@@ -145,6 +156,9 @@ exec "$BENDER_OBJECT_TEST_CC" "$@"
     (def real-stage (string root "/objects"))
     (os/mkdir real-stage)
     (def argv (array/slice (string/split "\x00" (slurp record)) 0 -2))
+    (when (and (= :linux (os/which)) (has-value? [:s390 :s390x] (os/arch))
+               (= "-lucontext" (os/getenv "BENDER_UCONTEXT_LIBS")))
+      (assert (= "-lucontext" (get argv (- (length argv) 3))) "s390 AOT forwards the runtime library"))
     (def plan (objects/plan argv real-stage))
     (assert plan "the recorded stock command is supported")
     (when plan

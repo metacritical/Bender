@@ -7308,10 +7308,10 @@
   (when (or pgo pgo-auto) (set native-telemetry true))
   (when release (set native-telemetry false))
   (def telemetry-flags (if native-telemetry [] ["-DBENDER_NATIVE_TELEMETRY=0"]))
-  # Match both runtime archives' 64-bit counters on ARM EABI Linux.
-  # AI-authored by OpenAI GPT-6.3 Astra.
-  (def runtime-libs (if (and (= :linux (os/which)) (= :arm (os/arch)))
-                      ["-lm" "-lpthread" "-latomic"] ["-lm" "-lpthread"]))
+  # Match the runtime archives' dependencies. AI-authored by OpenAI GPT-6.3 Astra.
+  (def runtime-arch (when (= :linux (os/which)) (os/arch)))
+  (def runtime-libs ["-lm" "-lpthread" #@(cond (= runtime-arch :arm) ["-latomic"]
+    (has-value? [:s390 :s390x] runtime-arch) (aot-words (os/getenv "BENDER_UCONTEXT_LIBS")) [])])
   (def sizelink (if size-opt (case (os/which)
                                     :macos ["-Wl,-dead_strip"]
                                     :linux ["-Wl,--gc-sections"]
