@@ -8,6 +8,69 @@ include guarded byte paths, temporary keys and [captured numeric calls](#guarded
 Retained integer arrays and the additional bounds proofs remain opt-in.
 The PEG and long-string hash changes also run in ordinary interpreter builds.
 
+## Measurement checkpoint: a319892a9
+
+The clean Apple M2 Pro build passed 189,345 checks in 504 reports with
+zero skips (527 suite logs and 48 examples). To reproduce, use the
+[native build and regression commands](#poll-bounded-loop-optimizations-after-cac965a0c)
+and `make CC=clang NATIVE_EXECUTORS=1 test-wpo-retain-i32 test-io-batches
+test-install-aot`. The linked reversal test compared 344,115 cases in
+each mode. It took the packed path 1,816 times and zero times with the
+scalar control. The retained caller and smaller image registry are
+opt-in. The production reverse-complement binary contains the two-byte
+search and four-register `TBX` translation; both Bender builds include
+the regular-file read change.
+
+These AI-authored measurements by OpenAI GPT-6.3 Astra under Pankaj
+Doharey's direction use one worker, Apple Clang 21 and Rust 1.100.1.
+Each cell gives main / held-out median milliseconds for fresh processes,
+including startup, I/O and exit. Each program had an isolated cache and
+one main-input training run. Six accepted feedback. Both Bender builds
+used `--production --backend c --shared-pgo --no-jit --no-incremental`.
+The control disabled the eight compiler passes listed below. Each
+configuration ran once to warm up and ten times in balanced order per
+input. All 990 output checksums matched. The timings stand separately
+from earlier revisions and the [historical comparisons](../benchmarks.md).
+
+| Program | Input | Control | Bender | Rust | Clang -O2 | Clang -O3 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| FASTA | 700000 / 360001 | 131.116 / 74.032 | 67.697 / 41.951 | 103.743 / 56.746¹ | 89.664 / 49.378 | 90.205 / 49.324 |
+| Binary trees | 16 / 15 | 172.961 / 92.824 | 174.813 / 93.485 | 293.792 / 129.276 | 256.281 / 113.229 | 254.161 / 112.001 |
+| Mandelbrot | 1600 / 1200 | 189.923 / 114.050 | 117.424 / 73.631 | 178.423 / 103.816 | 181.525 / 105.952 | 181.785 / 106.096 |
+| Reverse complement | FASTA 400000 / 240001 | 40.369 / 30.832 | 22.591 / 18.809 | 17.894 / 14.343 | 153.105 / 94.463 | 152.000 / 94.766 |
+| k-nucleotide | FASTA 400000 / 240001 | 592.156 / 390.346 | 503.116 / 338.586 | 244.751 / 157.354¹ | 219.084 / 137.398¹ | 219.048 / 137.039¹ |
+| regex-redux | FASTA 400000 / 240001 | 61.930 / 44.233 | 59.965 / 44.539 | 326.115 / 199.353¹ | 1451.773 / 872.141¹ | 1451.289 / 870.536¹ |
+| N-body | 5000000 / 3000000 | 272.314 / 168.015 | 204.953 / 128.632 | 211.345 / 130.392 | 260.750 / 159.798 | 260.717 / 159.772 |
+| Spectral norm | 5500 / 3600 | 1260.725 / 550.038 | 1212.826 / 529.708 | 1196.701 / 514.203 | 1200.991 / 521.206 | 1202.697 / 520.592 |
+| Fannkuch | 10 / 9 | 404.338 / 50.322 | 405.859 / 49.810 | 193.557 / 24.631¹ | 183.241 / 24.131 | 182.934 / 24.737 |
+
+¹ Algorithm variants excluded at both sizes. Clang `-O3` is a separate
+control. Bender led on three of five comparable Rust programs and five
+of seven Clang `-O2` programs at each size. Geometric mean times fell
+13.44% / 7.33% against Rust and 29.52% / 22.77% against Clang `-O2`.
+Against the nine Bender controls they fell 21.91% / 19.42%. The control
+sets `BENDER_WPO_` followed by each of `PRIVATE_UNROLL`, `ORDERED_FOLDS`,
+`PRIVATE_SQUARES`, `BYTE_SPANS`, `MOVE_CYCLES`, `STATE_FIRST_MATCH`,
+`PRIVATE_PAIRS` and `SLICE_BATCH` to `0`.
+
+**Independent comparison with alternative Rust programs.** The original
+implementations ran again alongside the alternatives and Bender. All
+312 launches passed, including warmups. The final column counts paired
+wins against the alternatives over twelve rounds at each size. The
+regex engines still differ.
+
+| Program | Bender | Original Rust | Alternative Rust | Wins |
+| --- | ---: | ---: | ---: | ---: |
+| FASTA | 67.063 / 41.446 | 103.050 / 56.823 | 94.476 / 51.205 | 12 / 12 |
+| k-nucleotide | 510.519 / 334.878 | 247.147 / 157.565 | 660.812 / 404.992 | 12 / 12 |
+| regex-redux | 59.275 / 43.566 | 323.237 / 198.952 | 68.328 / 44.997 | 12 / 11 |
+| Fannkuch | 405.319 / 49.370 | 193.326 / 23.773 | 162.329 / 21.240 | 0 / 0 |
+
+Remaining gaps: measure startup and byte copying in reverse complement,
+test exact denominator recurrences in spectral norm and reduce repeated
+array conversions and scheduler checks in Fannkuch. Each change needs
+independent controls and exact recovery tests before adoption.
+
 ## Measurement checkpoint: 22ec26523
 
 The [short PEG scanner](peg-scan.md) passed 1,536 differential checks.
