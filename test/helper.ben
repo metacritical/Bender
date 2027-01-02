@@ -98,13 +98,19 @@
   (set start-time (os/clock))
   (eprint "Starting suite " suite-name "..."))
 
+(defn s390x-qemu? [platform arch runner]
+  # binfmt has no SUBRUN command. Require the emulation job's explicit
+  # marker as well as the target. AI-authored by OpenAI GPT-6.3 Astra.
+  (and (= :linux platform) (= :s390x arch) (= "s390x" runner)))
+
 (defn below-pgo-floor-env [env]
-  "Give a below-threshold test room for ARM emulation overhead. Keep
+  "Give a below-threshold test room for QEMU overhead. Keep
    native tests on the default 50 ms rule, independent of shell overrides."
   # Do not use this for positive wall-time tests or change the call floor.
   # AI-authored by OpenAI GPT-6.3 Astra.
   (def child (merge @{} env))
-  (put child "BENDER_AUTO_PGO_MIN_MS" (when arm-qemu "60000"))
+  (def emulated (or arm-qemu (s390x-qemu? (os/which) (os/arch) (env "BENDER_TEST_QEMU"))))
+  (put child "BENDER_AUTO_PGO_MIN_MS" (when emulated "60000"))
   child)
 
 (defn rmrf

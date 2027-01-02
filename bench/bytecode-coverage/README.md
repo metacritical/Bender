@@ -120,7 +120,11 @@ make CC=clang NATIVE_EXECUTORS=1 bench-bytecode-transactions ARGS="--out $HOME/b
 The AI-authored runner (OpenAI GPT-6.3 Astra) records the original
 bytecode and optimized SBCL assembly before building each set. It checks
 the actual linked arithmetic or retained helper in LLDB, outside the
-timing runs. The generated C builds use production WPO with PGO, JIT and
+timing runs. When Clang duplicates FASTA's arithmetic, the probe sets
+breakpoints at every matching instruction in the selected function.
+`linked.candidates` records those offsets; `linked.offsets` records the
+observed stop for each operation. A missing or unconfirmed stop aborts
+the run. The generated C builds use production WPO with PGO, JIT and
 incremental reuse off. It verifies forced recovery at small sizes and
 checks every full process against reference output, including warmups.
 Each order runs once per input (six for FASTA and 24 for Fannkuch); compare `median_ms` within
