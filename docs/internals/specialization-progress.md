@@ -8,6 +8,28 @@ include guarded byte paths, temporary keys and [captured numeric calls](#guarded
 Retained integer arrays and the additional bounds proofs remain opt-in.
 The PEG and long-string hash changes also run in ordinary interpreter builds.
 
+## Combined application check
+
+On native ARM64 Linux or macOS with Python 3 and Clang, run the following
+from a clean checkout. The macOS test needs `otool`, a linker supporting
+delayed framework initialization and an ordinary non-ANE runtime.
+
+```sh
+make clean
+make -j6 CC=clang NATIVE_EXECUTORS=1 build/bender build/libbender.a build/libbender-vm.a build/bender.h
+build/bender -v
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-combined
+```
+
+The [AI-authored integration check](../../test/wpo-combined.py) requests
+the same twelve passes for each application. It checks emitted code and
+compares standard output with the VM under ordinary execution, a one-poll
+timeslice, forced deoptimization and heap/GC verification. It covers both
+backend selectors and `--no-wpo`. Selecting `direct` permits C and VM
+fallback; this test makes no claim about machine-code entry. Grouped
+dependent reversals and adjacent products remain disabled. The test
+records no timings. AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Measurement checkpoint: a319892a9
 
 The clean Apple M2 Pro build passed 189,345 checks in 504 reports with
