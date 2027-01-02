@@ -15,10 +15,9 @@
 # collector runs on the main VM and, in a second child, on a worker lane.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-inbox-wakeup-" (os/getpid)))
-(os/mkdir tmp-iso)
-
-(def script (string (string tmp-iso "/bender-p2-inbox-wakeup-") (os/getpid) ".ben"))
+(import ./gc-child :as child)
+(def tmp-iso (child/scratch "inbox-wakeup"))
+(def script (string tmp-iso "/driver.ben"))
 (spit script ```
 (def actors 2000)
 (def worker? (= "worker" (os/getenv "WAKEUP_COLLECTOR")))
@@ -54,15 +53,9 @@
 (print (string/join (map |(string/format "%.6f" $) worsts) " "))
 (proc/lanes-stop)
 ```)
-(def outf (string script ".out"))
 (defn run-child [env]
-  (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 " env
-                                 " perl -e 'alarm 120; exec @ARGV' "
-                                 (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-  (def text (string/trim (slurp outf)))
-  (os/rm outf)
-  [code (map scan-number (string/split " " text)) text])
+  (def [code text] (child/lane tmp-iso 120 [script] env))
+  [code (if (zero? code) (map scan-number (string/split " " text)) []) text])
 # A lost wakeup shows as a ~50 ms worst case in every round on the main VM
 # (its root-fiber poll bound) and as a much longer one on a worker lane
 # (no bound); a delivered one is a few ms. A round under load can still be
@@ -82,8 +75,6 @@
           (string where ": no fan-out message waits for an unrelated wakeup: worst send->recv per round "
                   (string/join (map |(string/format "%.1fms" (* 1000 $)) worsts) " ")
                   " (" tries " tries)")))
-(check "main-VM collector" "")
-(check "worker-lane collector" "WAKEUP_COLLECTOR=worker")
-(os/rm script)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
+(check "main-VM collector" {"WAKEUP_COLLECTOR" "main"})
+(check "worker-lane collector" {"WAKEUP_COLLECTOR" "worker"})
 (end-suite)

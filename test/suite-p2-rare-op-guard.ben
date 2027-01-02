@@ -15,10 +15,9 @@
 # procs, deliver a cross-lane message and stop cleanly.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-p2-rare-op-guard-" (os/getpid)))
-(os/mkdir tmp-iso)
-
-(def script (string (string tmp-iso "/bender-p2-rare-op-guard-") (os/getpid) ".ben"))
+(import ./gc-child :as child)
+(def tmp-iso (child/scratch "rare-op-guard"))
+(def script (string tmp-iso "/driver.ben"))
 (spit script ```
 (proc/lanes-start 2)
 (def seen (ev/thread-chan 16))
@@ -53,16 +52,9 @@
 (proc/lanes-stop)
 (print "stopped")
 ```)
-(def outf (string script ".out"))
-(def code (os/execute ["/bin/sh" "-c"
-                       (string "env -u BENDER_LANES BENDER_NO_PROFILE=1 "
-                               "perl -e 'alarm 30; exec @ARGV' "
-                               (dyn :executable) " " script " > " outf " 2>/dev/null")] :p))
-(def lines (string/split "\n" (string/trim (slurp outf))))
-(os/rm script)
-(os/rm outf)
+(def [code text] (child/lane tmp-iso 30 [script]))
+(def lines (string/split "\n" (string/replace-all "\r\n" "\n" text)))
 (assert (= 0 code) (string "child survives bad rare ops and exits cleanly (exit " code ", output " (string/join lines " | ") ")"))
 (assert (= "1,2 2 2" (get lines 0)) (string "both lanes keep building procs and delivering (" (get lines 0) ")"))
 (assert (= "stopped" (get lines 1)) "lanes-stop returned")
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)
