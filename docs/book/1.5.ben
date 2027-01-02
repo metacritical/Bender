@@ -1,0 +1,50 @@
+(import bender.math.linalg :as la)
+(import bender.dl.tardigrad :as tg)
+# %%
+(def X (la/tensor [[1 0] [1 1] [1 2]]))
+(def y (la/tensor [[1] [1] [0]]))
+(def w (la/tensor [[1] [0]]))
+(defn losses [w]
+  (def r (la/sub (la/matmul X w) y))
+  (la/mul r r))
+(defn loss [w] (la/sum (losses w)))
+# %%
+# Differentiate a function at a value. No persistent recording flag.
+(defn differentiate [w] (tg/value-and-grad w loss))
+# %%
+(pp (loss w))
+# %%
+(def [cost dw] (differentiate w))
+(pp (la/to-array dw))
+# %%
+# Accumulation is explicit.
+(def [_ second-gradient] (differentiate w))
+(pp (la/to-array (la/add dw second-gradient)))
+# %%
+(defn weighted [w] (la/sum (la/mul (la/ones 3 1) (losses w))))
+(pp (la/to-array (first (la/grad weighted [w]))))
+# %%
+(def x (la/tensor [0 1 2 3]))
+# Compute the constant before tracing.
+(def frozen (la/mul x x))
+(defn detached [z] (la/sum (la/mul frozen z)))
+(pp (la/to-array (first (la/grad detached [x]))))
+# %%
+(defn cubic [z] (la/sum (la/mul (la/mul z z) z)))
+(pp (la/to-array (first (la/grad cubic [x]))))
+# %%
+(def updated (la/sub w (la/mul 0.1 dw)))
+(pp [(la/to-array updated) (loss updated)])
+# %%
+# A scalar graph records only operations on the branch taken.
+(defn f [a]
+  (assert (not (zero? (a :data))))
+  (def two (tg/value 2))
+  (var b (tg/mul a two))
+  (while (< (math/abs (b :data)) 1000) (set b (tg/mul b two)))
+  (if (pos? (b :data)) b (tg/mul b (tg/value 100))))
+# %%
+(each value [0.3 -0.75]
+  (def a (tg/value value))
+  (def out (tg/backward! (f a)))
+  (pp [value (/ (out :data) value) (a :grad)]))

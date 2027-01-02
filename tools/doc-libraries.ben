@@ -15,6 +15,7 @@
     "Tensors, linear algebra, and explicit compute devices. The original linalg/ names remain available."]
    ["bender.plot" "plot" nil "Create standalone SVG charts from numerical sequences on the CPU."]
    ["bender.csv" "df" nil "Read CSV files, inspect named vector columns, handle missing values and prepare tensors."]
+   ["bender.ml.regression" "reg" nil "Synthetic data, minibatches, least squares and regularized linear regression."]
    ["bender.ml" "ml" "ml"
     "Model operations, losses, optimizers, and training policies. The original ml/ names remain available."]
    ["bender.dl" "dl" "ml" "Neural layers, attention, losses and training. These share the original ml/ implementations."]

@@ -1,0 +1,53 @@
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def rng (math/rng 123))
+(defn uniform [] (math/rng-uniform rng))
+# %%
+(defn toss [] (math/rng-int rng 2))
+(def heads (reduce + 0 (mapv (fn [_] (toss)) (range 100))))
+(pp [heads (- 100 heads)])
+# %%
+(defn counts [n]
+  (var h 0)
+  (repeat n (+= h (toss)))
+  [h (- n h)])
+(pp (counts 100))
+# %%
+(defn fractions [n] (mapv |(/ $ n) (counts n)))
+(repeat 5 (pp (fractions 100)))
+# %%
+(pp (fractions 10000))
+# %%
+(def ns (range 1 10001))
+(var total 0)
+(def estimates (mapv (fn [n] (+= total (toss)) (/ total n)) ns))
+(spit "heads.svg" (plot/line ns [estimates (mapv (fn [_] 0.5) ns)]
+                              :legend ["Observed" "Expected"] :xlabel "Tosses" :ylabel "Fraction"))
+# %%
+(def sizes [10 100 1000 10000])
+(defn deviation [n]
+  (def samples (mapv (fn [_] (first (fractions n))) (range 1000)))
+  (la/std (la/from-array samples 1000)))
+(def measured (mapv deviation sizes))
+(def expected (mapv |(/ 0.5 (math/sqrt $)) sizes))
+(spit "deviation.svg" (plot/line (mapv math/log sizes) (mapv (fn [ys] (mapv math/log ys))
+                                 [measured expected]) :legend ["Measured" "Theory"]
+                                 :xlabel "Log tosses" :ylabel "Log standard deviation"))
+(pp measured)
+# %%
+(defn fraction-as-far [heads n]
+  (defn distance [x] (math/abs (- x (/ n 2))))
+  (var far 0)
+  (repeat 1000 (when (>= (distance (first (counts n))) (distance heads)) (++ far)))
+  (/ far 1000))
+(pp [(fraction-as-far 56 100) (fraction-as-far 5600 10000)])
+# %%
+# Accumulate two counters instead of retaining two million samples.
+(var both 0)
+(var positive 0)
+(repeat 2000000
+  (def sick (< (uniform) 0.0015))
+  (when (and (< (uniform) (if sick 1 0.01)) (< (uniform) (if sick 0.98 0.03)))
+    (++ both)
+    (when sick (++ positive))))
+(pp (/ positive both))

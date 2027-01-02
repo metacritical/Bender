@@ -1,0 +1,46 @@
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(defn loss [w] (+ (* 3 w w) (* -4 w) 2))
+# %%
+(each i (range 1 6)
+  (def h (math/pow 10 (- i)))
+  (pp [h (/ (- (loss (+ 1 h)) (loss 1)) h)]))
+# %%
+(def grid (mapv |(/ $ 50) (range 101)))
+(spit "loss-tangent.svg"
+      (plot/line grid [(mapv loss grid) (mapv |(- (* 2 $) 1) grid)]
+                 :xlabel "w" :ylabel "L(w)" :legend ["Loss" "Tangent at 1"]))
+# %%
+(def X (la/tensor [[1 0] [1 1] [1 2]]))
+(def y (la/tensor [[1] [1] [0]]))
+(defn residual [w] (la/sub (la/matmul X (la/from-array w 2 1)) y))
+(defn line-loss [w] (def r (residual w)) (la/sum (la/mul r r)))
+(defn gradient [f w h]
+  (mapv (fn [i]
+          (defn shifted [delta]
+            (mapv (fn [j x] (if (= i j) (+ x delta) x)) (range (length w)) w))
+          (/ (- (f (shifted h)) (f (shifted (- h)))) (* 2 h)))
+        (range (length w))))
+# %%
+(def w [1 0])
+(pp (gradient line-loss w 1e-6))
+# %%
+(def steps (mapv |(math/pow 10 (- -1 (/ $ 4))) (range 61)))
+(defn quotient-error [h] (math/abs (- (/ (- (loss (+ 1 h)) (loss 1)) h) 2)))
+(def errors (mapv quotient-error steps))
+# %%
+# Keep intermediate arithmetic in Float32.
+(def h32 (la/from-array steps 61 :dtype :f32))
+(def u (la/add h32 1))
+(def f32 (la/add 2 (la/sub (la/mul (la/mul 3 u) u) (la/mul 4 u))))
+(def errors32 (mapv math/abs (la/to-array (la/sub (la/div (la/sub f32 1) h32) 2))))
+# %%
+(def eps (math/pow 2 -23))
+(defn logs [xs] (mapv |(math/log (max 1e-20 $)) xs))
+(spit "rounding.svg"
+      (plot/line (logs steps) (mapv logs [errors errors32 (mapv |(* 3 $) steps)
+                                         (mapv |(/ eps $) steps)])
+                 :legend ["Float64" "Float32" "3h" "epsilon/h"]
+                 :xlabel "Log step" :ylabel "Log error"))
+# %%
+(pp (la/to-array (la/matmul (la/t X) (la/mul 2 (residual w)))))

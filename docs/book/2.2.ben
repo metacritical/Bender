@@ -1,0 +1,25 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(defn synthetic-data [w b noise n]
+  (reg/synthetic (la/rng 42) w b noise n))
+# %%
+(def truth [2 -3.4])
+(def bias 4.2)
+(def [X y] (synthetic-data truth bias 0.01 2000))
+# %%
+(def row (la/to-array (la/slice X 0)))
+(def observed (la/at y 0 0))
+(pp [row observed (- observed bias (reduce + 0 (mapv * truth row)))])
+# %%
+(each j [0 1]
+  (spit (string "feature-" j ".svg")
+        (plot/scatter (la/to-array (la/slice X :all j)) (la/to-array y)
+                      :xlabel (string "Feature " j) :ylabel "Label")))
+# %%
+(def n 1000)
+(def design (la/hcat (la/slice X [0 n]) (la/ones n 1)))
+(def fitted (reg/least-squares design (la/slice y [0 n])))
+(pp (la/to-array fitted))
+# %%
+(pp (mapv - (la/to-array fitted) [#@truth bias]))

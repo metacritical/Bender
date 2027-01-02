@@ -1,0 +1,100 @@
+# Pass data to ordinary functions. A model is a value; a step returns its successor.
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+# %%
+# Adding behavior only requires a function that accepts the existing value.
+(defn inspect-b [instance] (instance :b))
+# %%
+(def a {:b 1})
+# %%
+(print "Instance attribute b is " (inspect-b a))
+# %%
+# Choose explicitly which arguments to retain.
+(defn settings [a b _c] {:a a :b b})
+(pp (settings 1 2 3))
+# %%
+(defn module [forward loss]
+  (fn [params [x y]] (loss (forward params x) y)))
+# %%
+(defn as-metrics [out] (if (number? out) {:loss out} out))
+(pp (as-metrics 0.25))
+# %%
+(defn linear [d]
+  {:w (la/mul 0.01 (la/randn d 1 :rng (la/rng 1))) :b 0})
+# %%
+(defn forward [model x] (reg/predict model x))
+# %%
+(defn loss [prediction y]
+  (def r (la/sub prediction y))
+  (* 0.5 (la/mean (la/mul r r))))
+(def score (module forward loss))
+# %%
+(defn sgd [rate] (fn [model pair] (reg/update-model model pair rate 0)))
+# %%
+(def optimizer (sgd 0.03))
+# %%
+(defn dataset [rows n]
+  (def [train valid] (reg/split rows n))
+  {:train train :valid valid})
+# %%
+(defn synthetic [w b]
+  (dataset (reg/synthetic (la/rng 1) w b 0.01 2000) 1000))
+# %%
+# A vector of batches supports iteration and length without a loader class.
+(defn loader [pair size rng] (reg/batches pair size rng))
+# %%
+(defn tensor-loader [pair train? rng]
+  (loader pair 32 (when train? rng)))
+# %%
+(defn batches [data split rng]
+  (tensor-loader (data split) (= split :train) rng))
+# %%
+(def data (synthetic [2 -3.4] 4.2))
+(pp (mapv la/shape (data :train)))
+# %%
+(def train-batches (batches data :train (math/rng 17)))
+(def sizes (mapv |(first (la/shape ($ 1))) train-batches))
+(pp [(length sizes) (last sizes)])
+# %%
+(pp (length train-batches))
+# %%
+(defn trainer [epochs step] {:epochs epochs :step step})
+# %%
+# A scheduler can supply a different update function for each epoch.
+(defn fixed [step] (fn [_epoch] step))
+(def config (trainer 10 (fixed optimizer)))
+# %%
+(defn fit [config params data epoch-step]
+  (def rng (math/rng 42))
+  (reduce (fn [state epoch]
+            (epoch-step state ((config :step) epoch) data rng))
+          {:model params :train [] :valid []} (range (config :epochs))))
+# %%
+(defn average [pairs model]
+  (def counts (mapv |(first (la/shape ($ 1))) pairs))
+  (def scores (mapv |((as-metrics (score model $)) :loss) pairs))
+  (/ (reduce + 0 (mapv * counts scores)) (reduce + 0 counts)))
+# %%
+# Batches already live on CPU.
+(def prepare-batch identity)
+# %%
+(defn epoch [state step data rng]
+  (def train (batches data :train rng))
+  (def valid (batches data :valid rng))
+  (def next-model (reduce step (state :model) (mapv prepare-batch train)))
+  {:model next-model
+   :train [#@(state :train) (average train next-model)]
+   :valid [#@(state :valid) (average valid next-model)]})
+# %%
+(defn board [result]
+  (plot/line (range 1 (inc (length (result :valid))))
+             (mapv (fn [k] (mapv math/log (result k))) [:train :valid])
+             :legend ["Train" "Validation"] :xlabel "Epoch" :ylabel "Log half MSE"))
+# %%
+(def result (fit config (linear 2) data epoch))
+(spit "progress.svg" (board result))
+(pp (result :valid))
+# %%
+(def model (result :model))
+(pp [(mapv - (la/to-array (model :w)) [2 -3.4]) (- (model :b) 4.2)])

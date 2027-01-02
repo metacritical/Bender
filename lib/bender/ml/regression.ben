@@ -1,0 +1,174 @@
+# CPU Float64 regression examples. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ./metrics :as metrics)
+
+(defn predict
+  "Evaluate an affine model with a [features 1] weight column and scalar bias."
+  [model x]
+  (la/add (la/matmul x (model :w)) (model :b)))
+
+(defn synthetic
+  "Draw n standard normal rows and noisy labels from a vector of weights.
+  Returns [X y]. Advances the supplied linalg RNG."
+  [rng weights bias noise n]
+  (assert (and (pos? n) (>= noise 0) (pos? (length weights))))
+  (def d (length weights))
+  (def x (la/randn n d :rng rng))
+  (def y (predict {:w (la/from-array weights d 1) :b bias} x))
+  [x (la/add y (la/mul noise (la/randn n 1 :rng rng)))])
+
+(defn split
+  "Split paired tensors into two sets of views at row n."
+  [[x y] n]
+  (def total (first (la/shape x)))
+  (assert (and (= total (first (la/shape y))) (< 0 n total)))
+  [[(la/slice x [0 n]) (la/slice y [0 n])]
+   [(la/slice x [n total]) (la/slice y [n total])]])
+
+(defn permutation
+  "Shuffle the indices 0 through n-1 without replacement, advancing a math RNG."
+  [rng n]
+  (def ids (range n))
+  (for i 1 n
+    (def j (math/rng-int rng (inc i)))
+    (def tmp (ids i))
+    (put ids i (ids j))
+    (put ids j tmp))
+  (vec ids))
+
+(defn batches
+  "Return a vector of paired minibatches, keeping the final short batch.
+  Supply a math RNG to shuffle once. Expects rank-two CPU Float64 tensors."
+  [[x y] size &opt rng]
+  (def n (first (la/shape x)))
+  (assert (and (int? size) (pos? size) (= n (first (la/shape y)))))
+  (defn rows [t]
+    (assert (and (= :f64 (la/dtype t)) (= :cpu (la/device t)) (= 2 (la/ndim t))))
+    (la/to-nested t))
+  (def xs (rows x))
+  (def ys (rows y))
+  (mapv (fn [ids] [(la/tensor (mapv xs ids)) (la/tensor (mapv ys ids))])
+        (partition size (if rng (permutation rng n) (range n)))))
+
+(defn update-model
+  "One SGD step for half MSE plus decay times half the squared weight norm.
+  The bias is excluded. Returns a fresh parameter struct."
+  [model [x y] rate decay]
+  (assert (and (pos? rate) (>= decay 0)))
+  (def r (la/sub (predict model x) y))
+  (def w (model :w))
+  (def dw (la/div (la/matmul (la/t x) r) (first (la/shape x))))
+  {:w (la/sub w (la/mul rate (la/add dw (la/mul decay w))))
+   :b (- (model :b) (* rate (la/mean r)))})
+
+(defn fit
+  "Reduce an update function over shuffled batches each epoch. Score takes
+  a model and a validation pair. Return the final model and validation history."
+  [initial training validation step score epochs size rng]
+  (assert (and (int? epochs) (pos? epochs)))
+  (var model initial)
+  (def history @[])
+  (repeat epochs
+    (set model (reduce step model (batches training size rng)))
+    (array/push history (score model validation)))
+  {:model model :history (vec history)})
+
+(defn mse
+  "Mean squared prediction error on a pair of input and target tensors."
+  [model [x y]]
+  (metrics/mse (predict model x) y))
+
+(defn least-squares
+  "Householder QR for a full-rank CPU matrix and one target column.
+  Returns minimum-norm weights for a wide design. Include a column of
+  ones to fit an intercept. No numerical rank truncation."
+  [x y]
+  (def [rows cols] (la/shape x))
+  (assert (and (= 2 (la/ndim x)) (deep= (la/shape y) [rows 1])))
+  (def wide (< rows cols))
+  (def n (max rows cols))
+  (def d (min rows cols))
+  (def a (la/to-nested (if wide (la/t x) (la/hcat x y))))
+  (def reflectors @[])
+  (for j 0 d
+    (var norm2 0)
+    (for i j n (def v ((a i) j)) (+= norm2 (* v v)))
+    (def norm (math/sqrt norm2))
+    (assert (pos? norm) "singular design")
+    (def alpha (if (neg? ((a j) j)) norm (- norm)))
+    (def v (map |((a $) j) (range j n)))
+    (put v 0 (- (v 0) alpha))
+    (def scale (/ -1 (* alpha (v 0))))
+    (when wide (array/push reflectors [v scale]))
+    (for k (inc j) (if wide d (inc d))
+      (var dot 0)
+      (for i j n (+= dot (* (v (- i j)) ((a i) k))))
+      (for i j n (put (a i) k (- ((a i) k) (* scale dot (v (- i j)))))))
+    (put (a j) j alpha))
+  (def w (array/new-filled cols 0))
+  (when wide
+    # X^T = QR. Solve R^T z = y then apply Q to zero-padded z.
+    (for i 0 d
+      (var r (la/at y i 0))
+      (for j 0 i (-= r (* ((a j) i) (w j))))
+      (put w i (/ r ((a i) i))))
+    (for k 0 d
+      (def j (- d k 1))
+      (def [v scale] (reflectors j))
+      (var dot 0)
+      (for i j n (+= dot (* (v (- i j)) (w i))))
+      (for i j n (put w i (- (w i) (* scale dot (v (- i j)))))))
+    (break (la/from-array w cols 1)))
+  (for k 0 d
+    (def i (- d k 1))
+    (var r ((a i) d))
+    (for j (inc i) d (-= r (* ((a i) j) (w j))))
+    (put w i (/ r ((a i) i))))
+  (la/from-array w d 1))
+
+(defn principal-directions
+  "Cyclic Jacobi diagonalization of a small symmetric CPU Float64 matrix.
+  Return [ascending-eigenvalues eigenvector-columns]. Use for teaching;
+  rotations take cubic time per sweep."
+  [matrix]
+  (def n (first (la/shape matrix)))
+  (assert (deep= (la/shape matrix) [n n]))
+  (def a (la/to-nested matrix))
+  (def v (la/to-nested (la/eye n)))
+  (var scale 0)
+  (for i 0 n
+    (for j 0 n
+      (assert (= ((a i) j) ((a j) i)) "expected symmetric matrix")
+      (set scale (max scale (math/abs ((a i) j))))))
+  (defn rotate [row p q c s]
+    (def x (row p))
+    (def y (row q))
+    (put row p (- (* c x) (* s y)))
+    (put row q (+ (* s x) (* c y))))
+  (var sweeps 0)
+  (var changed true)
+  (while changed
+    (assert (< sweeps 60) "Jacobi iteration did not converge")
+    (++ sweeps)
+    (set changed false)
+    (for p 0 n
+      (for q (inc p) n
+        (def off ((a p) q))
+        (when (> (math/abs off) (* scale 1e-12))
+          (set changed true)
+          (def tau (/ (- ((a q) q) ((a p) p)) (* 2 off)))
+          (def t (/ (if (neg? tau) -1 1) (+ (math/abs tau) (math/sqrt (+ 1 (* tau tau))))))
+          (def c (/ 1 (math/sqrt (+ 1 (* t t)))))
+          (def s (* t c))
+          (put (a p) p (- ((a p) p) (* t off)))
+          (put (a q) q (+ ((a q) q) (* t off)))
+          (put (a p) q 0)
+          (put (a q) p 0)
+          (for i 0 n
+            (rotate (v i) p q c s)
+            (unless (or (= i p) (= i q))
+              (rotate (a i) p q c s)
+              (put (a p) i ((a i) p))
+              (put (a q) i ((a i) q))))))))
+  (def order (sort-by |((a $) $) (range n)))
+  [(mapv |((a $) $) order) (la/tensor (mapv (fn [row] (mapv row order)) v))])

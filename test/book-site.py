@@ -5,6 +5,29 @@ from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote, urlsplit
+from html.parser import HTMLParser
+
+
+class Coverage(HTMLParser):
+    """Count original Python cells inside and outside language switches."""
+    def __init__(self):
+        super().__init__()
+        self.panels = []
+        self.paired = self.remaining = 0
+
+    def handle_starttag(self, tag, attrs):
+        kind = dict(attrs).get("class")
+        if tag == "div":
+            self.panels.append(kind == "python-panel")
+        if tag == "code" and kind == "lang-python":
+            if any(self.panels):
+                self.paired += 1
+            else:
+                self.remaining += 1
+
+    def handle_endtag(self, tag):
+        if tag == "div":
+            self.panels.pop()
 
 site = Path(sys.argv[1])
 ids = {}
@@ -20,7 +43,7 @@ for page in site.glob("*.html"):
     if page.name.startswith("reading-"):
         assert len(anchors) == len(ids[page.name]), page
         counts[0] += 1
-        houses = text.count('id="example-1-2-house-') // 2
+        houses = len(re.findall(r'id="example-[\d-]+-(?:house|notebook)-\d+-ben"', text))
         counts[1] += text.count('class="lang-python"') - text.count('class="example-tabs"') + text.count('class="plot-output"') + houses
         counts[2] += text.count('class="lang-bender"') - text.count('class="plot-output"') - houses
         figures.update(re.findall(r'src="(figure-[^"]+)"', text))
@@ -28,6 +51,12 @@ for page in site.glob("*.html"):
         if 'class="math ' in text:
             assert '<math ' in text, page
     if page.name.startswith("g-b2l-"):
+        coverage = Coverage()
+        coverage.feed(text)
+        assert not coverage.panels
+        print(f"{page.stem}: {coverage.paired} paired Python blocks, {coverage.remaining} unpaired")
+        if page.stem in ("g-b2l-01", "g-b2l-02"):
+            assert coverage.remaining == 0, page
         chapters += 1
         assert len(anchors) == len(ids[page.name]), page
         assert "Read the section and Python examples" not in text, page
@@ -50,11 +79,19 @@ for origin, name, frag in links:
     assert (site / name).is_file(), (origin, name)
     assert not frag or frag in ids[name], (origin, name, frag)
 assert counts == [287, 6554, 232], counts
-assert (chapters, examples) == (30, 244)
+assert (chapters, examples) == (30, 423), (chapters, examples)
+prelim = (site / "g-b2l-01.html").read_text()
+for section, cells in enumerate([37, 12, 27, 9, 12, 9], 1):
+    key = "house" if section == 2 else "notebook"
+    assert prelim.count(f'id="example-1-{section}-{key}-') == 2 * cells
+regression = (site / "g-b2l-02.html").read_text()
+for section, cells in enumerate([6, 6, 13, 29, 7, 11, 13], 1):
+    assert regression.count(f'id="example-2-{section}-notebook-') == 2 * cells
+    assert (site / f"2.{section}.ben").read_text().count("# %%") == cells - 1
 chapter = (site / "g-b2l-01.html").read_text()
 assert chapter.count('id="example-1-2-house-') == 24
 assert all(x in chapter for x in ["3.285714", "556.421104", "76128.710455", "4 complete out of 10"])
 assert len(figures) == 1778
-for chapter, stem in [(1, "loss-tangent"), (10, "positions"), (19, "review-lengths"), (30, "ratings")]:
+for chapter, stem in [(1, "b2l-1.4-loss-tangent"), (10, "positions"), (19, "review-lengths"), (30, "ratings")]:
     assert f'src="{stem}.svg"' in (site / f"g-b2l-{chapter:02}.html").read_text(encoding="utf8")
-print("Verified 287 readings, 6,554 original Python blocks, 232 pairs, four charts, 1,778 figures and", len(links), "links")
+print("Verified 287 readings, 6,554 original Python blocks, 232 pairs, 191 notebook cells, 1,778 figures and", len(links), "links")

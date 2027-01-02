@@ -1,0 +1,119 @@
+(import bender.math.linalg :as la)
+(defn show [t] (pp (la/to-nested t)))
+# %%
+(def x (la/from-array (range 12) 12 :dtype :f32))
+(show x)
+# %%
+(pp (la/numel x))
+# %%
+(pp (la/shape x))
+# %%
+(show (la/zeros 2 3 4))
+# %%
+(show (la/randn 3 4 :rng (la/rng 7)))
+# %%
+(def stream (la/rng 42))
+(def a (la/randn 3 :rng stream))
+(def b (la/randn 3 :rng stream))
+(def c (la/randn 3 :rng (la/rng 42)))
+(pp (mapv la/to-array [a b c]))
+# %%
+(def matrix (la/tensor [[2 1 4 3] [1 2 3 4] [4 3 2 1]] :dtype :f32))
+(show matrix)
+# %%
+# Store byte-valued pixels in a Float32 tensor.
+(def pixels (math/rng 42))
+(def images (la/from-array (mapv (fn [_] (math/rng-int pixels 256))
+                                (range (* 256 28 28))) 256 1 28 28 :dtype :f32))
+(pp (la/shape images))
+# %%
+(def X (la/reshape x 3 4))
+(show X)
+# %%
+(pp (la/shape (la/reshape images 256 -1)))
+# %%
+(def image (la/slice images 0))
+(pp [(la/shape (la/reshape image 1 1 28 28)) (la/shape (la/slice image 0))])
+# %%
+(pp (la/shape (la/transpose images [0 2 3 1])))
+(show (la/reshape X 4 3))
+(show (la/t X))
+# %%
+(show (la/slice X -1))
+(show (la/slice X [1 3]))
+# %%
+(pp (mapv la/shape [image (la/slice images [0 32]) (la/slice images :all 0 14 14)]))
+# %%
+(pp (mapv (fn [i j] (la/at X i j)) (range 3) [3 0 2]))
+# %%
+(defn keep? [v] (< 2 v 8))
+(pp (filterv keep? (la/to-array X)))
+# %%
+(show (la/from-array (mapv |(if (keep? $) $ 0) (la/to-array X)) 3 4))
+# %%
+(la/set-at! X 17 1 2)
+(show X)
+(show x)
+# %%
+(for i 0 2 (for j 0 4 (la/set-at! X 12 i j)))
+(show X)
+# %%
+(def u (la/tensor [1 2 4 8]))
+(def v (la/tensor [2 2 2 2]))
+(each op [la/add la/sub la/mul la/div] (show (op u v)))
+(pp (mapv math/pow (la/to-array u) (la/to-array v)))
+# %%
+(pp (mapv math/exp (la/to-array u)))
+# %%
+(def scaled (la/div images 255))
+(pp (la/dtype scaled))
+(each t [images scaled] (show (la/slice t 0 0 0 [0 4])))
+# %%
+(def equal (mapv = (la/to-array u) (la/to-array v)))
+(pp equal)
+# %%
+(pp [(la/sum u) (length (filterv identity equal))])
+# %%
+(def grid (la/from-array (range 12) 3 4 :dtype :f32))
+(show (la/add grid (la/tensor [100 200 300 400] :dtype :f32)))
+# %%
+(def col (la/reshape (la/tensor [0 1 2]) 3 1))
+(def row (la/reshape (la/tensor [0 1]) 1 2))
+(each t [col row] (show t))
+# %%
+(show (la/add col row))
+# %%
+(try (la/add (la/ones 3 2) (la/ones 2 3)) ([message] (print message)))
+# %%
+(show (la/vcat grid matrix))
+(show (la/hcat grid matrix))
+# %%
+(def stack (la/cat 0 (la/reshape grid 1 3 4) (la/reshape matrix 1 3 4)))
+(pp [(la/shape stack) (la/shape (la/transpose stack [1 2 0]))])
+# %%
+# A new sum owns independent storage.
+(def sum (la/add grid matrix))
+(la/set-at! sum 99 0 0)
+(pp [(la/at matrix 0 0) (la/at sum 0 0)])
+# %%
+(defn copy-into! [out src]
+  (def [n d] (la/shape out))
+  (for i 0 n (for j 0 d (la/set-at! out (la/at src i j) i j))))
+(def z (la/zeros 3 4))
+(def alias z)
+(copy-into! z (la/add grid matrix))
+(show alias)
+# %%
+(copy-into! grid (la/add grid z))
+(show grid)
+# %%
+# Conversion copies. Use reshape or slice when you want shared storage.
+(def flat (la/to-array grid))
+(def restored (la/from-array flat 3 4))
+(pp [(type flat) (la/tensor? restored)])
+# %%
+(put flat 0 100)
+(pp [(flat 0) (la/at grid 0 0) (la/at restored 0 0)])
+# %%
+(def scalar (la/tensor 3.5))
+(pp [(la/shape scalar) (la/at scalar) (math/floor (la/at scalar))])

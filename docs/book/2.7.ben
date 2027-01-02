@@ -1,0 +1,53 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(def tau 0.1)
+(def sigma 1)
+(def n 300)
+(def truth (mapv (fn [_] tau) (range 200)))
+(def [training validation]
+  (reg/split (reg/synthetic (la/rng 17) truth 0.05 sigma 1300) n))
+# %%
+(defn penalty [w] (/ (la/sum (la/mul w w)) 2))
+# %%
+# Only weights are penalized. The closure captures lambda.
+(defn regularized [lambda rate]
+  (fn [model batch] (reg/update-model model batch rate lambda)))
+(defn half-mse [model pair] (* 0.5 (reg/mse model pair)))
+# %%
+(def initial {:w (la/mul 0.01 (la/randn 200 1 :rng (la/rng 8))) :b 0})
+(defn train [step score]
+  (reg/fit initial training validation step score 50 20 (math/rng 19)))
+(defn norm [result] (math/sqrt (* 2 (penalty ((result :model) :w)))))
+# %%
+(def plain (train (regularized 0 0.05) half-mse))
+# %%
+(def losses (plain :history))
+(def lowest (reduce min math/inf losses))
+(pp [(last losses) lowest (inc (index-of lowest losses)) (norm plain)])
+# %%
+(def lambda (/ (* sigma sigma) (* n tau tau)))
+(def ridge (train (regularized lambda 0.05) half-mse))
+(spit "decay.svg" (plot/line (range 1 51) [losses (ridge :history)]
+                            :legend ["Plain" "Ridge"] :xlabel "Epoch" :ylabel "Validation loss"))
+# %%
+(pp [(last (ridge :history)) (norm ridge)])
+# %%
+(def X (training 0))
+(def [mu V] (reg/principal-directions (la/div (la/matmul (la/t X) X) n)))
+(def factors (mapv |(/ $ (+ $ lambda)) mu))
+(def k (length (filterv |(< $ lambda) mu)))
+(pp [(first mu) (last mu) k (first factors) (last factors) (reduce + 0 factors)])
+# %%
+(each result [plain ridge]
+  (def diff (la/sub ((result :model) :w) (la/from-array truth 200 1)))
+  (def coeffs (la/matmul (la/t V) diff))
+  (pp [(* 2 (penalty (la/slice coeffs [0 k])))
+       (* 2 (penalty (la/slice coeffs [k 200])))]))
+# %%
+# Full MSE doubles the gradient. Halve the step size and double the penalty.
+(defn weight-decay [wd rate] (regularized (/ wd 2) (* 2 rate)))
+# %%
+(def concise (train (weight-decay (* 2 lambda) 0.025) reg/mse))
+# %%
+(pp [(last (concise :history)) (norm concise)])

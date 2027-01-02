@@ -1,0 +1,90 @@
+(import bender.ml.regression :as reg)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def rng (la/rng 123))
+(def sigma 0.1)
+(defn target [x] (+ 5 (* x (+ 1.2 (* x (+ -3.4 (* 5.6 x)))))))
+(defn sample [n]
+  (def xs (la/to-array (la/sub (la/mul 2 (la/rand n :rng rng)) 1)))
+  [xs (mapv + (mapv target xs) (la/to-array (la/mul sigma (la/randn n :rng rng))))])
+(def train (sample 20))
+(def test (sample 1000))
+# %%
+(defn features [xs degree]
+  (la/tensor (mapv (fn [x] (mapv |(math/pow x $) (range (inc degree)))) xs)))
+(defn fit [[xs ys] degree]
+  (la/to-array (reg/least-squares (features xs degree) (la/from-array ys (length ys) 1))))
+(defn evaluate [w x] (reduce (fn [y c] (+ c (* x y))) 0 (reverse w)))
+(defn mean [xs] (/ (reduce + 0 xs) (length xs)))
+(defn square [x] (* x x))
+(defn mse [w [xs ys]] (mean (mapv (fn [x y] (square (- (evaluate w x) y))) xs ys)))
+# %%
+(def grid (mapv |(- (/ (* 2 $) 199) 1) (range 200)))
+(each degree [1 3 19]
+  (def w (fit train degree))
+  (spit (string "degree-" degree ".svg")
+        (plot/line grid [(mapv target grid) (mapv |(evaluate w $) grid)]
+                   :legend ["Target" "Fit"] :title (string "Degree " degree))))
+# %%
+(each d [1 3 19]
+  (def w (fit train d))
+  (pp [d (mse w train) (mse w test)]))
+# %%
+(def degrees (range 1 20))
+(def weights (mapv |(fit train $) degrees))
+(def train-errors (mapv |(mse $ train) weights))
+(def test-errors (mapv |(mse $ test) weights))
+(defn curves [series names]
+  (plot/line degrees (mapv (fn [ys] (mapv |(math/log (max $ 1e-30)) ys)) series)
+             :legend names :xlabel "Degree" :ylabel "Log error"))
+(spit "errors.svg" (curves [train-errors test-errors] ["Train" "Test"]))
+# %%
+# Hold the inputs fixed. Use 20 noise draws for a quick run.
+(def clean [(train 0) (mapv target (train 0))])
+(def reference [(test 0) (mapv target (test 0))])
+(def bias2 (mapv |(mse (fit clean $) reference) degrees))
+(def draws (mapv (fn [_] [(train 0) (mapv + (clean 1) (la/to-array
+                     (la/mul sigma (la/randn 20 :rng rng))))]) (range 20)))
+(defn variance [xs]
+  (def avg (mean xs))
+  (mean (mapv |(square (- $ avg)) xs)))
+(defn prediction-variance [d]
+  (def fits (mapv |(fit $ d) draws))
+  (mean (mapv (fn [x] (variance (mapv |(evaluate $ x) fits))) (test 0))))
+(def variances (mapv prediction-variance degrees))
+(def noise (mapv (fn [_] (square sigma)) degrees))
+(spit "bias.svg" (curves [bias2 variances noise (mapv + bias2 variances noise)]
+                         ["Bias squared" "Variance" "Noise" "Total"]))
+# %%
+(each n [20 50 100 1000]
+  (def data (sample n))
+  (pp [n (mapv |(mse (fit data $) test) [1 3 19])]))
+# %%
+(def order (math/rng 3))
+(defn folds [k repeats]
+  (assert (zero? (mod 20 k)))
+  (mapcat (fn [_] (partition (/ 20 k) (reg/permutation order 20))) (range repeats)))
+(defn subset [data ids] (mapv (fn [col] (mapv col ids)) data))
+(defn cv [data degree splits]
+  (mean (mapv (fn [held]
+                (def kept (filterv |(not (has-value? held $)) (range 20)))
+                (mse (fit (subset data kept) degree) (subset data held))) splits)))
+# %%
+(def splits (folds 5 10))
+(def cv-errors (mapv |(cv train $ splits) degrees))
+(defn best [errors] (degrees (index-of (reduce min math/inf errors) errors)))
+(pp {:cv (best cv-errors) :test (best test-errors)})
+# %%
+(spit "cv.svg" (curves [test-errors cv-errors] ["Test" "Cross-validation"]))
+# %%
+# Increase 20 to 500 for the longer Monte Carlo experiment.
+(def loo (folds 20 1))
+(defn trial [_]
+  (def data (sample 20))
+  [(mse (fit data 3) test) (cv data 3 loo)
+   (cv data 3 (folds 5 1)) (cv data 3 (folds 5 10))])
+(def estimates (mapv trial (range 20)))
+(each j (range 4)
+  (def xs (mapv |($ j) estimates))
+  (pp [(["Test" "LOO" "5-fold" "Repeated 5-fold"] j)
+       (mean xs) (math/sqrt (variance xs))]))

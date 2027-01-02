@@ -56,36 +56,60 @@ def language_tabs(number, bender, python):
             f'<div class="python-panel">{python}</div></div>')
 
 
-def houses(body):
-    source = (assets / "houses.ben").read_text()
+def notebook(body, number, filename):
+    source = (assets / filename).read_text()
     cells = source.strip().split("\n# %%\n")
     root = assets.parents[1]
     with tempfile.TemporaryDirectory() as directory:
-        script = Path(directory) / "houses.ben"
+        script = Path(directory) / filename
         script.write_text('\n(print "---cell---")\n'.join(cells))
         output = subprocess.check_output(
             [root / "build/bender", script], cwd=directory, text=True,
+            timeout=180,
             env=dict(os.environ, BENDER_PATH=str(root / "lib"), BENDER_NO_PROFILE="1"))
+        figures = {}
+        for path in Path(directory).glob("*.svg"):
+            dest = f"b2l-{number}-{path.name}"
+            (site / dest).write_bytes(path.read_bytes())
+            figures[path.name] = dest
     results = output.split("---cell---\n")
-    group = r'(?:<details id="tabset-[23]-\d"[^>]*>.*?</details>\s*)+'
-    single = (r'<div id="pandas-[^"]+">\s*<div><div id="cb\d+"><pre><code class="lang-python">'
-              r'.*?</code></pre></div></div>\s*</div>(?:\s*<div>\s*<pre><code class="lang-text">.*?</code></pre></div>)?')
-    matches = list(re.finditer(group + "|" + single, body, re.S))
-    if len(matches) != len(cells) or len(results) != len(cells):
-        raise ValueError("House notebook cells changed")
+    group = r'(?:<details [^>]*>.*?</details>\s*)+'
+    # Some shared Python cells have a separate tabset for their results.
+    result = (r'(?:\s*<div></div><div>\s*<div>\s*'
+              r'(?:<details [^>]*>\s*<summary>[^<]+</summary><div>\s*'
+              r'(?:<pre><code class="lang-text">.*?</code></pre>|'
+              r'<div>\s*<figure>.*?</figure>\s*</div>\s*)'
+              r'</div>\s*</details>\s*)+</div>\s*</div>)?')
+    single = (r'<div id="[^"]+">\s*<div><div id="cb\d+"><pre><code class="lang-python">'
+              r'.*?</code></pre></div></div>\s*</div>(?:\s*<div>\s*<pre><code class="lang-text">.*?</code></pre></div>)?' + result)
+    matches = [m for m in re.finditer(group + "|" + single, body, re.S) if 'class="lang-python"' in m[0]]
+    if (len(matches) != len(cells) or len(results) != len(cells) or
+            sum(m[0].count('class="lang-python"') for m in matches) != body.count('class="lang-python"')):
+        raise ValueError(f"Notebook cells changed in {number}")
+    key = 'house' if number == '1.2' else 'notebook'
     for i, match in reversed(list(enumerate(matches))):
         panel = f'<pre><code class="lang-bender">{escape(cells[i])}</code></pre>'
         if results[i].strip():
-            panel += f'<pre class="house-output">{escape(results[i].rstrip())}</pre>'
-        if i == 0:
+            panel += f'<pre class="{key}-output">{escape(results[i].rstrip())}</pre>'
+        for name, dest in sorted(figures.copy().items()):
+            if f'"{name}"' in cells[i] or f'"{name.split("-")[0]}-"' in cells[i]:
+                panel += f'<img src="{dest}" alt="{escape(name[:-4])}">'
+                del figures[name]
+        if i == 0 and number == '1.2':
             panel += ('<p><a href="houses.ben">Download all twelve cells</a>. Run once in a fresh directory. '
                       'Columns are immutable vectors. Missing values are <code>nil</code>, so even a column '
                       'with gaps can contain whole numbers. The Python text below describes pandas types. '
                       'Statistics use CPU kernels. For GPU tensor storage choose <code>:metal</code> or '
                       '<code>:mps</code> on supported systems. <code>:auto</code> keeps these tensors on CPU.</p>')
-        tabs = language_tabs(f"1.2-house-{i}", panel, match[0])
+        elif i == 0:
+            panel += (f'<p><a href="{filename}">Download Section {number} as a Bender program</a>. '
+                      'Run the cells in order in a fresh directory. Outputs below come from the Bender build. '
+                      'Random streams and timings can differ from the Python examples.</p>')
+        tabs = language_tabs(f"{number}-{key}-{i}", panel, match[0])
         body = body[:match.start()] + tabs + body[match.end():]
-    (site / "houses.ben").write_text(source)
+    if figures:
+        raise ValueError(f"Unplaced plots: {figures}")
+    (site / filename).write_text(source)
     return body
 
 
@@ -215,8 +239,6 @@ with ZipFile(assets / "readings.zip") as z:
             if src not in seen:
                 raise ValueError((name, src))
         number = title.split()[0]
-        if number == "1.2":
-            body = houses(body)
         intro = (f'<p class="eyebrow"><a href="g-b2l.html">ML Book</a> · '
                  f'<a href="{url}">D2L original</a></p>')
         if number in lessons and not title.endswith("Further Reading"):
@@ -229,8 +251,10 @@ with ZipFile(assets / "readings.zip") as z:
             boundary = re.search(r'<section|<div id="[^"]+">|<details|<pre>', body[start:])
             end = start + boundary.start() if boundary else len(body)
             pos = end if boundary else start
+            if number == "1.2" or (assets / f"{number}.ben").is_file():
+                body = notebook(body, number, "houses.ben" if number == "1.2" else f"{number}.ben")
             body = body[:pos] + '<div class="experiment"><strong>Try it</strong>' + example + '</div>' + body[pos:]
-        if number in plots:
+        if number in plots and not (assets / f"{number}.ben").is_file():
             body = plot_tabs(body, number)
         if number in numbers:
             parts[number] = integrated(body, number)

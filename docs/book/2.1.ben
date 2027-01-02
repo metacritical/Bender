@@ -1,0 +1,37 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+# %%
+(def x (range 1 21))
+(def y (mapv |(if (= $ 6) 10000 (* 2 $)) x))
+(defn dot [a b] (reduce + 0 (mapv * a b)))
+(defn mae [w]
+  (/ (reduce + 0 (mapv (fn [xi yi] (math/abs (- (* w xi) yi))) x y)) 20))
+(def grid (mapv |(/ $ 100) (range 3001)))
+(def errors (mapv mae grid))
+(pp {:squared (/ (dot x y) (dot x x))
+     :absolute (grid (index-of (reduce min math/inf errors) errors))})
+# %%
+(def design (la/tensor [[1 0] [1 1] [1 2]]))
+(def labels (la/tensor [[1] [1] [0]]))
+(def fit (reg/least-squares design labels))
+(def residual (la/sub (la/matmul design fit) labels))
+(pp (la/to-array fit))
+(pp (la/to-array residual))
+(pp (la/to-array (la/matmul (la/t design) residual)))
+# %%
+(def n 1000)
+(def X (la/ones n 2))
+(def w (la/tensor [[2] [-3.4]]))
+(def b 4.2)
+# %%
+(defn seconds [f]
+  (f)
+  (def start (os/clock :monotonic))
+  (f)
+  (- (os/clock :monotonic) start))
+# %%
+(defn rows []
+  (mapv |(la/add (la/matmul (la/slice X [$ (inc $)]) w) b) (range n)))
+(defn together [] (la/add (la/matmul X w) b))
+(assert (= (la/at (first (rows)) 0 0) (la/at (together) 0 0)))
+(pp {:loop-seconds (seconds rows) :vectorized-seconds (seconds together)})

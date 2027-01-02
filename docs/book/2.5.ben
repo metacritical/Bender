@@ -1,0 +1,18 @@
+(import bender.ml.regression :as reg)
+(import bender.math.linalg :as la)
+(defn linear [d] {:w (la/zeros d 1) :b 0})
+# %%
+(def loss reg/mse)
+# %%
+# Full MSE has twice the gradient of the half MSE used by update-model.
+(defn optimizer [rate] (fn [m batch] (reg/update-model m batch (* 2 rate) 0)))
+# %%
+(def [train valid] (reg/split (reg/synthetic (la/rng 42) [2 -3.4] 4.2 0.01 2000) 1000))
+(def result (reg/fit (linear 2) train valid (optimizer 0.015) loss 10 32 (math/rng 1)))
+# %%
+(pp (last (result :history)))
+# %%
+(defn parameters [model] [(la/to-array (model :w)) (model :b)])
+# %%
+(def [w b] (parameters (result :model)))
+(pp [(mapv - w [2 -3.4]) (- b 4.2)])

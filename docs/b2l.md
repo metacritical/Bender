@@ -18,6 +18,13 @@ Start with the [original preface](https://d2l.ai/chapter_preface/index.html)
 or choose a chapter in the sidebar. Each chapter includes the full text,
 equations, figures and exercises. In each **Try it** example, switch between
 **Bender** and **Python** to compare the same calculation in both languages.
+In [Preliminaries](b2l-01.md) and [Linear Regression](b2l-02.md) the
+notebook cells also have Bender tabs. Download the program from the first
+cell of each section. Run it in a fresh directory: the programs write
+their own CSV or SVG files. Each section shares definitions across cells.
+The regression examples pass a model, data and update function to a
+training loop. Section 2.6 uses fewer simulation repetitions to keep the
+offline build practical. The code identifies the original sample counts.
 The original framework notebooks follow their own sequence and include
 larger training runs, datasets and hardware requirements. The graphs in
 [Calculus](b2l-01.md#1-4-calculus), [Positional Information](b2l-10.md#10-4-positional-information),
@@ -29,7 +36,7 @@ to compare the rendered graphs as well as the code.
 Use a [current source build](building.md) for the new Tardigrad library.
 From the repository root, save a Bender block as `lesson.ben` and run
 `BENDER_PATH="$PWD/lib" build/bender lesson.ben` in a POSIX shell.
-Run each Bender block in a fresh process. The short Python counterparts
+Run each independent **Try it** block in a fresh process. The short Python counterparts
 use Python 3 and PyTorch on CPU. Original notebook cells share state.
 To check all pairs from a checkout with PyTorch installed, run
 `python3 -B test/ml-book.py ./build/bender --python`. The standard

@@ -5,6 +5,23 @@ Read the [Bender ML Book](b2l.md) or start with
 temperature conversion from five readings, check the gradient numerically,
 then use cross-entropy and Adam to train a two-layer classifier.
 
+## Functional regression
+
+`(import bender.ml.regression :as reg)` provides the CPU Float64 training
+functions used in [Chapter 2](b2l-02.md). `reg/synthetic` produces paired
+matrices. `reg/split` returns views, while `reg/batches` materializes one
+epoch and preserves the last partial batch. `reg/fit` takes a step
+function, a validation score and a shuffle RNG. It returns a model and
+validation history. `reg/update-model` uses half MSE and excludes the bias
+from weight decay. For full MSE, double the data gradient.
+
+`reg/least-squares` uses Householder QR on full-rank inputs. It assumes
+numerical rank and can lose accuracy on ill-conditioned polynomials.
+`reg/principal-directions` uses Jacobi rotations on small symmetric
+matrices. Both use temporary CPU arrays internally. Check the examples
+with `build/bender test/suite-regression.ben`, `make docs` and
+`python3 -B test/book-site.py build/site`.
+
 ## CSV columns and device choice
 
 [Section 1.2](b2l-01.md) prepares ten houses. `bender.csv` returns a

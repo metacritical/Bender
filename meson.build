@@ -684,6 +684,7 @@ install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path,
 install_data('lib/bender/dl.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/dl/tardigrad.ben', 'lib/bender/dl/layers.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
 install_data('lib/bender/ml/linear.ben',
+             'lib/bender/ml/regression.ben',
              'lib/bender/ml/metrics.ben', 'lib/bender/ml/preprocessing.ben',
              install_dir : join_paths(bender_path, 'bender', 'ml'))
 install_man('bender.1')

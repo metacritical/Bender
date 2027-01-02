@@ -1,0 +1,92 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(defn show [x] (pp (la/to-nested x)))
+# %%
+(def scalar (la/tensor 3))
+(pp [(la/at scalar) (la/shape scalar)])
+# %%
+(def x (la/tensor [0 1 2]))
+(show x)
+# %%
+(pp (la/at x 2))
+# %%
+(pp [(first (la/shape x)) (la/shape x)])
+# %%
+(def A (la/from-array (range 6) 2 3))
+(show A)
+# %%
+(show (la/t A))
+# %%
+(def S (la/tensor [[2 1] [1 2]]))
+(pp (deep= (la/to-array S) (la/to-array (la/t S))))
+# %%
+(def rng (la/rng 3))
+(def images (la/rand 256 1 28 28 :rng rng))
+(def X (la/reshape images 256 -1))
+(pp [(la/shape images) (la/shape X)])
+# %%
+(show (la/mul A A))
+# %%
+# Multiplication by a column of ones sums each row.
+(defn row-sums [t] (la/matmul t (la/ones ((la/shape t) 1) 1)))
+(pp (la/sum A))
+(show (row-sums (la/t A)))
+(show (row-sums A))
+# %%
+(def totals (row-sums A))
+(pp [(la/to-nested totals) (la/shape totals)])
+# %%
+(show (la/div A totals))
+# %%
+(def cols (la/reshape (la/div (row-sums (la/t X)) 256) 784))
+(def rows (la/div (row-sums X) 784))
+(pp (mapv la/shape [cols rows (la/sub X rows)]))
+# %%
+(def y (la/ones 3))
+(pp [(la/to-array x) (la/to-array y) (la/dot x y)])
+# %%
+(pp (la/sum (la/mul x y)))
+# %%
+(show (la/matmul A (la/reshape x 3 1)))
+# %%
+(def B (la/ones 3 4))
+(show (la/matmul A B))
+# %%
+(def W (la/mul 0.01 (la/randn 784 10 :rng rng)))
+(def b (la/zeros 10))
+(pp (la/shape (la/add (la/matmul X W) b)))
+# %%
+(def products (mapv |(la/matmul (la/mul $ A) B) [1 2 3]))
+(show (la/reshape (la/vcat #@products) 3 2 4))
+# %%
+(defn norm [t] (math/sqrt (la/sum (la/mul t t))))
+(defn cosine [u v] (/ (la/dot u v) (* (norm u) (norm v))))
+(pp (cosine (la/ones 4) (la/tensor [1 1 1 -1])))
+# %%
+(def v (la/tensor [3 -4]))
+(pp [(norm v) (reduce + 0 (mapv math/abs (la/to-array v)))])
+# %%
+(pp (norm (la/ones 4 9)))
+# %%
+(def [eigenvalues eigenvectors] (reg/principal-directions S))
+(pp eigenvalues)
+(show eigenvectors)
+# %%
+(var direction (la/tensor [[1] [0]]))
+(repeat 10
+  (def product (la/matmul S direction))
+  (print (norm product))
+  (set direction (la/div product (norm product))))
+(show direction)
+# %%
+(def M (la/tensor [[1 0.1] [0.1 1]]))
+(var V (la/div (la/tensor [[1 -1] [1 1]]) (math/sqrt 2)))
+(repeat 50 (set V (la/matmul M V)))
+(pp (mapv |(norm (la/slice V :all $)) [0 1]))
+# %%
+# For small examples the singular values are square roots of eigenvalues
+# of the Gram matrix. Squaring the condition number costs precision.
+(defn singular-values [t]
+  (def [mu _] (reg/principal-directions (la/matmul (la/t t) t)))
+  (mapv |(math/sqrt (max 0 $)) (reverse mu)))
+(pp [(singular-values S) (singular-values (la/tensor [[0 2] [0 0]]))])

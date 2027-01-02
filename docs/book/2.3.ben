@@ -1,0 +1,56 @@
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(def truth [2 -3.4])
+(def bias 4.2)
+(def noise 0.01)
+(def [training validation]
+  (reg/split (reg/synthetic (la/rng 7) truth bias noise 2000) 1000))
+# %%
+(defn init-params []
+  {:w (la/mul 0.01 (la/randn 2 1 :rng (la/rng 42))) :b 0})
+# %%
+(defn linreg [x w b] (la/add (la/matmul x w) b))
+# %%
+(defn squared-loss [prediction target]
+  (def r (la/sub prediction target))
+  (la/mul 0.5 (la/mean (la/mul r r))))
+# %%
+(def [xb yb] (first (reg/batches training 32)))
+(def initial (init-params))
+# %%
+(defn loss [w b]
+  (squared-loss (linreg xb w (la/matmul (la/ones 32 1) b)) yb))
+(def [dw db] (la/grad loss [(initial :w) (la/zeros 1 1)]))
+(def r (la/sub (reg/predict initial xb) yb))
+(def analytic (la/div (la/matmul (la/t xb) r) 32))
+(pp (la/to-array (la/sub dw analytic)))
+(pp (- (la/at db 0 0) (la/mean r)))
+# %%
+(def order (math/rng 19))
+(defn minibatches [data size] (reg/batches data size order))
+# %%
+(def sizes (mapv |(first (la/shape ($ 1))) (minibatches training 32)))
+(pp [(length sizes) (last sizes)])
+# %%
+(defn train [rate]
+  (defn step [model batch] (reg/update-model model batch rate 0))
+  (defn score [model pair] (* 0.5 (reg/mse model pair)))
+  (reg/fit (init-params) training validation step score 10 32 (math/rng 19)))
+# %%
+(def trained (train 0.03))
+(def losses (trained :history))
+(spit "validation.svg" (plot/line (range 1 11) (mapv math/log losses)
+                                :xlabel "Epoch" :ylabel "Log validation loss"))
+(pp losses)
+# %%
+(def floor-loss (/ (* noise noise) 2))
+(def excess (/ (+ (* bias bias) (reduce + 0 (mapv * truth truth))) 2))
+(pp {:floor floor-loss :initial-excess excess})
+# %%
+(def model (trained :model))
+(pp {:weight-error (mapv - (la/to-array (model :w)) truth)
+     :bias-error (- (model :b) bias)})
+# %%
+(each rate [0.003 0.03 0.3 3]
+  (pp [rate (last ((train rate) :history))]))
