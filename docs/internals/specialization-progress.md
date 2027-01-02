@@ -38,8 +38,12 @@ passes explicitly. Each name below takes the `BENDER_WPO_` prefix:
 Set a switch to `0` to disable it. The control sets all twelve to `0`
 while keeping the other production passes; a separate `--no-wpo` build
 must override even explicit requests. The test checks emitted code and
-compares standard output with the VM under ordinary execution, a one-poll
-timeslice, forced deoptimization and heap/GC verification. It covers both
+compares standard output with the VM under ordinary execution, timeslicing
+with native refill disabled, forced deoptimization and heap/GC verification.
+`BENDER_TIMESLICE=1` enables scheduling; the poll budget is set at compile
+time. The ABI test checks the private enclosing loop's unroll directive
+separately from fixed-count packed writers. The help inventory includes
+link options read by the boot driver. The combined test covers both
 backend selectors and `--no-wpo`. Selecting `direct` permits C and VM
 fallback; this test makes no claim about machine-code entry. Grouped
 dependent reversals and adjacent products remain disabled. The test
