@@ -1,0 +1,74 @@
+# Concrete CPU Float64 spatial operations. AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+(import ../dl :as dl)
+
+(defn pad
+  "Surround a matrix with n rows and columns of value (default zero)."
+  [x n &opt value]
+  (default value 0)
+  (assert (and (= 2 (la/ndim x)) (int? n) (>= n 0)))
+  (when (zero? n) (break x))
+  (def [h w] (la/shape x))
+  (def side (la/fill value h n))
+  (def cap (la/fill value n (+ w n n)))
+  (la/vcat cap (la/hcat side x side) cap))
+
+(defn- positions [size kernel step dilation]
+  (each v [kernel step dilation] (assert (and (int? v) (pos? v))))
+  (def extent (inc (* (dec kernel) dilation)))
+  (assert (<= extent size) "kernel exceeds image")
+  (inc (div (- size extent) step)))
+
+(defn patches
+  "Unfold a [channels height width] image into a row per valid patch.
+  Flatten each patch in channel, row, column order. Stride and dilation
+  are positive integers. The resulting matrix owns its storage."
+  [x kh kw &named stride dilation]
+  (default stride 1)
+  (default dilation 1)
+  (assert (= (la/ndim x) 3))
+  (def [channels h w] (la/shape x))
+  (def oh (positions h kh stride dilation))
+  (def ow (positions w kw stride dilation))
+  (def src (la/to-array x))
+  (def out @[])
+  (for i 0 oh
+    (for j 0 ow
+      (for c 0 channels
+        (for r 0 kh
+          (def start (+ (* (+ (* c h) (* i stride) (* r dilation)) w) (* j stride)))
+          (for k 0 kw (array/push out (src (+ start (* dilation k)))))))))
+  (la/from-array out (* oh ow) (* channels kh kw)))
+
+(defn correlate
+  "Correlate [channels height width] with [outputs channels kh kw].
+  Return [outputs rows columns]. Use symmetric zero padding, then apply
+  stride and dilation. This CPU implementation materializes patches."
+  [x kernels &named padding stride dilation]
+  (default padding 0)
+  (default stride 1)
+  (default dilation 1)
+  (assert (and (= 3 (la/ndim x)) (= 4 (la/ndim kernels)) (int? padding) (>= padding 0)))
+  (def [outputs channels kh kw] (la/shape kernels))
+  (def [d h w] (la/shape x))
+  (assert (= channels d))
+  (def padded
+    (if (zero? padding) x
+      (la/reshape (la/vcat #@(mapv |(pad (la/slice x $) padding) (range d)))
+                  d (+ h padding padding) (+ w padding padding))))
+  (def oh (positions (+ h padding padding) kh stride dilation))
+  (def ow (positions (+ w padding padding) kw stride dilation))
+  (def cols (patches padded kh kw :stride stride :dilation dilation))
+  (la/reshape (la/matmul (la/reshape kernels outputs -1) (la/t cols)) outputs oh ow))
+
+(defn pool
+  "Pool a matrix with a rectangular window. Mode :max uses negative
+  infinity for padding. Mode :mean includes zero padding in its divisor."
+  [x h w &named mode stride padding]
+  (default mode :max)
+  (default stride 1)
+  (default padding 0)
+  (assert (has-value? [:max :mean] mode))
+  (if (= mode :max)
+    (dl/max-pool2d (pad x padding (- math/inf)) h w stride)
+    (dl/corr2d (pad x padding) (la/fill (/ 1 (* h w)) h w) stride)))

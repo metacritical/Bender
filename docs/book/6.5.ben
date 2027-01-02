@@ -1,0 +1,29 @@
+(import bender.math.linalg :as la)
+(import bender.dl.vision :as vision)
+# %%
+(defn pool [x mode stride] (vision/pool x 2 2 :mode mode :stride stride))
+# %%
+(def X (la/from-array (range 9) 3 3))
+(pp (la/to-nested (pool X :max 1)))
+# %%
+(pp (la/to-nested (pool X :mean 1)))
+# %%
+(for j 0 3
+  (def point (la/set-at! (la/zeros 4 4) 1 1 j))
+  (pp [j (la/to-nested (pool point :max 2)) (la/to-nested (pool point :mean 2))]))
+# %%
+(def images (la/from-array (range 16) 1 1 4 4))
+(def first-channel (la/slice images 0 0))
+(pp (la/to-nested images))
+# %%
+(pp (la/to-nested (vision/pool first-channel 3 3 :stride 3)))
+# %%
+(defn padded [x] (vision/pool x 3 3 :padding 1 :stride 2))
+(pp (la/to-nested (padded first-channel)))
+# %%
+(pp (la/to-nested (padded (la/sub first-channel 16))))
+# %%
+(def channels (la/cat 1 images (la/add images 1)))
+(pp (la/shape channels))
+# %%
+(pp (mapv |(la/to-nested (padded (la/slice channels 0 $))) [0 1]))

@@ -1,0 +1,79 @@
+(import bender.dl :as dl)
+(import bender.math.linalg :as la)
+(import bender.ml.regression :as reg)
+(import bender.plot :as plot)
+(def rng (la/rng 17))
+# %%
+(defn center [x] (la/sub x (la/mean x)))
+# %%
+(pp (la/to-array (center (la/tensor [1 2 3 4 5]))))
+# %%
+(def y (center (la/matmul (la/rand 4 8 :rng rng) (la/randn 8 128 :rng rng))))
+(pp (la/mean y))
+# %%
+(defn rms [gain x]
+  (def d (last (la/shape x)))
+  (def sums (la/matmul (la/mul x x) (la/fill (/ 1 d) d 1)))
+  (def roots (mapv |(math/sqrt (+ $ 1e-6)) (la/to-array sums)))
+  (la/mul gain (la/div x (la/from-array roots (length roots) 1))))
+# %%
+(pp (la/to-nested (rms (la/ones 2) (la/tensor [[3 4] [300 400]]))))
+# %%
+(def h (la/matmul (la/randn 4 20 :rng rng) (la/randn 20 8 :rng rng)))
+(def gain (la/randn 8 :rng rng))
+(pp (la/shape (la/matmul (rms gain h) (la/randn 8 2 :rng rng))))
+# %%
+(def native (la/mul gain (dl/rmsnorm h :eps 1e-6)))
+(pp (reduce max 0 (mapv math/abs (la/to-array (la/sub native (rms gain h))))))
+# %%
+# Random frequencies and phases are part of the state.
+(defn init [] {:freq (la/mul 3 (la/randn 1 32 :rng rng))
+               :phase (la/mul 6.283185 (la/rand 1 32 :rng rng))})
+(defn features [state x]
+  (def z (la/add (la/matmul x (state :freq)) (state :phase)))
+  (la/from-array (mapv math/cos (la/to-array z)) #@(la/shape z)))
+# %%
+(def xs (mapv |(- (/ (* 4 $) 99) 2) (range 100)))
+(def x (la/from-array xs 100 1))
+(def target (mapv |(math/sin (* 3 $)) xs))
+(def state (init))
+(def H (features state x))
+# Ridge rows stabilize the solution when two cosines are nearly identical.
+(def w (reg/least-squares (la/vcat H (la/mul 0.001 (la/eye 32)))
+                          (la/vcat (la/from-array target 100 1) (la/zeros 32 1))))
+(defn predict [state] (la/to-array (la/matmul (features state x) w)))
+(spit "cosines.svg" (plot/line xs [target (predict state)] :legend ["Target" "Fit"]))
+# %%
+(defn mse [s]
+  (def r (mapv - target (predict s)))
+  (/ (reduce + 0 (mapv * r r)) 100))
+(pp {:saved-state (mse state) :new-frequencies (mse (init))})
+# %%
+(def weights [0.9 1.4 2.6])
+(pp (mapv math/round weights))
+# %%
+# Return a forward value and a function for the surrogate backward pass.
+(defn round-ste [v] [(mapv math/round v) identity])
+# %%
+(def [quantized backward] (round-ste weights))
+(def upstream [1 2 3])
+(pp [(reduce + 0 (mapv * quantized upstream)) (backward upstream)])
+# %%
+(def data (la/randn 256 8 :rng rng))
+(def labels (la/matmul data (la/sub (la/mul 14 (la/rand 8 1 :rng rng)) 7)))
+(defn train [back]
+  (var params (la/zeros 8 1))
+  (repeat 100
+    (def rounded (la/from-array (mapv math/round (la/to-array params)) 8 1))
+    (def r (la/sub (la/matmul data rounded) labels))
+    (def g (la/div (la/matmul (la/t data) r) 256))
+    (set params (la/sub params (la/mul 0.1 (back g)))))
+  (la/to-array params))
+(pp [(train (fn [_] (la/zeros 8 1))) (train identity)])
+# %%
+# The detached correction is constant during differentiation.
+(def correction (mapv - quantized weights))
+(pp [(mapv + weights correction) (backward upstream)])
+# %%
+(defn derivative [x] (/ (- (math/round (+ x 1e-5)) (math/round (- x 1e-5))) 2e-5))
+(pp {:numerical (mapv derivative weights) :surrogate (backward [1 1 1])})

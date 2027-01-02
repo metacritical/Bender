@@ -21,6 +21,7 @@
    "bender.csv" "bender/csv"
    "bender.dl" "bender/dl"
    "bender.dl.mlp" "bender/dl/mlp"
+   "bender.dl.vision" "bender/dl/vision"
    "bender.dl.tardigrad" "bender/dl/tardigrad"
    "bender.ui" "bender/ui"})
 

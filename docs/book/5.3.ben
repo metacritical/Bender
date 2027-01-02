@@ -1,0 +1,38 @@
+(import bender.dl.mlp :as mlp)
+(import bender.math.linalg :as la)
+(import bender.plot :as plot)
+(def rng (la/rng 7))
+(def X (la/randn 32 32 :rng rng))
+(def widths (array/new-filled 11 32))
+(def net (mlp/network widths rng))
+(pp (la/std (mlp/forward net X)))
+# %%
+(def z (la/randn 1000 1000 :rng rng))
+(pp [(la/std (la/mul 0.02 z)) (la/std (la/mul (math/sqrt (/ 2 1000)) z))])
+# %%
+(defn scaled [gain]
+  (fn [d _] (/ gain (math/sqrt d))))
+(def initialized (mlp/network widths rng (scaled (math/sqrt 2))))
+# %%
+(defn power [model]
+  (def y (mlp/forward model X))
+  (la/mean (la/mul y y)))
+(def output (last initialized))
+(def half (assoc output :w (la/mul 0.5 (output :w))))
+(pp [(power initialized) (power [#@(tuple/slice initialized 0 9) half])])
+# %%
+(defn block [x gain stream]
+  (def layers (mlp/network [32 128 32] stream))
+  (la/add x (la/mul gain (mlp/forward layers x))))
+# %%
+(defn deviation [depth gain]
+  (def stream (la/rng 8))
+  (var y X)
+  (repeat depth (set y (block y gain stream)))
+  (la/std y))
+# %%
+(def depths [1 2 4 8 16])
+(defn series [gain] (mapv |(math/log (deviation $ (gain $))) depths))
+(spit "depth.svg" (plot/line depths [(series (fn [_] 1)) (series |(/ 1 (math/sqrt $)))
+                                     (series (fn [_] 0))]
+                    :legend ["Unscaled" "Scaled" "Zero"] :xlabel "Depth" :ylabel "Log std"))

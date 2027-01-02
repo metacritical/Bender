@@ -1,0 +1,15 @@
+(import bender.math.linalg :as la)
+(import bender.dl.vision :as vision)
+(defn convolve [x size padding stride dilation]
+  (def one (la/reshape x 1 #@(la/shape x)))
+  (la/slice (vision/correlate one (la/ones 1 1 size size)
+             :padding padding :stride stride :dilation dilation) 0))
+# %%
+(def X (la/rand 8 8 :rng (la/rng 14)))
+(pp (la/shape (convolve X 3 1 1 1)))
+# %%
+(pp (la/to-nested (convolve (la/ones 5 5) 3 1 1 1)))
+# %%
+(pp (la/shape (convolve X 3 1 2 1)))
+# %%
+(pp [(la/shape (convolve X 3 0 1 2)) (la/shape (convolve X 5 0 1 1))])

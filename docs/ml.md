@@ -41,6 +41,18 @@ contains the class byte followed by 784 pixels. The 1,000 training rows
 precede the 1,000 validation rows. Section 3.6 splits validation rows by
 class to leave enough shirts for its shifted distribution.
 
+## Convolution and pooling
+
+`bender.dl.vision` uses channel-first images `[channels height width]`
+and kernels `[outputs channels height width]`. `vision/patches` copies
+each valid window into one matrix row. `vision/correlate` multiplies these
+rows by the flattened filters. Padding is symmetric, stride moves the
+window and dilation spaces out samples within a window. For a matrix,
+`vision/pool` uses negative infinity at the border for `:max` and includes
+zero padding in the denominator for `:mean`. Use concrete CPU Float64
+tensors and keep images small: overlapping windows repeat data in memory.
+See [Chapter 6](b2l-06.md) for the kernel gradient and a training example.
+
 ## Multilayer perceptrons
 
 `bender.dl.mlp` represents a network as a vector of weight and bias

@@ -1,0 +1,73 @@
+(import bender.math.linalg :as la)
+(import bender.dl.mlp :as mlp)
+(import bender.ml.regression :as reg)
+(import bender.ml.classification :as cls)
+# %%
+(defn train-once [seed]
+  (def data (reg/synthetic (la/rng seed) [2 3] 1 0.01 100))
+  (def init {:w (la/zeros 2 1) :b 0})
+  (defn step [m pair] (reg/update-model m pair 0.1 0))
+  (def run (reg/fit init data data step reg/mse 3 20 (math/rng seed)))
+  (la/to-array ((run :model) :w)))
+(pp [(train-once 3) (train-once 3) (train-once 4)])
+# %%
+(def split (reg/permutation (math/rng 42) 10))
+(pp [(take 8 split) (drop 8 split)])
+# %%
+# Seed each example separately so the loading order is irrelevant.
+(defn noisy [id] (+ id (math/rng-uniform (math/rng (+ 100 id)))))
+(pp (mapv noisy (range 8)))
+# %%
+(defn batches [seed] (partition 4 (mapv noisy (reg/permutation (math/rng seed) 8))))
+(pp [(batches 0) (batches 0)])
+# %%
+(def [train valid] (cls/fashion "fashion.bin"))
+(defn classify [seed]
+  (def net (mlp/network [784 16 10] (la/rng seed)))
+  (def run (mlp/train net train 3 128 0.1 |(mlp/accuracy $ valid) :seed seed))
+  [(run :history) (la/to-array ((first (run :model)) :w))])
+# %%
+(def [acc weights] (classify 0))
+(def [again other] (classify 0))
+(pp [(= acc again) (deep= weights other)])
+# %%
+(defn f32 [x] (la/tensor x :dtype :f32))
+(def [a b c] (mapv f32 [1e8 -1e8 1]))
+(pp [(la/at (la/add (la/add a b) c)) (la/at (la/add a (la/add b c)))])
+# %%
+# Compare products across backends without assuming bitwise equality.
+(def A (la/randn 64 64 :rng (la/rng 7) :dtype :f32))
+(def reference (la/matmul A A))
+(each dev [:cpu :metal :mps]
+  (when (get-in (la/devices) [dev :available])
+    (def x (la/to A dev))
+    (def r (la/sub reference (la/to (la/matmul x x) :cpu)))
+    (pp [dev (reduce max 0 (mapv math/abs (la/to-array r)))])))
+# %%
+(pp {:device (la/device A) :dtype (la/dtype A) :threads (la/threads) :version bender/version})
+# %%
+(def rng (la/rng 37))
+(def layers (mlp/network [20 32 32 10] rng))
+(def X (la/randn 256 20 :rng rng))
+# %%
+# Pass observers as functions; nothing needs to be registered or removed.
+(defn inspect [layers input observe]
+  (var x input)
+  (for i 0 (length layers)
+    (set x (cls/logits (layers i) x))
+    (when (< i (dec (length layers))) (set x (ml/relu x)))
+    (observe i x))
+  x)
+(inspect layers X (fn [i x] (pp [i (la/mean x) (la/std x)])))
+# %%
+(defn finite [i x]
+  (assert (all |(< (- math/inf) $ math/inf) (la/to-array x))
+          (string "nonfinite layer " i)))
+(inspect layers X finite)
+(try (inspect layers (la/fill math/inf 256 20) finite) ([reason] (print reason)))
+# %%
+(def targets (cls/one-hot (mapv |(mod $ 10) (range 256)) 10))
+(def grads (mlp/gradients layers X targets :classification 0))
+(each g grads
+  (def w (g :w))
+  (pp (math/sqrt (la/sum (la/mul w w)))))

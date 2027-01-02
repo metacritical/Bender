@@ -43,7 +43,11 @@ for page in site.glob("*.html"):
     if page.name.startswith("reading-"):
         assert len(anchors) == len(ids[page.name]), page
         counts[0] += 1
-        houses = len(re.findall(r'id="example-[\d-]+-(?:house|notebook)-\d+-ben"', text))
+        houses = len(re.findall(r'id="example-(?:Preface|[\d-]+)-(?:house|notebook)-\d+-ben"', text))
+        if page.name == "reading-000.html":
+            preface = Coverage()
+            preface.feed(text)
+            assert (preface.paired, preface.remaining, houses) == (5, 0, 2)
         counts[1] += text.count('class="lang-python"') - text.count('class="example-tabs"') + text.count('class="plot-output"') + houses
         counts[2] += text.count('class="lang-bender"') - text.count('class="plot-output"') - houses
         figures.update(re.findall(r'src="(figure-[^"]+)"', text))
@@ -55,7 +59,7 @@ for page in site.glob("*.html"):
         coverage.feed(text)
         assert not coverage.panels
         print(f"{page.stem}: {coverage.paired} paired Python blocks, {coverage.remaining} unpaired")
-        if page.stem in ("g-b2l-01", "g-b2l-02", "g-b2l-03", "g-b2l-04"):
+        if int(page.stem[-2:]) <= 6:
             assert coverage.remaining == 0, page
         chapters += 1
         assert len(anchors) == len(ids[page.name]), page
@@ -79,7 +83,13 @@ for origin, name, frag in links:
     assert (site / name).is_file(), (origin, name)
     assert not frag or frag in ids[name], (origin, name, frag)
 assert counts == [287, 6554, 232], counts
-assert (chapters, examples) == (30, 534), (chapters, examples)
+assert (chapters, examples) == (30, 712), (chapters, examples)
+vision = (site / "g-b2l-06.html").read_text()
+for section, cells in enumerate([11, 5, 7, 11, 11], 2):
+    assert vision.count(f'id="example-6-{section}-notebook-') == 2 * cells
+modules = (site / "g-b2l-05.html").read_text()
+for section, cells in enumerate([23, 17, 7, 17, 18, 16, 21, 14], 1):
+    assert modules.count(f'id="example-5-{section}-notebook-') == 2 * cells
 perceptrons = (site / "g-b2l-04.html").read_text()
 for section, cells in enumerate([1, 14, 2, 6, 11, 7, 16], 1):
     assert perceptrons.count(f'id="example-4-{section}-notebook-') == 2 * cells
@@ -102,4 +112,4 @@ assert all(x in chapter for x in ["3.285714", "556.421104", "76128.710455", "4 c
 assert len(figures) == 1778
 for chapter, stem in [(1, "b2l-1.4-loss-tangent"), (10, "positions"), (19, "review-lengths"), (30, "ratings")]:
     assert f'src="{stem}.svg"' in (site / f"g-b2l-{chapter:02}.html").read_text(encoding="utf8")
-print("Verified 287 readings, 6,554 original Python blocks, 232 pairs, 302 notebook cells, 1,778 figures and", len(links), "links")
+print("Verified 287 readings, 6,554 original Python blocks, 232 pairs, 482 notebook cells including preface, 1,778 figures and", len(links), "links")

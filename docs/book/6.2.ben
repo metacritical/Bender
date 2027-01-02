@@ -1,0 +1,41 @@
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+(import bender.dl.vision :as vision)
+(def corr2d dl/corr2d)
+# %%
+(def X (la/from-array (range 9) 3 3))
+(def K (la/tensor [[0 1] [2 3]]))
+(pp (la/to-nested (corr2d X K)))
+# %%
+(defn layer [h w]
+  (def kernel (la/rand h w :rng (la/rng 42)))
+  (fn [x] (la/add (corr2d x kernel) 0)))
+# %%
+(def conv (layer 2 2))
+(pp [(la/shape (conv X)) (la/shape (conv (la/ones 6 8)))])
+# %%
+(def image (la/hcat (la/ones 6 2) (la/zeros 6 4) (la/ones 6 2)))
+(pp (la/to-nested image))
+# %%
+(def edge (la/tensor [[1 -1]]))
+# %%
+(def Y (corr2d image edge))
+(pp (la/to-nested Y))
+# %%
+(pp (la/to-nested (corr2d (la/t image) edge)))
+# %%
+# Treat each adjacent pair as one row. The gradient of the squared
+# error with respect to the kernel column is twice P-transpose times r.
+(def P (vision/patches (la/reshape image 1 6 8) 1 2))
+(var w (la/mul 0.01 (la/randn 2 1 :rng (la/rng 8))))
+(for i 0 10
+  (def r (la/sub (la/matmul P w) (la/reshape Y -1 1)))
+  (set w (la/sub w (la/mul 0.06 (la/matmul (la/t P) r))))
+  (when (zero? (mod i 3)) (pp [i (la/sum (la/mul r r))])))
+# %%
+(pp (la/to-nested (la/reshape w 1 2)))
+# %%
+(def patches (vision/patches (la/reshape X 1 3 3) 2 2))
+(def product (la/reshape (la/matmul patches (la/reshape K 4 1)) 2 2))
+(pp (la/to-nested product))
+(assert (deep= (la/to-array product) (la/to-array (corr2d X K))))

@@ -1,0 +1,81 @@
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+(import bender.dl.mlp :as mlp)
+# %%
+# Read only checkpoints this program just created. Native marshaling
+# requires a trusted producer. Never unmarshal external model files.
+(defn read-own [path]
+  (def state (unmarshal (string (slurp path))))
+  (assert (= (state :format) :bender-training-checkpoint-v1))
+  state)
+# %%
+(def net (mlp/network [20 16 3] (la/rng 1)))
+(def sample (la/ones 2 20))
+(pp (la/shape (mlp/forward net sample)))
+# %%
+# Functions are behavior. A portable training checkpoint accepts data only.
+(def invalid {:callback identity})
+# %%
+(def rejected (try (do (dl/io/save-checkpoint! "invalid.bin" invalid) false)
+                   ([reason] (print reason) true)))
+# %%
+(assert rejected)
+(assert (not (os/stat "invalid.bin")))
+# %%
+(defn restore [record]
+  (assert (record :linalg/checkpoint-tensor))
+  (la/from-array (record :data) #@(record :shape) :dtype (record :dtype)))
+(defn restore-net [rows]
+  (mapv |{:w (restore ($ :w)) :b (restore ($ :b))} rows))
+(dl/io/save-checkpoint! "weights.bin" {:layers net})
+(def clone (restore-net ((read-own "weights.bin") :layers)))
+(defn output [layers] (la/to-array (mlp/forward layers sample)))
+(pp (deep= (output net) (output clone)))
+# %%
+(each layer ((read-own "weights.bin") :layers)
+  (each key [:w :b] (pp [key ((layer key) :shape) ((layer key) :dtype)])))
+# %%
+# Use the step number as a reproducible data-stream position.
+(defn save [path state step config]
+  (dl/io/save-checkpoint! path {:optimizer state :step step :config config}))
+# %%
+(def config {:d 20 :seed 42 :lr 0.01})
+# %%
+(defn build [cfg] (dl/adam-init (la/zeros (cfg :d) 1)))
+(defn advance [state step cfg]
+  (def x (la/randn (cfg :d) 1 :rng (la/rng (+ (cfg :seed) step))))
+  (def grad (la/sub (state :params) x))
+  (dl/adam-step state grad {:lr (cfg :lr) :beta1 0.9 :beta2 0.999 :eps 1e-8}))
+(var state (build config))
+(for i 0 100 (set state (advance state i config)))
+(save "training.bin" state 100 config)
+# %%
+(defn resume [stop moments? data?]
+  (def cp (read-own "training.bin"))
+  (def opt (cp :optimizer))
+  (def params (restore (opt :params)))
+  (var s (if moments? {:params params :m (restore (opt :m)) :v (restore (opt :v))
+                        :updates (opt :updates)} (dl/adam-init params)))
+  (for i (cp :step) stop
+    (set s (advance s (if data? i (- i (cp :step))) (cp :config))))
+  (s :params))
+# %%
+(for i 100 205 (set state (advance state i config)))
+(each flags [[true true] [false true] [true false]]
+  (def diff (la/sub (state :params) (resume 205 #@flags)))
+  (pp [flags (la/sum (la/mul diff diff))]))
+# %%
+(def full (resume 205 true true))
+(def fresh (resume 205 false true))
+(assert (deep= (la/to-array full) (la/to-array (state :params))))
+(pp (la/std (la/sub full fresh)))
+# %%
+# Reuse a local feature extractor and initialize a replacement head.
+# A pretrained ResNet is outside this CPU example.
+(def transferred [(first clone) (first (mlp/network [16 5] (la/rng 5)))])
+(pp (la/shape (mlp/forward transferred sample)))
+# %%
+(defn compatible? [a b]
+  (defn shapes [layers] (mapv |[(la/shape ($ :w)) (la/shape ($ :b))] layers))
+  (deep= (shapes a) (shapes b)))
+(pp [(compatible? net clone) (compatible? net transferred)])

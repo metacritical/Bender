@@ -1,0 +1,69 @@
+(import bender.dl.mlp :as mlp)
+(import bender.dl :as dl)
+(import bender.math.linalg :as la)
+(def rng (la/rng 7))
+# %%
+(def net (mlp/network [20 64 64 64 10] rng))
+(defn residual [x] (la/add x (mlp/forward [(net 1) (net 2)] x)))
+(pp (la/shape (residual (la/rand 2 64 :rng rng))))
+# %%
+(defn named [layers]
+  (mapcat (fn [i] (mapv (fn [k] [[i k] ((layers i) k)]) [:w :b])) (range (length layers))))
+(def params (named net))
+(pp (mapv |[($ 0) (la/shape ($ 1))] params))
+# %%
+# Saving the parameter tree preserves paths and the layer order.
+(pp (mapv first params))
+# %%
+(defn standardize [state x] (la/div (la/sub x (state :mean)) (state :sd)))
+(def scaler {:mean 2 :sd 3})
+(pp (la/to-array (standardize scaler (la/tensor [2 5]))))
+# %%
+# Data statistics are separate from trainable tensors.
+(def state {:params net :statistics scaler})
+(pp (keys (state :statistics)))
+# %%
+(def n (reduce + 0 (mapv |(la/numel ($ 1)) params)))
+(pp {:parameters n :f32-weights (* 4 n) :f32-gradients (* 4 n) :f32-moments (* 8 n)})
+# %%
+(def adam (dl/adam-init (first net)))
+(def opt {:lr 0.001 :beta1 0.9 :beta2 0.999 :eps 1e-8})
+(def grads {:w (la/ones 20 64) :b (la/ones 1 64)})
+(def updated (dl/adam-step adam grads opt))
+(pp [(updated :updates) (la/shape ((updated :m) :w)) (la/shape ((updated :v) :b))])
+# %%
+(def head-shape [4096 128256])
+(pp {:bytes (* 4 (reduce * 1 head-shape))})
+# %%
+(def plan (mapv |(la/shape ($ 1)) params))
+(pp (= n (reduce + 0 (mapv |(reduce * 1 $) plan))))
+# %%
+(defn language-model [tied]
+  (def embedding (la/randn 100 16 :rng rng))
+  {:embedding embedding :head (if tied (la/t embedding) (la/randn 16 100 :rng rng))})
+(def tied (language-model true))
+# %%
+(def untied (language-model false))
+(defn storage [m]
+  (if (= ((m :embedding) :data) ((m :head) :data)) 1600 3200))
+(pp (mapv storage [tied untied]))
+# %%
+(la/set-at! (tied :embedding) 42 3 4)
+(pp (la/at (tied :head) 4 3))
+# %%
+(def copy (la/from-array (la/to-array (tied :head)) 16 100))
+(la/set-at! (tied :embedding) 7 3 4)
+(pp [(la/at copy 4 3) (la/at (tied :head) 4 3)])
+# %%
+(def frozen (tuple/slice net 0 (dec (length net))))
+(def head (last net))
+(pp [(length frozen) (la/shape (head :w))])
+# %%
+(def head-optimizer (dl/adam-init head))
+(pp (mapv |(la/shape ((head-optimizer :params) $)) [:w :b]))
+# %%
+# A running mean is state, even when no parameter is updated.
+(defn update-mean [old x]
+  (def batch (la/matmul (la/fill (/ 1 (first (la/shape x))) 1 (first (la/shape x))) x))
+  (la/add (la/mul 0.9 old) (la/mul 0.1 batch)))
+(pp (la/to-array (update-mean (la/zeros 1 4) (la/randn 16 4 :rng rng))))

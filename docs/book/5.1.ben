@@ -1,0 +1,77 @@
+(import bender.math.linalg :as la)
+(import bender.dl :as dl)
+# %%
+(import bender.dl.mlp :as mlp)
+(import bender.ml.classification :as cls)
+# %%
+(def rng (la/rng 13))
+(def X (la/rand 2 20 :rng rng))
+(def net (mlp/network [20 256 10] rng))
+(pp (la/shape (mlp/forward net X)))
+# %%
+(defn shapes [layers] (mapv |[(la/shape ($ :w)) (la/shape ($ :b))] layers))
+(pp (shapes net))
+# %%
+(defn two-layer [[a b] x]
+  (cls/logits b (dl/relu (cls/logits a x))))
+# %%
+(pp (la/shape (two-layer net X)))
+# %%
+(defn sequential [steps] (fn [x] (reduce (fn [v step] (step v)) x steps)))
+(defn affine [layer] (fn [x] (cls/logits layer x)))
+# %%
+(def run (sequential [(affine (net 0)) dl/relu (affine (net 1))]))
+(pp (la/shape (run X)))
+# %%
+# A plain vector works as a parameter tree. No registration is needed.
+(def layers (mlp/network [20 32 32 32 10] rng))
+(pp (shapes layers))
+# %%
+# Passing only selected layers to the update deliberately freezes the rest.
+(defn rescale [layer] (assoc layer :w (la/mul 0.5 (layer :w))))
+(def partial [(rescale (first layers)) (layers 1) (layers 2) (rescale (last layers))])
+# %%
+(defn unchanged [a b] (deep= (la/to-array (a :w)) (la/to-array (b :w))))
+(pp (mapv unchanged layers partial))
+# %%
+(pp (mapv unchanged layers (mapv rescale layers)))
+# %%
+(defn residual [layers x] (la/add x (mlp/forward layers x)))
+# %%
+(def block (mlp/network [24 24 24] rng))
+(pp (la/shape (residual block (la/randn 2 24 :rng rng))))
+# %%
+(defn halve [x]
+  (var y x)
+  (while (> (la/sum (la/mul y y)) 1) (set y (la/div y 2)))
+  y)
+(pp (la/sum (halve (run X))))
+# %%
+# Delay allocation by returning a constructor that reads the input shape.
+(defn lazy-network [widths]
+  (fn [x] (mlp/network [(last (la/shape x)) #@widths] rng)))
+(def init (lazy-network [256 10]))
+# %%
+(def ready (init X))
+(pp (shapes ready))
+# %%
+(defn initialize [make x transform] (mapv transform (make x)))
+# %%
+(def tiny (initialize (lazy-network [8 2]) X rescale))
+(pp (la/shape (mlp/forward tiny X)))
+# %%
+(def defaults {:inputs 784 :hidden 256 :outputs 10 :blocks 2})
+(defn widths [cfg]
+  [(cfg :inputs) #@(array/new-filled (inc (cfg :blocks)) (cfg :hidden)) (cfg :outputs)])
+(defn build [cfg] (mlp/network (widths cfg) rng))
+# %%
+(def configured (build defaults))
+(pp (shapes configured))
+# %%
+(pp (la/shape (mlp/forward configured (la/rand 2 784 :rng rng))))
+# %%
+# Count parameters directly from a plan without allocating weights.
+(defn count-parameters [sizes]
+  (reduce + 0 (mapv (fn [d h] (* (inc d) h)) sizes (drop 1 sizes))))
+(each cfg [defaults (assoc (assoc defaults :hidden 512) :blocks 8)]
+  (pp [cfg (count-parameters (widths cfg))]))

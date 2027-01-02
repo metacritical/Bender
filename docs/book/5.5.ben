@@ -1,0 +1,92 @@
+(import bender.math.linalg :as la)
+(import bender.dl.mlp :as mlp)
+(import bender.ml.classification :as cls)
+# Bender has native Float32 and Float64 tensors. Simulate rounding to
+# narrower formats on finite values, including subnormals and overflow.
+(defn nearest-even [x]
+  (def lo (math/floor x))
+  (if (and (= (- x lo) 0.5) (even? lo)) lo (math/round x)))
+(defn narrow [x bits high]
+  (when (zero? x) (break x))
+  (def a (math/abs x))
+  (def exponent (max (- 1 high) (dec (last (math/frexp a)))))
+  (def unit (math/ldexp 1 (- exponent bits)))
+  (def value (* unit (nearest-even (/ a unit))))
+  (def rounded (if (>= value (math/ldexp 1 (inc high))) math/inf value))
+  (if (neg? x) (- rounded) rounded))
+(defn half [v] (narrow v 10 15))
+(defn bf [v] (narrow v 7 127))
+(defn single [v] (la/at (la/tensor v :dtype :f32)))
+# %%
+(pp [(half (* 300 300)) (bf (* 300 300))])
+# %%
+(each cast [single bf half]
+  (pp (mapv cast [1e-8 1e-4 1.001 100000])))
+# %%
+(each cast [single bf half]
+  (pp (mapv |(cast (- 1 $)) [1e-3 1e-4 1e-5 1e-6])))
+# %%
+# Use an explicit cast at the operation boundary.
+(def a (la/ones 3 :dtype :f32))
+(def b (la/ones 3))
+(pp (la/dtype (la/add (la/astype a :f64) b)))
+# %%
+(defn init [seed] (mlp/network [784 16 10] (la/rng seed)))
+(defn convert [model cast]
+  (defn tensor [t] (la/from-array (mapv cast (la/to-array t)) #@(la/shape t)))
+  (mapv |{:w (tensor ($ :w)) :b (tensor ($ :b))} model))
+# %%
+(def X (la/randn 8 784 :rng (la/rng 19)))
+(def rounded (convert (init 1) bf))
+(pp (la/shape (mlp/forward rounded X)))
+# %%
+# Mixed storage can be modeled by rounding the working weights, keeping
+# the master copy and accumulations at full precision.
+(def master (init 1))
+(pp (la/std (la/sub (mlp/forward master X) (mlp/forward rounded X))))
+# %%
+(def [train valid] (cls/fashion "fashion.bin"))
+(def batches (cls/batches train 128))
+# %%
+(defn gradients [net [x y]]
+  (mlp/gradients net x (cls/one-hot y 10) :classification 0))
+(defn fit [net mixed?]
+  (var params net)
+  (repeat 3
+    (each batch batches
+      (def working (if mixed? (convert params bf) params))
+      (set params (mlp/step params (gradients working batch) 0.1))))
+  (mlp/accuracy params valid))
+# %%
+(def grads (gradients master (first batches)))
+(pp (mapv |(la/dtype ($ :w)) grads))
+# %%
+(pp [(fit (init 12) false) (fit (init 12) true)])
+# %%
+(def scale 65536)
+(pp [(half 1e-8) (half (* scale 1e-8))])
+# %%
+(defn zeros [t] (length (filterv zero? (la/to-array t))))
+(defn scaled [factor] (convert grads |(/ (half (* factor $)) factor)))
+(pp (mapv |(zeros ((first $) :w)) [grads (scaled 1) (scaled scale)]))
+# %%
+(defn finite? [t] (all |(< (- math/inf) $ math/inf) (la/to-array t)))
+(defn guarded-step [params gradients]
+  (if (all |(and (finite? ($ :w)) (finite? ($ :b))) gradients)
+    (mlp/step params gradients 0.1)
+    params))
+(pp (mlp/accuracy (guarded-step master (scaled scale)) valid))
+# %%
+(pp (half (* 60000 2)))
+(pp (= master (guarded-step master (scaled 1e12))))
+# %%
+(def scores [12 11 10])
+(pp (mapv |(half (math/exp $)) scores))
+(pp (mapv |(half (math/exp (- $ 12))) scores))
+# %%
+(var total16 0)
+(var total32 0)
+(repeat 10000
+  (set total16 (half (+ total16 (half 0.001))))
+  (set total32 (single (+ total32 (half 0.001)))))
+(pp [total16 total32])

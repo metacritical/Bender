@@ -257,6 +257,8 @@ with ZipFile(assets / "readings.zip") as z:
             if src not in seen:
                 raise ValueError((name, src))
         number = title.split()[0]
+        if number == "Preface":
+            body = notebook(body, "Preface", "preface.ben")
         intro = (f'<p class="eyebrow"><a href="g-b2l.html">ML Book</a> · '
                  f'<a href="{url}">D2L original</a></p>')
         if number in lessons and not title.endswith("Further Reading"):

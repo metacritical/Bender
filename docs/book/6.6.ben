@@ -1,0 +1,90 @@
+(import bender.dl.vision :as vision)
+(import bender.dl.mlp :as mlp)
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+(import bender.ml.regression :as reg)
+(import bender.dl :as dl)
+(import bender.plot :as plot)
+(defn xavier [d h] (math/sqrt (/ 2 (+ d h))))
+(def rng (la/rng 14))
+(defn kernel [d h] (la/mul (/ (xavier d h) 5) (la/randn h d 5 5 :rng rng)))
+# %%
+# Inspect the original two-stage layout on one image.
+(defn sigmoid [x] (/ 1 (+ 1 (math/exp (- x)))))
+(defn activate [x] (la/from-array (mapv sigmoid (la/to-array x)) #@(la/shape x)))
+(defn stage [x weights padding]
+  (def maps (activate (vision/correlate x weights :padding padding)))
+  (def [d h w] (la/shape maps))
+  (def pooled (mapv |(vision/pool (la/slice maps $) 2 2 :mode :mean :stride 2) (range d)))
+  (la/reshape (la/vcat #@pooled) d (/ h 2) (/ w 2)))
+(defn lenet [image]
+  (def a (stage image (kernel 1 6) 2))
+  (def b (stage a (kernel 6 16) 0))
+  (def layers (mlp/network [400 120 84 10] rng xavier))
+  (def h (activate (cls/logits (layers 0) (la/reshape b 1 400))))
+  (def z (activate (cls/logits (layers 1) h)))
+  [a b h z (cls/logits (layers 2) z)])
+# %%
+(pp (mapv la/shape (lenet (la/ones 1 28 28))))
+# %%
+# For CPU training, use one shared bank of six 5x5 filters with stride
+# four and a linear head. Train both by differentiating the patch product.
+(def [train valid] (cls/fashion "fashion.bin"))
+(defn patches [x]
+  (defn unfold [i]
+    (vision/patches (la/reshape (la/slice x i) 1 28 28) 5 5 :stride 4))
+  (la/vcat #@(mapv unfold (range (first (la/shape x))))))
+(defn convolve [p w] (dl/relu (la/matmul p w)))
+(defn flatten [h] (la/reshape h -1 216))
+(defn fit [[x y] [v t]]
+  (def p (patches x))
+  (def q (patches v))
+  (def seed (la/rng 8))
+  (var filters (la/mul 0.2 (la/randn 25 6 :rng seed)))
+  (var head (la/mul 0.05 (la/randn 216 10 :rng seed)))
+  (def targets (cls/one-hot y 10))
+  (def history @[])
+  (repeat 15
+    (def h (convolve p filters))
+    (def scores (la/matmul (flatten h) head))
+    (def r (la/div (la/sub (dl/softmax scores) targets) (length y)))
+    (def dh (la/reshape (la/matmul r (la/t head)) -1 6))
+    (def gate (la/from-array (mapv |(if (pos? $) 1 0) (la/to-array h)) #@(la/shape h)))
+    (def dw (la/matmul (la/t p) (la/mul gate dh)))
+    (set head (la/sub head (la/mul 0.3 (la/matmul (la/t (flatten h)) r))))
+    (set filters (la/sub filters (la/mul 0.3 dw)))
+    (def out (la/matmul (flatten (convolve q filters)) head))
+    (array/push history (cls/accuracy (mapv cls/argmax (la/to-nested out)) t)))
+  {:history history :filters filters :head head})
+(def result (fit train valid))
+(pp (result :history))
+# %%
+(defn find-label [id] (la/slice (valid 0) (index-of id (valid 1))))
+(def images (la/vcat (la/reshape (find-label 7) 1 784) (la/reshape (find-label 6) 1 784)))
+(pp (mapv cls/labels [7 6]))
+# %%
+(def maps (la/reshape (la/t (convolve (patches images) (result :filters))) 6 2 6 6))
+(def kernels (la/reshape (la/t (result :filters)) 6 5 5))
+(pp [(la/shape maps) (la/shape kernels)])
+# %%
+(spit "filters.svg" (plot/heatmap (la/to-nested (la/hcat #@(mapv |(la/slice kernels $) (range 6))))
+                                  :title "Learned filters"))
+(defn strip [id] (la/hcat #@(mapv |(la/slice maps $ id) (range 6))))
+(spit "responses.svg" (plot/heatmap (la/to-nested (la/vcat (strip 0) (strip 1)))
+                                    :title "Sneaker and shirt responses"))
+# %%
+(def order (reg/permutation (math/rng 45) 784))
+(defn shuffle-pixels [[x y]]
+  [(la/tensor (mapv (fn [row] (mapv row order)) (la/to-nested x))) y])
+# %%
+(def shuffled (shuffle-pixels train))
+(def held (shuffle-pixels valid))
+# %%
+(spit "shuffled.svg" (plot/heatmap (la/to-nested (la/reshape (la/slice (held 0) 0) 28 28))
+                                    :title "One fixed permutation of all pixels"))
+# %%
+(def comparison (fit shuffled held))
+(def curves [(result :history) (comparison :history)])
+(spit "locality.svg" (plot/line (range 1 16) curves :legend ["Original" "Shuffled"]
+                                :xlabel "Epoch" :ylabel "Validation accuracy"))
+(each curve curves (pp (/ (reduce + 0 (drop 10 curve)) 5)))

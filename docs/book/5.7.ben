@@ -1,0 +1,86 @@
+(import bender.math.linalg :as la)
+(import bender.ml.classification :as cls)
+# %%
+(import bender.dl.mlp :as mlp)
+(defn now [] (os/clock :monotonic))
+# %%
+# Choose precision explicitly. All products in this benchmark use Float32.
+(def dtype :f32)
+(pp (la/threads))
+# %%
+(def cpu (la/resolve-device :cpu))
+(pp cpu)
+# %%
+(def capabilities (la/devices))
+(def available (filterv |(get-in capabilities [$ :available]) [:metal :mps]))
+(def device (or (first available) cpu))
+(pp [available device])
+# %%
+(def X (la/ones 2 3 :dtype dtype :device device))
+(def Y (la/rand 2 3 :dtype dtype :rng (la/rng 71)))
+(pp [(la/device X) (la/device Y)])
+# %%
+# Elementwise addition is a CPU operation. Make the transfer explicit.
+(def Z (la/to X cpu))
+(pp (la/to-nested (la/add Y Z)))
+# %%
+(def W (la/ones 3 1 :dtype dtype :device device))
+(pp (la/to-array (la/to (la/matmul X W) cpu)))
+# %%
+(def A (la/randn 256 256 :rng (la/rng 3) :dtype dtype))
+(def B (la/randn 256 256 :rng (la/rng 4) :dtype dtype))
+(defn product [dev] (la/to (la/matmul (la/to A dev) (la/to B dev)) cpu))
+(pp (la/shape (product device)))
+# %%
+# Read back a result before stopping the clock.
+(defn seconds [f]
+  (f)
+  (def t (now))
+  (repeat 5 (f))
+  (/ (- (now) t) 5))
+# %%
+(each dev [cpu #@available] (pp [dev (seconds (fn [] (product dev)))]))
+(pp (la/choose-matmul-device A B))
+# %%
+# Tensor payloads exclude allocator overhead and temporary workspaces.
+(defn bytes [t] (* (if (= :f32 (la/dtype t)) 4 8) (la/numel t)))
+(pp [(bytes A) (bytes B)])
+# %%
+# Bender exposes backend counters rather than a GPU peak-memory meter.
+(defn report [dev] (pp [dev (get-in (la/devices) [dev :completed-matmuls])]))
+(each dev available (report dev))
+# %%
+(def output (product device))
+(pp {:input-and-output-bytes (+ (bytes A) (bytes B) (bytes output))})
+# %%
+(defn residual [x block] (la/add x (mlp/forward block x)))
+# %%
+(def stream (la/rng 9))
+(def blocks (mapv (fn [_] (mlp/network [64 64 64] stream)) (range 8)))
+(def input (la/randn 16 64 :rng stream))
+(defn apply-blocks [x layers] (reduce residual x layers))
+(pp (la/shape (apply-blocks input blocks)))
+# %%
+# Retain one intermediate and recompute the other activations from it.
+(def checkpoint (apply-blocks input (take 4 blocks)))
+(def recomputed (apply-blocks checkpoint (drop 4 blocks)))
+(pp [(bytes checkpoint) (deep= (la/to-array recomputed) (la/to-array (apply-blocks input blocks)))])
+# %%
+# The classifier trainer currently requires CPU Float64. Use device
+# placement separately for the forward matrix products below.
+(defn place [t dev] (la/to (la/astype t dtype) dev))
+# %%
+(defn projection [x layer dev]
+  (def result (la/matmul (place x dev) (place (layer :w) dev)))
+  (la/add (la/astype (la/to result cpu) :f64) (layer :b)))
+# %%
+(def model (mlp/network [784 32 32 10] stream))
+(defn classify [x dev]
+  (def h (ml/relu (projection x (model 0) dev)))
+  (def z (la/add h (ml/relu (projection h (model 1) dev))))
+  (projection z (model 2) dev))
+# %%
+(def [_ [images labels]] (cls/fashion "fashion.bin"))
+(each dev [cpu #@available]
+  (defn pass [] (classify images dev))
+  (pp [dev (seconds pass) (la/shape (pass))]))

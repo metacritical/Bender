@@ -1,0 +1,26 @@
+(import bender.math.linalg :as la)
+(import bender.dl.vision :as vision)
+(defn one-output [x k]
+  (la/slice (vision/correlate x (la/reshape k 1 #@(la/shape k))) 0))
+# %%
+(def X (la/tensor [[[0 1 2] [3 4 5] [6 7 8]] [[1 2 3] [4 5 6] [7 8 9]]]))
+(def K (la/tensor [[[0 1] [2 3]] [[1 2] [3 4]]]))
+(pp (la/to-nested (one-output X K)))
+# %%
+(def multi-output vision/correlate)
+# %%
+(def kernels (la/reshape (la/cat 0 K (la/add K 1) (la/add K 2)) 3 2 2 2))
+(pp (la/shape kernels))
+# %%
+(pp (la/to-nested (multi-output X kernels)))
+# %%
+(defn pointwise [x k]
+  (def [d h w] (la/shape x))
+  (def outputs (first (la/shape k)))
+  (la/reshape (la/matmul (la/reshape k outputs d) (la/reshape x d -1)) outputs h w))
+# %%
+(def rng (la/rng 37))
+(def features (la/randn 3 3 3 :rng rng))
+(def weights (la/randn 2 3 1 1 :rng rng))
+(def delta (la/sub (pointwise features weights) (multi-output features weights)))
+(pp (reduce + 0 (mapv math/abs (la/to-array delta))))

@@ -1,0 +1,13 @@
+# Each section imports only the namespaces it uses. Collections, math,
+# file I/O, clocks and random streams are already available in Bender.
+(import bender.csv :as csv)
+(import bender.plot :as plot)
+(pp (mapv math/sqrt [1 4 9]))
+# %%
+(import bender.math.linalg :as la)
+(import bender.ml :as ml)
+(import bender.dl :as dl)
+(import bender.dl.mlp :as mlp)
+(import bender.dl.vision :as vision)
+(import bender.dl.tardigrad :as tg)
+(pp (la/to-nested (dl/relu (la/tensor [[-1 2]]))))
