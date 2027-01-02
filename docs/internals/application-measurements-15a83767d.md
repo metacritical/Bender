@@ -84,14 +84,51 @@ held-out medians differed by 1.232 ms, or 1.02%.
 
 First and second describe input-size order within each program's round.
 All ten rounds count. The differences subtract Rust from Bender within
-each round. Quartiles use inclusive linear interpolation. The sample
-does not separate scheduling, startup and caching effects. An independent
-repeat should vary input order separately from launch position.
+each round. Quartiles use inclusive linear interpolation. The original
+ten rounds balanced launch positions across each input size, but the
+five-round subsets had different mixes of positions.
 
 The earlier `358ab2da7` experiment explicitly enabled the twelve passes.
 Its five original Rust comparisons gave −27.23% / −23.73% and 5/5 / 3/5
 median wins. Its held-out N-body sample split 5/5 by round. Keep these
 independent measurements separate from the production defaults above.
+
+## Follow-up: balancing input order and launch position
+
+The 0/5 versus 4/5 split did not repeat. In a separate session, the same
+five executables for each program ran both inputs without retraining.
+All 820 launches, including a 20-launch warm-up, matched the expected
+output lengths and digests. The first two timing columns are medians
+across both orders. The last two columns count Bender wins against Rust.
+
+| Program | Size | Bender ms | Rust ms | Gap | Paired median Δ (ms) | First | Second |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reverse complement | Main | 15.443 | 16.751 | −7.81% | −1.190 | 15/20 | 15/20 |
+| Reverse complement | Held-out | 11.852 | 11.727 | +1.07% | −0.090 | 10/20 | 10/20 |
+| N-body | Main | 195.941 | 206.416 | −5.07% | −7.471 | 19/20 | 16/20 |
+| N-body | Held-out | 121.271 | 123.665 | −1.94% | −2.032 | 14/20 | 15/20 |
+
+Reverse complement split the 40 smaller-input rounds evenly. Comparing
+its separate medians gives +0.125 ms; taking the median of paired
+differences gives −0.090 ms. The middle half of paired differences spans
+−0.830 to +0.606 ms. N-body won 29 of 40 on the smaller input. System
+load ranged from 34.93 to 51.57, and the workload mix changed from nine
+programs to two. The repeat cannot isolate startup, cache or scheduling
+effects. It remains separate from the original panel and geometric means.
+
+To reproduce the schedule, number the control, production Bender, Rust,
+Clang `-O2` and Clang `-O3` builds from zero through four. For each offset
+from zero through four, add it modulo five to `[0, 1, 4, 2, 3]`, then
+include that sequence and its reverse. Cross the ten sequences with the
+two input orders. Run both sizes with the same sequence. Each program
+gets two independent shuffles of those 20 combinations, following a
+main-first warm-up with the first sequence. Use a single Python
+`random.Random(20270102)` instance, with input order as the outer loop
+and sequence as the inner loop. Shuffle both blocks for reverse
+complement before generating N-body's blocks. Run reverse complement
+then N-body in each round. Each executable occupies each position four
+times per input order, and each ordered pair of adjacent executables
+occurs four times within each size and order.
 
 ## Four alternate Rust programs
 
