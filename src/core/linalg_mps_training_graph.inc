@@ -14,7 +14,7 @@ struct BenderMlGraph {
 };
 
 static MPSShape *ml_graph_shape(const BenderMlNode *n) {
-    if (!n->rank) return @[@1];
+    if (!n->rank) return @[metal_int(1)];
     NSMutableArray *dims = [NSMutableArray arrayWithCapacity:n->rank];
     for (unsigned i = 0; i < n->rank; ++i) [dims addObject:@(n->shape[i])];
     return dims;
@@ -204,7 +204,9 @@ BenderMlGraph *bender_ml_graph_compile(const BenderMlNode *nodes, unsigned count
                     return p;
                 }
                 if (error && !error->message[0]) metal_error(error,"MPSGraph compilation or binding failed");
-            } @catch (NSException *ex) {
+            } @catch (id caught) {
+                NSException *ex = metal_exception(caught);
+                if (!ex) @throw;
                 metal_error(error,ex.reason.UTF8String ?: "MPSGraph compilation failed");
             }
             bender_ml_graph_destroy(p);
@@ -305,7 +307,9 @@ int bender_ml_graph_run(const BenderMlGraph *p, const BenderMlBinding *feeds,
                 }
             }
             return 1;
-        } @catch (NSException *ex) {
+        } @catch (id caught) {
+            NSException *ex = metal_exception(caught);
+            if (!ex) @throw;
             metal_error(error,ex.reason.UTF8String ?: "MPSGraph execution failed");
             return 0;
         }

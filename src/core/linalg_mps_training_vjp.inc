@@ -75,7 +75,7 @@ static BOOL ml_vjp_back(MPSGraph *g, const BenderMlNode *n, NSArray<MPSGraphTens
                 dataType:MPSDataTypeFloat32 onValue:1 offValue:0 name:nil];
             MPSGraphTensor *flat=[g reshapeTensor:dy withShape:@[@(batch*time),@(width)] name:nil];
             da=ml_vjp_mm(g,ml_vjp_t(g,hot),flat);
-            MPSGraphTensor *position=[g reshapeTensor:[g reductionSumWithTensor:dy axes:@[@0] name:nil]
+            MPSGraphTensor *position=[g reshapeTensor:[g reductionSumWithTensor:dy axes:@[metal_int(0)] name:nil]
                 withShape:@[@(time),@(width)] name:nil];
             NSUInteger extra=b.shape[0].unsignedIntegerValue-time;
             db=extra ? [g concatTensors:@[position,ml_vjp_zeros(g,@[@(extra),@(width)])] dimension:0 name:nil] : position;

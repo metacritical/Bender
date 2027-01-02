@@ -36,9 +36,9 @@ BenderMpsNormPlan *bender_mps_plan_compile(uint32_t rows, uint32_t width, float 
                 MPSGraph *g = [MPSGraph new];
                 g.options = MPSGraphOptionsNone;
                 MPSShape *shape = @[@(rows), @(width)];
-                MPSGraphTensor *x = [g placeholderWithShape:shape dataType:MPSDataTypeFloat32 name:@"input"];
-                MPSGraphTensor *r = [g placeholderWithShape:shape dataType:MPSDataTypeFloat32 name:@"residual"];
-                MPSGraphTensor *mean = [g meanOfTensor:[g squareWithTensor:x name:nil] axes:@[@1] name:nil];
+                MPSGraphTensor *x = [g placeholderWithShape:shape dataType:MPSDataTypeFloat32 name:metal_string("input")];
+                MPSGraphTensor *r = [g placeholderWithShape:shape dataType:MPSDataTypeFloat32 name:metal_string("residual")];
+                MPSGraphTensor *mean = [g meanOfTensor:[g squareWithTensor:x name:nil] axes:@[metal_int(1)] name:nil];
                 MPSGraphTensor *epsilon = [g constantWithScalar:eps dataType:MPSDataTypeFloat32];
                 MPSGraphTensor *variance = [g additionWithPrimaryTensor:mean secondaryTensor:epsilon name:nil];
                 MPSGraphTensor *norm = [g divisionWithPrimaryTensor:x
@@ -64,7 +64,9 @@ BenderMpsNormPlan *bender_mps_plan_compile(uint32_t rows, uint32_t width, float 
                 }
                 *p = (BenderMpsNormPlan){(void *)CFBridgingRetain(exe), rows, width, (unsigned)xi, (unsigned)ni};
                 return p;
-            } @catch (NSException *ex) {
+            } @catch (id caught) {
+                NSException *ex = metal_exception(caught);
+                if (!ex) @throw;
                 metal_error(error, ex.reason.UTF8String ?: "MPSGraph compilation failed");
                 return NULL;
             }
@@ -116,7 +118,9 @@ int bender_mps_plan_run(const BenderMpsNormPlan *p, const BenderMetalBuffer *x,
             *norm = na;
             *sum = nb;
             return 1;
-        } @catch (NSException *ex) {
+        } @catch (id caught) {
+            NSException *ex = metal_exception(caught);
+            if (!ex) @throw;
             metal_error(error, ex.reason.UTF8String ?: "MPSGraph execution failed");
             return 0;
         }

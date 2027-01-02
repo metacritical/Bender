@@ -38,7 +38,7 @@ static MPSGraphTensor *training_mps_select(MPSGraph *g, MPSGraphTensor *predicat
 static MPSGraphTensor *training_mps_attention_mask(MPSGraph *g, MPSGraphTensor *valid,
         NSUInteger batch, NSUInteger time) {
     MPSGraphTensor *mask = [g castTensor:valid toType:MPSDataTypeBool name:nil];
-    return [g reshapeTensor:mask withShape:@[@(batch), @1, @(time), @1] name:nil];
+    return [g reshapeTensor:mask withShape:@[@(batch), metal_int(1), @(time), metal_int(1)] name:nil];
 }
 
 // q and k have already been zeroed at invalid positions.
@@ -47,8 +47,8 @@ static MPSGraphTensor *training_mps_attention_probs(MPSGraph *g, MPSGraphTensor 
         NSUInteger time) API_AVAILABLE(macos(12.3)) {
     MPSGraphTensor *neg_inf = [g constantWithScalar:-INFINITY dataType:MPSDataTypeFloat32];
     MPSGraphTensor *key = [g transposeTensor:query dimension:2 withDimension:3 name:nil];
-    MPSGraphTensor *row = [g coordinateAlongAxis:0 withShape:@[@(time), @1] name:nil];
-    MPSGraphTensor *col = [g coordinateAlongAxis:1 withShape:@[@1, @(time)] name:nil];
+    MPSGraphTensor *row = [g coordinateAlongAxis:0 withShape:@[@(time), metal_int(1)] name:nil];
+    MPSGraphTensor *col = [g coordinateAlongAxis:1 withShape:@[metal_int(1), @(time)] name:nil];
     MPSGraphTensor *causal = [g lessThanOrEqualToWithPrimaryTensor:col secondaryTensor:row name:nil];
     MPSGraphTensor *allowed = [g logicalANDWithPrimaryTensor:key secondaryTensor:causal name:nil];
     MPSGraphTensor *kt = [g transposeTensor:k dimension:2 withDimension:3 name:nil];
@@ -110,7 +110,7 @@ static MPSGraphTensor *training_mps_cross_entropy(MPSGraph *g, MPSGraphTensor *l
         NSUInteger vocab, MPSGraphTensor *__strong *logits_cotangent) API_AVAILABLE(macos(12.3)) {
     MPSGraphTensor *zero = [g constantWithScalar:0 dataType:MPSDataTypeFloat32];
     MPSGraphTensor *mask = [g castTensor:valid toType:MPSDataTypeBool name:nil];
-    MPSGraphTensor *active = [g reshapeTensor:mask withShape:@[@(batch), @(time), @1] name:nil];
+    MPSGraphTensor *active = [g reshapeTensor:mask withShape:@[@(batch), @(time), metal_int(1)] name:nil];
     MPSGraphTensor *safe = training_mps_select(g, active, logits, zero);
     MPSGraphTensor *peak = [g reductionMaximumWithTensor:safe axis:2 name:nil];
     MPSGraphTensor *shift = [g subtractionWithPrimaryTensor:safe secondaryTensor:peak name:nil];
@@ -118,15 +118,15 @@ static MPSGraphTensor *training_mps_cross_entropy(MPSGraph *g, MPSGraphTensor *l
     MPSGraphTensor *sumexp = [g reductionSumWithTensor:exps axis:2 name:nil];
 
     // Compare rather than index so arbitrary masked targets never reach a gather.
-    MPSGraphTensor *ids = [g reshapeTensor:targets withShape:@[@(batch), @(time), @1] name:nil];
-    MPSGraphTensor *classes = [g coordinateAlongAxis:2 withShape:@[@1, @1, @(vocab)] name:nil];
+    MPSGraphTensor *ids = [g reshapeTensor:targets withShape:@[@(batch), @(time), metal_int(1)] name:nil];
+    MPSGraphTensor *classes = [g coordinateAlongAxis:2 withShape:@[metal_int(1), metal_int(1), @(vocab)] name:nil];
     MPSGraphTensor *chosen = [g equalWithPrimaryTensor:ids secondaryTensor:classes name:nil];
     chosen = [g logicalANDWithPrimaryTensor:active secondaryTensor:chosen name:nil];
     MPSGraphTensor *target = [g reductionSumWithTensor:training_mps_select(g, chosen, shift, zero) axis:2 name:nil];
     MPSGraphTensor *logsum = [g logarithmWithTensor:sumexp name:nil];
     MPSGraphTensor *nll = [g subtractionWithPrimaryTensor:logsum secondaryTensor:target name:nil];
     MPSGraphTensor *count = [g reductionSumWithTensor:[g castTensor:active toType:MPSDataTypeFloat32 name:nil]
-        axes:@[@0, @1] name:nil];
+        axes:@[metal_int(0), metal_int(1)] name:nil];
     if (logits_cotangent) {
         MPSGraphTensor *p = [g divisionWithPrimaryTensor:exps secondaryTensor:sumexp name:nil];
         MPSGraphTensor *onehot = [g castTensor:chosen toType:MPSDataTypeFloat32 name:nil];
@@ -136,7 +136,7 @@ static MPSGraphTensor *training_mps_cross_entropy(MPSGraph *g, MPSGraphTensor *l
     }
     MPSGraphTensor *scaled = [g divisionWithPrimaryTensor:training_mps_select(g, active, nll, zero)
         secondaryTensor:count name:nil];
-    MPSGraphTensor *mean = [g reductionSumWithTensor:scaled axes:@[@0, @1] name:nil];
+    MPSGraphTensor *mean = [g reductionSumWithTensor:scaled axes:@[metal_int(0), metal_int(1)] name:nil];
     // MPSGraph AD seeds a one-element tensor, not a rank-zero tensor.
-    return [g reshapeTensor:mean withShape:@[@1] name:nil];
+    return [g reshapeTensor:mean withShape:@[metal_int(1)] name:nil];
 }

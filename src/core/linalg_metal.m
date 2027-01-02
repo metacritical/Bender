@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "linalg_metal.h"
+#include "linalg_metal_objects.h"
 
 /* Direct static archive consumers historically link just libbender.a. Keep
  * the framework requirements on the extracted Mach-O member as well as in
@@ -22,8 +23,8 @@ __asm__(".linker_option \"-framework\",\"Metal\"\n"
 #define BENDER_METAL_TILE 8
 #define LINALG_MSL_STRING_(x) #x
 #define LINALG_MSL_STRING(x) LINALG_MSL_STRING_(x)
-static NSString *const linalg_metal_source =
-    @"#include <metal_stdlib>\n"
+static const char linalg_metal_source[] =
+    "#include <metal_stdlib>\n"
      "using namespace metal;\n"
      "#define TILE " LINALG_MSL_STRING(BENDER_METAL_TILE) "u\n"
      "struct Shape { uint m, k, n; };\n"
@@ -134,13 +135,13 @@ static int metal_pipeline_ready(BenderMetalError *error) {
                 options.fastMathEnabled = NO;
 #pragma clang diagnostic pop
             }
-            id<MTLLibrary> library = [linalg_metal_device newLibraryWithSource:linalg_metal_source
+            id<MTLLibrary> library = [linalg_metal_device newLibraryWithSource:metal_string(linalg_metal_source)
                                                                       options:options error:&detail];
             if (!library) {
                 metal_ns_error(&linalg_metal_pipeline_error, "Metal could not compile the f32 shader", detail);
                 return;
             }
-            id<MTLFunction> function = [library newFunctionWithName:@"bender_f32_matmul"];
+            id<MTLFunction> function = [library newFunctionWithName:metal_string("bender_f32_matmul")];
             if (!function) {
                 metal_error(&linalg_metal_pipeline_error, "Metal f32 shader entry point was not found");
                 return;
@@ -370,7 +371,7 @@ static int metal_zero(id<MTLBuffer> buffer, size_t bytes, BenderMetalError *erro
 
 static int metal_encode(id<MTLCommandBuffer> command, id<MTLBuffer> a, id<MTLBuffer> b,
                         id<MTLBuffer> c, uint32_t m, uint32_t k, uint32_t n, BenderMetalError *error) {
-    command.label = @"Bender f32 matmul";
+    command.label = metal_string("Bender f32 matmul");
     id<MTLComputeCommandEncoder> encoder = [command computeCommandEncoder];
     if (!encoder) {
         metal_error(error, "Metal could not create a compute encoder");
@@ -411,10 +412,12 @@ static int mps_encode(id<MTLCommandBuffer> command, id<MTLBuffer> a, id<MTLBuffe
                 metal_error(error, "MPS could not create f32 matrix multiplication objects");
                 return 0;
             }
-            command.label = @"Bender MPS f32 matrix multiplication";
+            command.label = metal_string("Bender MPS f32 matrix multiplication");
             [op encodeToCommandBuffer:command leftMatrix:left rightMatrix:right resultMatrix:result];
             return 1;
-        } @catch (NSException *exception) {
+        } @catch (id caught) {
+            NSException *exception = metal_exception(caught);
+            if (!exception) @throw;
             if (error) {
                 const char *reason = exception.reason.UTF8String;
                 error->capability_missing = 0;

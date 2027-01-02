@@ -1188,6 +1188,28 @@ deoptimization, short quanta, dynamic evaluation and refusals. The
 planner suite also runs under `make test`. AI-authored by OpenAI
 GPT-6.3 Astra.
 
+### Delayed device framework initialization (opt-in)
+
+On macOS ARM64, `BENDER_WPO_DELAY_FRAMEWORKS=1` requests delayed
+initialization of Metal, MetalPerformanceShaders, MetalPerformanceShadersGraph,
+Foundation and CoreFoundation for native `--no-jit` applications. It is
+independent of the primitive registry. The Objective-C runtime stays eager.
+The [driver](../../tools/aot-compile-objects.ben) first links the actual
+runtime archive to `/dev/null` with warnings fatal. A failed probe, an
+ANE-enabled runtime, extra C inputs or custom linker flags keep the usual
+link. Both the single command and parallel object planner preserve the
+framework dependencies. The runtime now creates bridge strings and shape
+constants during GPU calls; exception handlers check the actual class
+hierarchy and rethrow objects outside `NSException`.
+
+After a clean native build and version check, run
+`make CC=clang NATIVE_EXECUTORS=1 test-aot-delay-frameworks` with Python 3,
+Apple Clang, `otool`, a linker supporting `-delay_framework`, and a working
+Metal/MPS device. It verifies five delayed dependencies, rejected-linker
+fallback, parallel linking, exception routing and GPU execution through
+`-e`, including two resident training steps. This targeted test requires
+the ordinary build without ANE. AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Whole-file reads
 
 After the first full 4 KiB of `(file/read f :all)`, a regular POSIX file

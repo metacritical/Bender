@@ -7161,12 +7161,6 @@
             (aot-die "--jit-tcc-lib must name a static libtcc archive"))
           [lib])
       []))
-  # Both macOS runtime archives contain a separately compiled Metal bridge.
-  (def metal-link (if (= (os/which) :macos)
-                    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"] []))
-  # Query build metadata only; compiling AOT never loads the private API.
-  (def ane-link (if (and (= (os/which) :macos) ((linalg/ane-info false) :built))
-                  ["-framework" "IOSurface"] []))
   # --dce only has an effect on the native path: the dce-reachable gate
   # lives in callgraph.ben, which the plain-image path never invokes.
   # Refuse loudly rather than silently ignoring the flag.
@@ -7254,6 +7248,15 @@
             (def module (dofile (string tooldir "/aot-pe.ben") :env (make-env)))
             ((get-in module ['target :value]) (os/which) root out)))
   (def cc (os/getenv "CC" (get pe :cc "cc")))
+  # Only query ANE build metadata. AI-authored by OpenAI GPT-6.3 Astra.
+  (def mac (= :macos (os/which)))
+  (def ane-link (if (and mac ((linalg/ane-info false) :built)) ["-framework" "IOSurface"] []))
+  (def metal-link (cond (not mac) []
+    (and native (= "--no-jit" jit-policy) (empty? ane-link) (empty? ldflags)
+         (empty? extrac) (not (or only-c print-c)) (= "1" (os/getenv "BENDER_WPO_DELAY_FRAMEWORKS")))
+    (let [m (dofile (string tooldir "/aot-compile-objects.ben") :env (make-env))]
+      ((get-in m ['frameworks :value]) cc root))
+    ["-framework" "Metal" "-framework" "Foundation" "-framework" "MetalPerformanceShaders" "-framework" "MetalPerformanceShadersGraph"]))
   (def binary (get pe :binary out))
   (def headers ["-I" (string root "/build") "-I" (string root "/src/include") #@(get pe :compile [])])
   (def inc-args includes) # callgraph takes extra files bare (no flag)
@@ -7302,9 +7305,8 @@
       (unless (= 0 (os/execute ["strip" (if (= (os/which) :macos) "-x" "--strip-debug") path] :p))
         (aot-die (string "could not strip size build " path) 1))
       (eprint "bender --aot: -Oz binary " path " " (os/stat path :size) " bytes")))
-  # AI-authored: --no-auto-pgo opts the binary out of auto-PGO entirely, so it
-  # must not profile its runs either (profiling disables the native call fast
-  # paths: +69% instructions on binarytrees). BENDER_AUTO_PGO=1 still forces.
+  # AI-authored: --no-auto-pgo disables profiling overhead in the binary
+  # (+69% instructions on binarytrees). BENDER_AUTO_PGO=1 still forces.
   (def release-flags (cond release ["-DBENDER_NO_PGO"]
                            no-auto-pgo ["-DBENDER_AOT_TRAINED=1"] []))
   # Native telemetry is off by default: the per-operation work counters cost
@@ -7789,9 +7791,7 @@
                         (dofile (string tooldir "/aot-compile-driver.ben") :env (make-env))))
           (def parts (if partitioning ((get-in driver ['parts :value]) ndir) []))
           (def libbender (get pe :archive (string root "/build/libbender.a")))
-          # -ffp-contract=off: native kernels must round like the boxed VM
-          # (no fused multiply-add). The emitted native.c also carries the
-          # pragmas; the flag covers compilers that ignore them.
+          # Disable contraction even on compilers ignoring native.c pragmas.
           (def ccbase [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" "-ffp-contract=off"
                        "-w" "-DBENDER_AOT_NATIVE_INIT" #@release-flags #@telemetry-flags

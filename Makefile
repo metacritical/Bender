@@ -795,7 +795,7 @@ build/bender-vm.o: build/c/bender.c $(BENDERCONF_HEADER) src/include/bender.h $(
 	$(HOSTCC) $(BUILD_CFLAGS) $(BENDER_METAL_CFLAGS) $(BENDER_ANE_CFLAGS) -DBENDER_NO_NATIVE_EXECUTORS -c $< -o $@
 endif
 
-build/core/linalg_metal.o: src/core/linalg_metal.m src/core/linalg_metal.h src/core/linalg_mps_plan.inc src/core/linalg_mps_training_ops.inc src/core/linalg_mps_training_graph.inc src/core/linalg_mps_training_vjp.inc src/core/linalg_mps_training_validate.inc src/core/linalg_mps_training.h Makefile
+build/core/linalg_metal.o: src/core/linalg_metal.m src/core/linalg_metal.h src/core/linalg_metal_objects.h src/core/linalg_mps_plan.inc src/core/linalg_mps_training_ops.inc src/core/linalg_mps_training_graph.inc src/core/linalg_mps_training_vjp.inc src/core/linalg_mps_training_validate.inc src/core/linalg_mps_training.h Makefile
 	@mkdir -p $(@D)
 	$(HOSTCC) $(BUILD_CFLAGS) -std=c11 -fobjc-arc -fobjc-arc-exceptions -c $< -o $@
 

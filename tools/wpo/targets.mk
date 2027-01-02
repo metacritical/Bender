@@ -171,6 +171,11 @@ test-aot-closed: $(NATIVE_TEST_RUNTIME)
 	$(BENDER_TARGET) --no-jit test/suite-aot-closed.ben
 	$(PYTHON) -B test/aot-closed.py
 
+.PHONY: test-aot-delay-frameworks
+test-aot-delay-frameworks: $(NATIVE_TEST_RUNTIME)
+	$(BENDER_TARGET) --no-jit test/suite-wpo-compile-objects.ben
+	$(PYTHON) -B test/aot-delay-frameworks.py
+
 .PHONY: test-build-libraries
 test-build-libraries: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B test/build-libraries.py

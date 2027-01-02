@@ -44,6 +44,20 @@
                  "-framework" "MetalPerformanceShaders"
                  "-framework" "MetalPerformanceShadersGraph" "-framework" "IOSurface"])
 (def size-tail [archive #@frameworks "-Wl,-dead_strip" "-lm" "-lpthread"])
+# Delayed dependencies move as one unit and never mix with the optional
+# ANE or arbitrary framework suffixes. AI-authored by OpenAI GPT-6.3 Astra.
+(def delayed ["-lobjc" "-Wl,-delay_framework,Metal" "-Wl,-delay_framework,MetalPerformanceShaders"
+              "-Wl,-delay_framework,MetalPerformanceShadersGraph" "-Wl,-delay_framework,Foundation"
+              "-Wl,-delay_framework,CoreFoundation"])
+(defn deferred [tail]
+  (objects/plan [#@prefix launcher native-source archive #@tail "-lm" "-lpthread" "-o" target] stage))
+(assert (deep= (get-in (deferred delayed) [:tasks 2 :argv])
+               [#@prefix "stage dir/launcher.o" "stage dir/native.o" archive #@delayed
+                "-lm" "-lpthread" "-o" "stage dir/image"]))
+(assert (nil? (deferred (slice delayed 0 5))))
+(assert (nil? (deferred [#@delayed "-framework" "IOSurface"])))
+(assert (nil? (deferred (assoc delayed 2 "-Wl,-delay_framework,AppKit"))))
+(assert (deep= (objects/frameworks "/nonexistent/bender-missing-cc" "missing") (slice frameworks 0 8)))
 (def pgo [#@size-prefix launcher native-source part-source #@size-tail
           "-DBENDER_AOT_TRAINED=1" "-o" "app dir/image.pgo-tmp"])
 (def pgo-plan (objects/plan pgo stage))

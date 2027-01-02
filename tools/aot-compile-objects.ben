@@ -8,6 +8,25 @@
                    "-framework" "MetalPerformanceShaders"
                    "-framework" "MetalPerformanceShadersGraph"])
 (def- ane-flags ["-framework" "IOSurface"])
+(def- delayed ["-lobjc" "-Wl,-delay_framework,Metal" "-Wl,-delay_framework,MetalPerformanceShaders"
+               "-Wl,-delay_framework,MetalPerformanceShadersGraph" "-Wl,-delay_framework,Foundation"
+               "-Wl,-delay_framework,CoreFoundation"])
+
+(defn frameworks
+  "Select macOS link flags. Test the actual archive, including its Objective-C
+   relocations, with the chosen driver before requesting delayed initialization."
+  [cc root]
+  # A linker that ignores an unknown option with a warning also refuses.
+  # No application, GPU code or generated entry point runs in this probe.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (if (and (= :macos (os/which)) (= :aarch64 (os/arch))
+           (try
+             (with [sink (file/open "/dev/null" :w)]
+               (zero? (os/execute [cc "-dynamiclib" "-Wl,-fatal_warnings,-u,_bender_init"
+                                  (string root "/build/libbender.a") #@delayed
+                                  "-lm" "-lpthread" "-o" "/dev/null"] :p {:out sink :err sink})))
+             ([_] false)))
+    delayed metal-flags))
 
 (defn- driver-path? [path]
   (and (string? path) (not (empty? path))
@@ -57,10 +76,11 @@
   # Match the driver-owned suffix only. Custom link flags and extra archives
   # (including an explicitly linked TinyCC archive) use the stock command.
   (var pos start)
-  (def macos (matches-at? argv pos metal-flags))
+  (def deferred (matches-at? argv pos delayed))
+  (def macos (or deferred (matches-at? argv pos metal-flags)))
   (when macos
-    (+= pos (length metal-flags))
-    (when (matches-at? argv pos ane-flags) (+= pos (length ane-flags))))
+    (+= pos (length (if deferred delayed metal-flags)))
+    (when (and (not deferred) (matches-at? argv pos ane-flags)) (+= pos (length ane-flags))))
   (when size-opt
     (unless (= (get argv pos) (if macos "-Wl,-dead_strip" "-Wl,--gc-sections"))
       (break nil))
