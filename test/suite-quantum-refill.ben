@@ -21,8 +21,8 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(def tmp-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-quantum-refill-" (os/getpid)))
-(os/mkdir tmp-dir)
+(import ./gc-child :as probe)
+(def tmp-dir (probe/scratch "refill"))
 (def script (string tmp-dir "/child.ben"))
 (spit script ```
 # AI-authored differential workload for the uncontested quantum refill.
@@ -160,16 +160,7 @@
 
 (defn run-arm [env]
   # stdout only is compared; stderr (e.g. sanitizer notes) is shown on failure.
-  (def outf (string script ".out"))
-  (def errf (string script ".err"))
-  (def code (os/execute ["/bin/sh" "-c"
-                         (string "env -u BENDER_QUANTUM_REFILL BENDER_NO_PROFILE=1 " env
-                                 " perl -e 'alarm 120; exec @ARGV' "
-                                 (dyn :executable) " " script " > " outf " 2> " errf)] :p))
-  (def text (slurp outf))
-  (def etext (slurp errf))
-  (os/rm outf)
-  (os/rm errf)
+  (def [code text etext] (probe/run tmp-dir 120 [script] ["QR_TIMEFREE" "BENDER_SCHED_FAIRTICK"] env))
   [code (if (= 0 code) text (string text etext))])
 
 (defn split-refills [text]
@@ -178,9 +169,9 @@
   (def r (find |(string/has-prefix? "refills " $) lines))
   [(string/join kept "\n") (and r (scan-number (string/slice r 8)))])
 
-(each [lbl base] [["default" ""] ["fairtick-off" "BENDER_SCHED_FAIRTICK=0 QR_TIMEFREE=1"]]
-  (def [c1 t1] (run-arm (string base " BENDER_QUANTUM_REFILL=1")))
-  (def [c0 t0] (run-arm (string base " BENDER_QUANTUM_REFILL=0")))
+(each [lbl base] [["default" {}] ["fairtick-off" {"BENDER_SCHED_FAIRTICK" "0" "QR_TIMEFREE" "1"}]]
+  (def [c1 t1] (run-arm (assoc base "BENDER_QUANTUM_REFILL" "1")))
+  (def [c0 t0] (run-arm (assoc base "BENDER_QUANTUM_REFILL" "0")))
   (assert (= 0 c1) (string lbl ": refill-on child exits cleanly (" c1 ") " t1))
   (assert (= 0 c0) (string lbl ": refill-off child exits cleanly (" c0 ") " t0))
   (def [b1 r1] (split-refills t1))
@@ -197,5 +188,4 @@
   (assert (and r1 (> r1 1000)) (string lbl ": the refill fired for the I/O-armed sole task (" r1 ")"))
   (assert (= 0 r0) (string lbl ": BENDER_QUANTUM_REFILL=0 never refills (" r0 ")")))
 
-(os/execute ["/bin/rm" "-rf" tmp-dir] :p)
 (end-suite)

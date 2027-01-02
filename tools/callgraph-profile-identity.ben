@@ -33,12 +33,17 @@
 
 (defn profile-source-matches? [file recorded]
   (def target (try (os/realpath file) ([_] nil)))
+  # _fullpath returns backslashes. Keep canonical keys untouched, but walk
+  # the ancestors with one separator and recognize drive-qualified paths.
+  # AI-authored by OpenAI GPT-6.3 Astra.
+  (def win (has-value? [:windows :mingw] (os/which)))
+  (def path (if win (string/replace-all "\\" "/" recorded) recorded))
   (def hits @{})
   (when target
-    (if (string/has-prefix? "/" recorded)
+    (if (or (string/has-prefix? "/" path) (and win (= 1 (string/find ":/" path))))
       (when (os/stat recorded)
         (put hits (os/realpath recorded) true))
-      (do (var dir target)
+      (do (var dir (if win (string/replace-all "\\" "/" target) target))
         # Try each ancestor of the analyzed unit; do not guess a project
         # root or accept a basename/suffix match from another module.
         (while dir

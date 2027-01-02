@@ -1790,6 +1790,7 @@ build/windows-test-timeout.exe: test/c/windows-test-timeout.c
 build/test-proc-map-saturated.exe: test/c/test-proc-map-saturated.c $(BENDER_STATIC_LIBRARY) src/core/platform_atomic.h
 	$(HOSTCC) $(BUILD_CFLAGS) $< $(BENDER_STATIC_LIBRARY) $(CLIBS) -o $@
 $(TEST_LOG_DIR)/test/suite-lane-stop-wake.ben.log: build/windows-test-timeout.exe
+$(addprefix $(TEST_LOG_DIR)/test/suite-,proc-map-liveness.ben.log proc-map-yield-contract.ben.log quantum-refill.ben.log): build/windows-test-timeout.exe
 $(patsubst test/%,$(TEST_LOG_DIR)/test/%.log,$(wildcard test/suite-gc-*.ben test/suite-p2-*.ben) test/suite-spawn-batch-order.ben) test-serial-suites: build/windows-test-timeout.exe
 $(TEST_LOG_DIR)/test/suite-proc-map-saturated.ben.log: build/windows-test-timeout.exe build/test-proc-map-saturated.exe
 endif

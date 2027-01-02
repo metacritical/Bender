@@ -2,7 +2,7 @@
 (import ./helper :prefix "" :exit true)
 (start-suite)
 
-(when (and (not= :windows (os/which)) (dyn :executable))
+(when (and (not (has-value? [:windows :mingw] (os/which))) (dyn :executable))
   # A child exits normally, not via _exit, so teardown is exercised too.
   (defn fork-case [body expected description &opt parent-cleanup]
     (def p (os/posix-fork))

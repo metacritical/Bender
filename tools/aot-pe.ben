@@ -8,10 +8,11 @@
   (def binary (if (string/has-suffix? ".exe" (string/ascii-lower out)) out (string out ".exe")))
   (def settings (case host
     :mingw
-    {:cc "gcc" :compile []
+     {:cc "gcc" :compile [] :size ["-Wl,--gc-sections,--strip-debug"]
      :libs ["-lws2_32" "-lpsapi" "-lwsock32" "-Wl,-Bstatic" "-lwinpthread" "-Wl,-Bdynamic"]}
     :windows
-    {:cc "clang" :archive (string root "/build/libbender.lib")
+     {:cc "clang" :archive (string root "/build/libbender.lib")
+      :size ["-Wl,/opt:ref,/incremental:no,/debug:none"]
      :compile ["-fms-runtime-lib=dll" "-I" (string root "/src/conf")]
      # Clang adds -defaultlib:libcmt even for /MD objects. Suppress
      # that driver default before link.exe infers an ASan runtime.

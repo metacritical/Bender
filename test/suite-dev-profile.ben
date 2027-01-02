@@ -99,7 +99,7 @@
 (spit source (string
   "(defn hot [x] (+ x 1))\n"
   "(for i 0 40 (hot i))\n"
-  "(spit \"" source "\" \"(print :changed)\\n\")\n"))
+  "(spit " (string/format "%j" source) " \"(print :changed)\\n\")\n"))
 (assert (= 0 (os/execute ["./build/bender" source] :e dev-env))
         "self-modifying development run completes")
 (assert (not= 0 (aggregate)) "no completed run is bound to the changed source")
@@ -107,5 +107,4 @@
         "changed source cannot join previous aggregate")
 (assert (= 5 (length (run-files source-dir)))
         "changed-source run never publishes completed evidence")
-(os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)

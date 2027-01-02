@@ -211,7 +211,14 @@
        :hfa2d (buffer (w 0x6D400400) (w 0xD65F03C0))        # ldp d0,d1,[x0]; ret
        :hfa2f (buffer (w 0x2D400400) (w 0xD65F03C0))})      # ldp s0,s1,[x0]; ret
     :x64
-    (when (not= :windows (os/which))
+    (if (has-value? [:windows :mingw] (os/which))
+      # Win64 passes the pointer in RCX. A 16-byte aggregate has a
+      # hidden destination (RCX) and the input moves to RDX. An 8-byte
+      # aggregate returns in RAX. AI-authored by OpenAI GPT-6.3 Astra.
+      {:double @"\xF2\x0F\x10\x01\xC3"
+       :float @"\xF3\x0F\x10\x01\xC3"
+       :hfa2d @"\xF3\x0F\x6F\x02\xF3\x0F\x7F\x01\x48\x89\xC8\xC3"
+       :hfa2f @"\x48\x8B\x01\xC3"}
       {:double @"\xF2\x0F\x10\x07\xC3"                      # movsd xmm0,[rdi]; ret
        :float @"\xF3\x0F\x10\x07\xC3"                       # movss xmm0,[rdi]; ret
        :hfa2d @"\xF2\x0F\x10\x07\xF2\x0F\x10\x4F\x08\xC3"   # xmm0,xmm1 <- [rdi],[rdi+8]

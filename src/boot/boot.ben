@@ -6528,7 +6528,7 @@
                 # Metadata is written first: a crash never makes a new-source
                 # aggregate appear to have a valid old-source identity.
                 (spit (string output ".meta") (string/format "%j" identity))
-                (os/rename candidate output)
+                (os/rename candidate output :replace)
                 :published)
               :failed))))
       ([_] :failed)))
@@ -6700,15 +6700,21 @@
 # Keep profile tools isolated while preserving the guest's loader path.
 # AI-authored by OpenAI GPT-6.3 Astra.
 (defn- aot-profile-tool-env []
-  (if-let [root (os/getenv "QEMU_LD_PREFIX")] {"QEMU_LD_PREFIX" root} {}))
+  # Windows needs PATH for dependent DLLs (including the ASan runtime).
+  # Never inherit a caller's profile destination or training switches.
+  (def env @{})
+  (each key (if (has-value? [:windows :mingw] (os/which))
+              ["PATH" "SystemRoot" "TEMP" "TMP" "ASAN_OPTIONS"] ["QEMU_LD_PREFIX"])
+    (when-let [value (os/getenv key)] (put env key value)))
+  env)
 
 (defn- aot-merge-profiles [paths dest]
   (def exe (dyn *executable* "bender"))
-  (unless (= 0 (os/execute [exe (string (aot-tools-dir) "/profile-merge.ben")
+  (def status (os/execute [exe (string (aot-tools-dir) "/profile-merge.ben")
                              "--accumulate" "--out" dest #@(map (fn [path] (string "home=" path)) paths)]
                             (if (string/find "/" exe) :e :ep)
                             (aot-profile-tool-env)))
-    (error "profile accumulation failed")))
+  (unless (= 0 status) (error (string "profile accumulation failed, exit " status))))
 
 (defn- aot-report-divergence [paths]
   (when (> (length paths) 1)
@@ -7297,7 +7303,7 @@
     (when size-opt
       # Strip the staged binary before installing it. A failure leaves
       # the existing output intact rather than shipping an unstripped file.
-      (unless (= 0 (os/execute ["strip" (if (= (os/which) :macos) "-x" "--strip-debug") path] :p))
+      (unless (or pe (= 0 (os/execute [(os/getenv "STRIP" "strip") (if mac "-x" "--strip-debug") path] :p)))
         (aot-die (string "could not strip size build " path) 1))
       (eprint "bender --aot: -Oz binary " path " " (os/stat path :size) " bytes")))
   # AI-authored: --no-auto-pgo disables profiling overhead in the binary
@@ -7319,8 +7325,8 @@
   (def sizelink (if size-opt (case (os/which)
                                     :macos ["-Wl,-dead_strip"]
                                     :linux ["-Wl,--gc-sections"]
-                                    (aot-die "-Oz unsupported on this target")) []))
-  (when size-opt
+                                    (or (get pe :size) (aot-die "-Oz unsupported on this target"))) []))
+  (when (and size-opt (not pe))
     (unless (= 0 (os/execute [cc optflag "-ffunction-sections" "-fdata-sections"
                                      "-x" "c" "-c" "-o" "/dev/null" "/dev/null"] :p))
       (aot-die "C compiler does not support -Oz section flags")))
@@ -7361,7 +7367,7 @@
           # -fno-math-errno/-fno-trapping-math: safe fast-math subset,
           # lets LLVM hoist/simplify double code without reassociation
           # (oracle-identical, unlike -ffast-math).
-          (def target (if size-opt (string out ".size-tmp") binary))
+          (def target (if size-opt (string out (if pe ".size-tmp.exe" ".size-tmp")) binary))
           (aot-run-cc [cc optflag #@(if size-opt ["-ffunction-sections" "-fdata-sections"] []) "-fwrapv"
                        "-fno-math-errno" "-fno-trapping-math" #@release-flags
                        #@headers
@@ -7373,7 +7379,7 @@
                        cfile (aot-vm-runtime root) #@jit-link #@metal-link #@ane-link
                        #@sizelink #@runtime-libs "-o" target])
           (size-finish target)
-          (when size-opt (os/rename target out))
+          (when size-opt (os/rename target binary :replace))
           (unless run-mode (print "built " binary)))))
     # native (hybrid) build
     (do (def ndir (string out "-native"))
@@ -7900,10 +7906,10 @@
           (when (and pack-upx gate-fallback)
             (aot-die "--upx cannot package an unverified fallback" 1))
           (unless (and gate (not gate-fallback))
-            (do (def target (if size-opt (string out ".size-tmp") binary))
+            (do (def target (if size-opt (string out (if pe ".size-tmp.exe" ".size-tmp")) binary))
               (aot-run-cc [#@ccbase target] planner)
               (size-finish target)
-              (when size-opt (os/rename target out))
+              (when size-opt (os/rename target binary :replace))
               (unless run-mode (print "built " binary))))))))
   (when run-mode
     # -E: run the staged app with the remaining args, clean up, and

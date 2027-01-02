@@ -472,8 +472,18 @@ manual intervention after a one-time workload:
 - **Size builds.** `bender --aot app.ben -Oz -o app` and
   `bender --aot app.ben --native -Oz -o app` request compiler size
   optimization, function/data sections and platform dead-section removal,
-  then strip debug symbols from a staged binary before installation. `-Oz`
-  requires a binary build (not `-c`, `-S`, or `-E`); unsupported compiler
+  then strip debug symbols from a staged binary before installation.
+  On Windows the linker removes debug information: MinGW uses
+  `--gc-sections,--strip-debug`, MSVC uses `/OPT:REF /INCREMENTAL:NO
+  /DEBUG:NONE` with identical-code folding disabled. File alignment may
+  leave a small PE fixture the same size. Staged files end in `.exe`.
+  Profile merge and divergence tools inherit the Windows DLL search path
+  for the runtime and sanitizer, without inheriting profile destinations.
+  On POSIX, set `STRIP` to the target tool when cross-compiling (for
+  example `arm-linux-gnueabi-strip`). Exercise both paths with
+  `test/suite-aot-size.ben` and `test/suite-aot-multiseed.ben`.
+  AI-authored by OpenAI GPT-6.3 Astra.
+  `-Oz` requires a binary build (not `-c`, `-S`, or `-E`); unsupported compiler
   flags or targets fail instead of silently producing a normal build.
   On macOS arm64, a 1,258,312-byte plain fixture became 1,028,464 bytes
   (fixture-specific, not a general compression guarantee). This flag does

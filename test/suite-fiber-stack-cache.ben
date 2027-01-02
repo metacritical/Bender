@@ -36,7 +36,8 @@
 (defn capture [argv env]
   (def p (os/spawn argv :ep (merge @{} env {:out :pipe :err :pipe})))
   (def [out err] (ev/gather (:read (p :out) :all) (:read (p :err) :all)))
-  [(os/proc-wait p) (string out) (scrub (string err))])
+  [(os/proc-wait p) (string/replace-all "\r\n" "\n" out)
+   (scrub (string/replace-all "\r\n" "\n" err))])
 
 (defn run-mode [mode & args]
   (capture [bender #@args]

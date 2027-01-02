@@ -10,6 +10,8 @@
 (def gnu (pe/target :mingw root "app.EXE"))
 (assert (= "clang" (win :cc)))
 (assert (= "app.exe" (win :binary)))
+(assert (= ["-Wl,/opt:ref,/incremental:no,/debug:none"] (win :size)))
+(assert (= ["-Wl,--gc-sections,--strip-debug"] (gnu :size)))
 (assert (= "D:/repo with spaces/build/libbender.lib" (win :archive)))
 (assert (= ["-fms-runtime-lib=dll" "-I" "D:/repo with spaces/src/conf"] (win :compile)))
 (assert (has-value? (win :libs) "-nostartfiles") "suppress Clang's extra static CRT default")

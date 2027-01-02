@@ -35,8 +35,9 @@
 (proc/lanes-stop)
 (print :yield-contract-ok)
 ```)
+(import ./gc-child :as probe)
+(def work (probe/scratch "map-yield"))
 (each shared ["1" "0"]
-  (def env (merge (os/environ) {"BENDER_SHARED_STACKS" shared "BENDER_LANES" "0"}))
-  (assert (= 0 (os/execute ["perl" "-e" "alarm 15; exec @ARGV" (dyn :executable) "-e" child] :ep env))
+  (assert (= 0 (first (probe/run work 15 ["-e" child] [] {"BENDER_SHARED_STACKS" shared "BENDER_LANES" "0"})))
           (string "callback yield constraints/control shared-stacks=" shared)))
 (end-suite)

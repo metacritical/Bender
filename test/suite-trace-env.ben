@@ -10,8 +10,7 @@
 # suite behaves the same under BENDER_LANES unset/0/2.
 (import ./helper :prefix "" :exit true)
 (start-suite)
-(def tmp-iso (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/bender-trace-env-" (os/getpid)))
-(os/mkdir tmp-iso)
+(def tmp-iso (scratch-dir (string (os/getenv "TMPDIR" "/tmp") "/bender-trace-env-" (os/getpid))))
 
 (def exe (dyn :executable))
 (def dir (string (string tmp-iso "/bender-trace-env-") (os/getpid)))
@@ -35,12 +34,15 @@
 (proc/lanes-stop)
 ```)
 
-(defn run-child [env-prefix tag]
+(defn run-child [setting tag]
   (def err (string dir "/" tag ".err"))
   (def outf (string dir "/" tag ".out"))
-  (def cmd (string "env -u BENDER_LANES -u BENDER_TRACE_PID -u BENDER_PROC_ENV_TRACE "
-                   env-prefix " " exe " " child " > " outf " 2> " err))
-  (def code (os/execute ["/bin/sh" "-c" cmd] :p))
+  (def env (os/environ))
+  (put env "BENDER_LANES" nil)
+  (each k ["BENDER_TRACE_PID" "BENDER_PROC_ENV_TRACE"] (put env k setting))
+  (def code (with [out (file/open outf :w)]
+              (with [log (file/open err :w)]
+                (os/execute [exe child] :ep (merge env {:out out :err log})))))
   {:code code :out (slurp outf) :err (slurp err)})
 
 (defn split-at-marker [s]
@@ -49,7 +51,7 @@
   [(string/slice s 0 i) (string/slice s i)])
 
 # --- set at process start: trace output appears ----------------------------
-(def on (run-child "BENDER_TRACE_PID=1 BENDER_PROC_ENV_TRACE=1" "on"))
+(def on (run-child "1" "on"))
 (assert (= 0 (on :code)) "traced child exits 0")
 (assert (string/find "child-ok" (on :out)) "traced child ran")
 (def [on-before on-after] (split-at-marker (on :err)))
@@ -61,12 +63,10 @@
 (assert (string/find "[BENDER_PROC_ENV_TRACE]" on-after) "PROC_ENV_TRACE stays on after os/setenv nil")
 
 # --- unset: nothing is traced ----------------------------------------------
-(def off (run-child "" "off"))
+(def off (run-child nil "off"))
 (assert (= 0 (off :code)) "untraced child exits 0")
 (assert (string/find "child-ok" (off :out)) "untraced child ran")
 (assert (nil? (string/find "[send-branch]" (off :err))) "no TRACE_PID output when unset")
 (assert (nil? (string/find "[BENDER_PROC_ENV_TRACE]" (off :err))) "no PROC_ENV_TRACE output when unset")
 
-(os/execute ["/bin/rm" "-rf" dir] :p)
-(os/execute ["/bin/rm" "-rf" tmp-iso] :p)
 (end-suite)

@@ -5,6 +5,11 @@ on: [push, pull_request]
 permissions:
   contents: read
 
+# Superseded branch runs compete for the same builders. Keep tags independent.
+concurrency:
+  group: bender-test-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/master' }}
+
 jobs:
   release:
     if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
@@ -20,6 +25,7 @@ jobs:
     name: Build and test on POSIX systems
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15, macos-15-intel ]
     steps:
@@ -28,7 +34,8 @@ jobs:
       - name: Compile the project
         run: make clean && make
       - name: Test the project
-        run: make test
+        # GC parity targets each start several compiler processes internally.
+        run: make test TEST_JOBS=2
 
   # AI-authored focused registrations: native OFF/ON fixtures share generated
   # source and mode-matched headers/objects; no Windows/Meson coverage claim.
@@ -36,6 +43,7 @@ jobs:
     name: Native pure-fallback and LENGTH (POSIX)
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -98,7 +106,7 @@ jobs:
       - name: Compile the project
         run: make clean && make
       - name: Test the project
-        run: make test
+        run: make test TEST_JOBS=1
 
   test-windows-atomic-x86:
     name: MSVC x86 atomic widths and pointer publication
@@ -117,6 +125,7 @@ jobs:
   test-windows:
     name: Build and test on Windows
     strategy:
+      fail-fast: false
       matrix:
         os: [ windows-latest, windows-2022 ]
     runs-on: ${{ matrix.os }}
@@ -201,6 +210,7 @@ jobs:
       run:
         shell: msys2 {0}
     strategy:
+      fail-fast: false
       matrix:
         msystem: [ UCRT64, CLANG64 ]
     steps:
@@ -268,6 +278,8 @@ jobs:
       - name: Compile the project
         run: make RUN="qemu-arm -L /usr/arm-linux-gnueabi/" CC=arm-linux-gnueabi-gcc LD=arm-linux-gnueabi-gcc
       - name: Test the project
+        env:
+          STRIP: arm-linux-gnueabi-strip
         run: make CC=arm-linux-gnueabi-gcc LD=arm-linux-gnueabi-gcc RUN="qemu-arm -L /usr/arm-linux-gnueabi/" SUBRUN="qemu-arm -L /usr/arm-linux-gnueabi/" test VERBOSE=1
 
   test-s390x-linux:

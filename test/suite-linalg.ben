@@ -125,7 +125,7 @@
 
 # A forked child (os/posix-fork) has no pool workers: threaded ops still
 # finish there, with the same bits.
-(when (and (not= :windows (os/which)) (os/getenv "BENDER_LINALG_FORK_TEST" "1"))
+(when (and (not (has-value? [:windows :mingw] (os/which))) (os/getenv "BENDER_LINALG_FORK_TEST" "1"))
   (def a (rnd 256 256))
   (def want (linalg/to-array (linalg/matmul a a :threads 4)))
   (flush) (eflush)
@@ -461,6 +461,9 @@
   # Isolate thread counts and profiling, retaining the binfmt loader
   # prefix installed by start-suite. AI-authored by OpenAI GPT-6.3 Astra.
   (def env @{"BENDER_NO_PROFILE" "1"})
+  (when (has-value? [:windows :mingw] (os/which))
+    (each k ["PATH" "SystemRoot" "TEMP" "TMP" "LIB" "INCLUDE" "ASAN_OPTIONS"]
+      (when-let [v (os/getenv k)] (put env k v))))
   (when-let [prefix (os/getenv "QEMU_LD_PREFIX")] (put env "QEMU_LD_PREFIX" prefix))
   env)
 (def interp (do
@@ -472,7 +475,7 @@
 (when (os/getenv "BENDER_LINALG_AOT_TEST" "1")
   (def root (scratch-dir (string (string/trimr (or (os/getenv "TMPDIR") "/tmp") "/") "/linalg-aot-" (os/getpid))))
   (each native [false true]
-    (def output (string root (if native "/native" "/plain")))
+    (def output (test-executable (string root (if native "/native" "/plain"))))
     (def args @[(dyn :executable) "--aot" "test/fixtures/linalg-diff.ben" "-o" output])
     (when native (array/push args "--native"))
     # Keep the isolated Bender environment, but let the compiler find its tools.

@@ -13,6 +13,8 @@
     :provenance {:kind :auto-pgo :profile "run" :compatibility "abc" :argv @["x"]}})))
 (defn counts [rows] (obs/match-counts (read-rows rows) defs names))
 (assert (= 3000000000 ((counts [good]) 0)) "preserve exact large counts")
+(assert (= 11 ((counts [(row "test/suite-wpo-observations.ben" 7 1 11)]) 0))
+        "resolve relative profile against the analyzed file's ancestors")
 (assert (empty? (obs/match-counts (read-rows [good]) defs {"pick" [0 1]})) "ambiguous definition")
 (each rows [[good good] [(row path 7 0 1)] [(row path 8 1 1)]
             [(row (os/realpath "Makefile") 7 1 1)]]

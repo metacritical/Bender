@@ -27,7 +27,7 @@
   (def status (os/proc-wait p))
   (:close (p :out))
   (file/close err-file)
-  [status out (string (slurp err-path))])
+  [status (string/replace-all "\r\n" "\n" out) (string (slurp err-path))])
 (defn run-files [dir]
   (sort (filter (fn [name] (and (string/has-prefix? "run-" name)
                                 (string/has-suffix? ".jdn" name)))
@@ -92,5 +92,4 @@
   (assert (os/stat (string source-dir "/run-" (+ 9000000 i) "-0.jdn"))
           "the newest (by mtime) older run files are retained"))
 
-(os/execute ["/bin/rm" "-rf" root] :p)
 (end-suite)
