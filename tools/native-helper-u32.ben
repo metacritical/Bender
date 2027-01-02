@@ -1,0 +1,161 @@
+# Integer specialization for pure helpers with a single increasing counter.
+# Validate one arbitrary iteration, proving the invariant at the latch.
+# A common exit can only read parameters, the counter and fresh temporaries.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./native-exact-divide :as exact)
+
+(def- operators '{add "+" addim "+" sub "-" subim "-" mul "*" mulim "*" rem "%"})
+(def- comparisons '{lt "<" lte "<=" gt ">" gte ">=" eq "==" neq "!="
+                    ltim "<" gtim ">" eqim "==" neqim "!="})
+(def- immediate '{addim true subim true mulim true ltim true gtim true eqim true neqim true})
+(defn- check [ok] (unless ok (error :unsupported-helper-range)))
+(defn- reg [i] (string "hi" i))
+(defn- literal [n] (string "UINT32_C(" n ")"))
+(defn- interval [low high &opt origin]
+  (check (<= 0 low high 4294967295))
+  {:lo low :hi high :origin origin})
+(defn- arithmetic [op a b]
+  (def [x y] [(a :lo) (a :hi)])
+  (def [u v] [(b :lo) (b :hi)])
+  (case op
+    "+" (interval (+ x u) (+ y v))
+    "-" (interval (- x v) (- y u))
+    "*" (interval (* x u) (* y v)
+                  (when (= :index (a :origin) (b :origin)) :square))
+    "%" (do (check (> u 0)) (interval 0 (min y (dec v))))
+    (check false)))
+
+# A comparison carries bounds on the counter along the fallthrough.
+# The square is monotone here. Check the rounded root against integers,
+# including for a compiler host with a nondefault rounding mode.
+(defn- upper [x y strict]
+  (def cap (- (y :hi) (if strict 1 0)))
+  (case (x :origin)
+    :index cap
+    :square (do
+              (check (>= cap 0))
+              (def root (math/floor (math/sqrt cap)))
+              (check (and (<= (* root root) cap) (> (* (inc root) (inc root)) cap)))
+              root)))
+(defn- condition [op a b]
+  (def ab (or (= "<" op) (= "<=" op)))
+  (def ba (or (= ">" op) (= ">=" op)))
+  {:bool true
+   :yes (cond ab (upper a b (= "<" op)) ba (upper b a (= ">" op)))
+   :no (cond ab (upper b a (= "<=" op)) ba (upper a b (= ">=" op)))})
+
+(defn- block [bc start end seed index argc slots &opt exit]
+  (def facts (table/clone seed))
+  (def lines @[])
+  (defn fact [slot] (def f (get facts slot)) (check f) f)
+  (for pc start end
+    (def [op dst a b] (bc pc))
+    (cond
+      (has-value? '[jmpno jmpif] op)
+      (do
+        (def cond-fact (fact dst))
+        (check (and exit (= (+ pc a) exit) (cond-fact :bool)))
+        (when-let [hi (cond-fact (if (= 'jmpno op) :yes :no))]
+          (def i (fact index))
+          (put facts index (interval (i :lo) (min hi (i :hi)) :index)))
+        (array/push lines (string "if (" (if (= 'jmpno op) "!" "") (reg dst) ") break;")))
+      (do
+        (check (and (<= argc dst) (< dst slots) (not= index dst)))
+        (defn write [f rhs]
+          (put facts dst f)
+          (array/push lines (string (reg dst) " = " rhs ";")))
+        (cond
+          (= op 'ldi) (write (interval a a) (literal a))
+          (= op 'movn) (write (fact a) (reg a))
+          (or (operators op) (comparisons op))
+          (do
+            (def x (fact a))
+            (def y (if (immediate op) (interval b b) (fact b)))
+            (check (not (or (x :bool) (y :bool))))
+            (def sym (or (operators op) (comparisons op)))
+            (write (if (operators op) (arithmetic sym x y) (condition sym x y))
+                   (string (reg a) " " sym " " (if (immediate op) (literal b) (reg b)))))
+          (check false)))))
+  [facts lines])
+
+(defn- prove [d high bound]
+  (def bc (d :bytecode))
+  (def n (length bc))
+  (def slots (d :slotcount))
+  (def argc (d :arity))
+  (check (and (<= 1 argc 4) (<= 6 n 48) (<= slots 16)))
+  (def [init index first-i] (bc 0))
+  (check (and (= 'ldi init) (<= argc index) (< index slots) (<= 0 first-i high)))
+  (def latch (find-index (fn [ins] (= 'jmp (ins 0))) bc))
+  (check (and latch (<= 4 latch (- n 2)) (= 1 (+ latch ((bc latch) 1)))))
+  (def [advance dst src step] (bc (dec latch)))
+  (check (and (= 'addim advance) (= dst index src) (<= 1 step 127)))
+  (def seed @{})
+  (for i 0 argc (put seed i (interval 0 bound)))
+  (put seed index (interval first-i high :index))
+  (def exit (inc latch))
+  (def [after body] (block bc 1 (dec latch) seed index argc slots exit))
+  (def last-i (+ ((after index) :hi) step))
+  (check (<= last-i high))
+  (def [final tail] (block bc exit (dec n) seed index argc slots))
+  (def [ret result] (last bc))
+  (check (and (= 'ret ret) (final result)))
+  {:arity argc :slots slots :bound bound :index index :start first-i :step step
+   :max-polls (math/floor (/ (- last-i first-i) step))
+   :body body :tail tail :result result :bool ((final result) :bool)})
+
+(defn- attempt [d high bound]
+  (try (prove d high bound) ([e] (unless (= e :unsupported-helper-range) (error e)) nil)))
+(defn plan
+  "Try two inductive ranges on an already verified native helper. Neither
+   assumes the counter's terminal value or suppresses a loop iteration."
+  [d]
+  # 65535^2 still fits uint32_t, including at the final comparison.
+  # The wider trial caps the bound 127 below the index ceiling, leaving
+  # room for one maximum immediate increment at an inclusive comparison.
+  (or (attempt d 65535 2147483647) (attempt d 4194303 4194176)))
+
+(def- gate "#if defined(__aarch64__) && defined(__clang__) && defined(BENDER_NANBOX_64) && FLT_EVAL_METHOD == 0 && !defined(BENDER_USE_STDATOMIC) && !defined(_MSC_VER) && !defined(BENDER_PLAN9) && defined(BENDER_NATIVE_TELEMETRY) && !BENDER_NATIVE_TELEMETRY && !BENDER_NATIVE_RETIRE_CENSUS && !defined(BENDER_NATIVE_RETIRE_HOOK) && !defined(BENDER_NATIVE_COMMIT_PROBE) && !defined(BENDER_HELPER_U32_SCALAR)")
+(def prelude
+  (string gate "\n#ifndef NXH_U32_DECODER\n#define NXH_U32_DECODER\n"
+          (exact/positive-u32 "nxh_positive_") "\n#endif\n#endif\n"))
+(defn emit
+  "Borrow the original helper's gate. A complete reservation removes only
+   the budget comparison. Every taken latch still observes suspension."
+  [out p fname signature]
+  (def index (reg (p :index)))
+  (out gate)
+  # Keep the fallible floating-point path out of the integer prologue.
+  # A NaN-boxed nonnumber cannot pass the finite bit test.
+  (out "static __attribute__((noinline)) int " fname "_scalar" signature ";")
+  (out "static int " fname signature " {")
+  (out "    { /* Bounded unsigned helper loop. */")
+  (out "        const int64_t np = *polls;")
+  (out "        volatile BenderAtomicInt *const pending = g->view.auto_suspend;")
+  (out "        uint64_t mode; __asm__ volatile(\"mrs %0, fpcr\" : \"=r\"(mode));")
+  (out "        int ok = mode == 0 && pending && np >= 0 && budget >= np && budget - np >= " (p :max-polls) ";")
+  (for i 0 (p :arity)
+    (out "        uint64_t bits" i " = bender_u64(argv[" i "]);")
+    (out "        uint32_t " (reg i) " = nxh_positive_(bits" i ");")
+    (out "        ok &= !bits" i " || (" (reg i) " && " (reg i) " <= " (literal (p :bound)) ");"))
+  (out "        if (ok) {")
+  (for i (p :arity) (p :slots)
+    (out "            uint32_t " (reg i) " __attribute__((unused));"))
+  (out "            " index " = " (literal (p :start)) ";")
+  (out "            for (;;) {")
+  (each line (p :body) (out "                " line))
+  (out "                " index " += " (literal (p :step)) ";")
+  (out "                if (__atomic_load_n(pending, __ATOMIC_RELAXED)) return 0;")
+  (out "            }")
+  (each line (p :tail) (out "            " line))
+  (out "            *polls = np + (" index " - " (literal (p :start)) ") / " (literal (p :step)) ";")
+  (out "            *out = " (if (p :bool) "bender_wrap_boolean(" "bender_wrap_number((double)")
+       (reg (p :result)) "); return 1;")
+  (out "        }")
+  (out "    }")
+  (out "    return " fname "_scalar(fn, argv, out, polls, budget, g);")
+  (out "}")
+  (out "static __attribute__((noinline)) int " fname "_scalar" signature " {")
+  (out "#else")
+  (out "static int " fname signature " {")
+  (out "#endif"))

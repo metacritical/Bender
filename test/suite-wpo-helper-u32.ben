@@ -1,0 +1,57 @@
+# A successful proof must dominate the backedge and cover the exit.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ./fixtures/helper-ranges :as sample)
+(import ../tools/native-helper-u32 :as u32)
+(start-suite)
+
+(defn limit [n] (var i 0) (while (>= n (* i i)) (+= i 127)) (- i 0))
+(defn small [x] (var i 1) (while (< i 50) (++ i)) (+ x i))
+(defn down [x] (var i 7) (while (> i x) (-- i)) i)
+(defn carry [x] (var n 0) (for i 0 x (+= n i)) n)
+(defn zero-div [x] (var i 0) (while (and (< i x) (> (% x i) 2)) (++ i)) i)
+(defn too-big [x] (var i 2) (while (< (* i i) x) (++ i)) (* x x))
+(defn negative [x] (var i 1) (while (< i x) (++ i)) (- x i))
+(each [f start step room bound bool]
+      [[sample/seek 1 3 1398059 4194176 false]
+       [sample/past 2 4 11585 2147483647 true]
+       [sample/next-square 1 1 46340 2147483647 false]
+       [limit 0 127 365 2147483647 false]
+       [small 1 1 49 2147483647 false]]
+  (def p (u32/plan (disasm f)))
+  (assert p)
+  (assert (= (p :start) start))
+  (assert (= (p :step) step))
+  (assert (= (p :max-polls) room))
+  (assert (= (p :bound) bound))
+  (assert (= (true? (p :bool)) bool)))
+(each f [down carry zero-div too-big negative]
+  (assert (nil? (u32/plan (disasm f)))))
+(def d (disasm sample/seek))
+(defn change [pc ins]
+  (def code (array/slice (d :bytecode)))
+  (put code pc ins)
+  (u32/plan (assoc d :bytecode code)))
+(each [pc ins] [[0 '[ldi 2 -1]] [0 '[ldi 2 0]] [0 '[ldi 0 1]]
+                [1 '[lt 3 3 1]] [1 '[gt 3 2 1]] [1 '[lt 3 0 1]] [1 '[lt 3 1 2]]
+                [2 '[jmpif 3 6]] [2 '[jmpno 0 6]] [2 '[jmpno 3 -1]]
+                [2 '[jmpno 3 5]] [2 '[jmpno 3 7]] [3 '[ldu 4 0 0]]
+                [3 '[rem 2 0 2]] [3 '[rem 0 0 2]] [3 '[rem 4 2 0]]
+                [3 '[rem 4 3 2]] [3 '[rem 4 7 2]] [3 '[div 4 0 2]]
+                [3 '[add 4 0 5]] [3 '[mul 4 0 2]] [3 '[subim 4 2 3]]
+                [4 '[neqim 5 4 -1]] [4 '[movn 5 4]] [4 '[push 4]]
+                [5 '[jmpno 5 1]] [6 '[addim 2 2 0]] [6 '[addim 2 0 3]]
+                [6 '[subim 2 2 3]] [6 '[addim 2 2 128]] [7 '[jmp -7]]
+                [8 '[ret 5]] [8 '[ret 3]] [8 '[retn]]]
+  (assert (nil? (change pc ins)) (string/format "%d %q" pc ins)))
+(assert (change 3 '[subim 4 2 1]))
+(assert (change 3 '[mulim 4 2 127]))
+(assert (change 3 '[add 4 0 2]))
+(assert (change 3 '[movn 4 2]))
+(assert (change 5 '[jmpif 5 3]))
+(assert (change 8 '[ret 1]))
+(def opposite (array/slice (d :bytecode)))
+(put opposite 1 '[gte 3 2 1])
+(put opposite 2 '[jmpif 3 6])
+(assert (= 1398059 ((u32/plan (assoc d :bytecode opposite)) :max-polls)))
+(end-suite)

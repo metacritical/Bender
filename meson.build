@@ -944,7 +944,7 @@ install_data(
   'tools/native-entry-admit.ben',
   'tools/native-exact-divide.ben',
   'tools/native-helper.ben',
-  'tools/native-helper-body.ben',
+  'tools/native-helper-body.ben', 'tools/native-helper-u32.ben',
   'tools/loop-executor-call.ben',
   'tools/loop-executor-table-reuse.ben',
   'tools/native-table-hit.ben',

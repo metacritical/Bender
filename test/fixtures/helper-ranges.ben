@@ -1,0 +1,14 @@
+# Cover a linear bound, a square bound with early exit, and a result
+# above INT32_MAX. AI-authored by OpenAI GPT-6.3 Astra.
+(defn seek [x n]
+  (var i 1)
+  (while (and (< i n) (not= (% x i) 2)) (+= i 3))
+  i)
+(defn past [n y]
+  (var i 2)
+  (while (and (<= (* i i) n) (not= 0 (% y i))) (+= i 4))
+  (> (* i i) n))
+(defn next-square [x]
+  (var i 1)
+  (while (<= (* i i) x) (++ i))
+  (* i i))

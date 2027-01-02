@@ -32,6 +32,9 @@
 # value; constant-pool numbers are runtime loads. The file is compiled with
 # FP contraction off (the native.c prelude), and a body refuses to run where
 # FLT_EVAL_METHOD != 0 (excess precision in C locals).
+# An optional bounded loop uses exact uint32_t operations under the same
+# helper identity proof. native-helper-u32 emits the wrapper and keeps this
+# scalar body for every failed guard. AI-authored by OpenAI GPT-6.3 Astra.
 #
 # Polls: one per evaluated call (the VM's JOP_CALL/JOP_TAILCALL poll) and one
 # per taken backward jump (vm_backedge_poll), counted in `np`; a body deopts
@@ -48,6 +51,7 @@
 
 (import ./bytecode-compat :as bc-compat)
 (import ./native-exact-divide :as exact-divide)
+(def- u32 (if (= "1" (os/getenv "BENDER_WPO_HELPER_U32")) (require "./native-helper-u32")))
 
 (def max-ops 320)
 (def- max-pend 8)
@@ -528,7 +532,10 @@
         (do
           (def b @"")
           (defn out [& xs] (buffer/push-string b #@(map string xs)) (buffer/push-string b "\n"))
-          (out "static int " fname "(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g) {")
+          (def integer (if (and u32 (not machine) (empty? calls)) (((u32 'plan) :value) d)))
+          (def signature "(BenderFunction *fn, const Bender *argv, Bender *out, int64_t *polls, int64_t budget, const BenderNativeHelperGate *g)")
+          (if integer (((u32 'emit) :value) out integer fname signature)
+            (out "static int " fname signature " {"))
           (out "#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0")
           (out "    (void) fn; (void) argv; (void) out; (void) polls; (void) budget; (void) g; return 0;")
           (out "#else")
@@ -579,4 +586,5 @@
           (out "}")
           # nx_int_rem (exact integer `%`, tools/native-exact-divide.ben)
           # precedes a body that uses rem; it is guarded per translation unit.
-          {:c (string (if (exact-divide/uses-rem? bc) exact-divide/int-rem "") b) :calls calls :ops count})))))
+          {:c (string (if (exact-divide/uses-rem? bc) exact-divide/int-rem "")
+                      (if integer ((u32 'prelude) :value) "") b) :calls calls :ops count})))))

@@ -1,0 +1,14 @@
+# Pair the emitted helpers with their original VM bytecode.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./fixtures/helper-ranges :as sample)
+(import ../tools/native-helper-body :as helper)
+(def header (buffer helper/prelude))
+(each [name f] [["seek" sample/seek] ["past" sample/past] ["square" sample/next-square]]
+  (def d (disasm f))
+  (defn emit [machine] ((helper/build name d {} (fn [_] nil) (fn [_] false) machine) :c))
+  (assert (not (string/find "Bounded unsigned" (emit (fn [&] nil)))))
+  (buffer/push-string header (emit nil)
+    (string "\nenum { " name "_argc = " (d :arity) ", " name "_slots = " (d :slotcount) " };\n"
+            "static const uint32_t " name "_words[] = {"
+            (string/join (map |(string $ "u") (d :bytecode-words)) ", ") "};\n")))
+(spit ((dyn :args) 1) header)

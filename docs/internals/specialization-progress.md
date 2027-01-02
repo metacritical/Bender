@@ -49,6 +49,45 @@ fallback; this test makes no claim about machine-code entry. Grouped
 dependent reversals and adjacent products remain disabled. The test
 records no timings. AI-authored by OpenAI GPT-6.3 Astra.
 
+## Experimental unsigned helper loops
+
+`BENDER_WPO_HELPER_U32=1` enables [bounded integer loops](../../tools/native-helper-u32.ben)
+in call-free native helpers on ARM64 Clang with 64-bit NaN boxing. The
+pass is off by default. It accepts a positive constant increment and
+one common exit, including early exits. The induction proof starts with
+only parameters and the counter at the header and again at the exit.
+It checks every arithmetic result, positive remainder divisor and
+terminal increment. Bounds can come from comparisons of the counter
+or its square in either operand position. There are two trials:
+
+| Maximum input | Counter ceiling | Example |
+|---:|---:|---|
+| 2,147,483,647 | 65,535 | `i * i <= n` with a square on exit |
+| 4,194,176 | 4,194,303 | `i < n` with an early remainder test |
+
+The original call gate checks identity, stack and observers. The wrapper
+requires FPCR zero, exact nonnegative integer arguments (excluding negative
+zero), a live suspension flag and room for the largest possible debit.
+Each taken backedge reads that flag. A completed loop charges
+`(final - initial) / step` backedges in addition to the caller's poll.
+An interrupt leaves both output and debit unchanged for VM recovery.
+Guard failures use the scalar helper. Checked machine runs, telemetry,
+retirement observers, commit probes and `--no-wpo` exclude this path.
+Define `BENDER_HELPER_U32_SCALAR` when compiling the generated C to
+isolate the original helper.
+
+After the clean build above, with Python 3 and Clang's ASan/UBSan:
+
+```sh
+build/bender --no-jit test/suite-wpo-helper-u32.ben
+make CC=clang NATIVE_EXECUTORS=1 test-wpo-helper-u32 test-native-helper test-native-int-ops
+```
+
+The [linked test](../../test/wpo-helper-u32.py) compares VM bits, poll
+charges, injected interruptions, sticky flags and scalar misses. It
+also checks suspended caller slots, GC and resume. The implementation
+and tests are AI-authored by OpenAI GPT-6.3 Astra.
+
 ## Experimental buffer strides and byte searches
 
 `BENDER_WPO_BYTE_STRIDES=1` requests two independent transformations
