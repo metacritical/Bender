@@ -1,4 +1,4 @@
-# AI-authored. Called only after the full upstream master test matrix.
+# Called after the master or version-tag test matrix. AI-authored by OpenAI GPT-6.3 Astra.
 name: Release and documentation
 on:
   workflow_call:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
@@ -22,10 +22,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: test "$(git rev-parse origin/master)" = "$GITHUB_SHA"
+      - if: github.ref == 'refs/heads/master'
+        run: test "$(git rev-parse origin/master)" = "$GITHUB_SHA"
       - run: make test-version-policy
       - id: plan
-        run: python3 -B scripts/bender-version.py --stamp
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            python3 -B scripts/bender-version.py --verify-tag
+          else
+            python3 -B scripts/bender-version.py --stamp
+          fi
       - id: commit
         env:
           TAG: ${{ steps.plan.outputs.tag }}
@@ -33,9 +39,11 @@ jobs:
           git switch -c candidate
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Release Bender $TAG" -- src/conf/benderconf.h meson.build
+          if [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            git commit -m "Release Bender $TAG" -- src/conf/benderconf.h meson.build README.md
+          fi
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          git bundle create candidate.bundle "$GITHUB_SHA"..candidate
+          git bundle create candidate.bundle HEAD^..candidate
       - uses: actions/upload-artifact@v4
         with:
           name: candidate
@@ -49,6 +57,7 @@ jobs:
           BENDER_NO_PROFILE=1 make NATIVE_EXECUTORS=1 test-bender-doc
           make docs DOCS_OUT=build/site DOCS_FLAGS="--source-url https://github.com/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)/"
       - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/master'
         with:
           path: build/site
 
@@ -109,23 +118,49 @@ jobs:
           TAG: ${{ needs.prepare.outputs.tag }}
           REV: ${{ needs.prepare.outputs.revision }}
         run: |
-          (cd dist && sha256sum -c ./*.sha256)
+          for arch in arm64 x86_64; do
+            name="bender-$TAG-macos-$arch.tar.gz"
+            test -s "dist/$name"
+            (cd dist && sha256sum -c "$name.sha256")
+          done
           git fetch ./candidate.bundle refs/heads/candidate
           test "$(git rev-parse FETCH_HEAD)" = "$REV"
-          test "$(git rev-parse "$REV^")" = "$GITHUB_SHA"
           current=$(git ls-remote origin refs/heads/master | cut -f1)
-          if [ "$current" = "$GITHUB_SHA" ]; then
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF" = "refs/tags/$TAG"
+            test "$REV" = "$GITHUB_SHA"
+            git fetch --no-tags origin "$GITHUB_REF"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$REV"
+            git merge-base --is-ancestor "$REV" origin/master
+          elif [ "$current" = "$GITHUB_SHA" ]; then
+            test "$(git rev-parse "$REV^")" = "$GITHUB_SHA"
             git push --atomic origin "$REV:refs/heads/master" "$REV:refs/tags/$TAG"
           else
             test "$current" = "$REV"
             test "$(git rev-parse "refs/tags/$TAG")" = "$REV"
           fi
-          flags=()
-          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          flags=(--latest)
+          if [[ "$TAG" == *-* ]]; then
+            flags=(--prerelease --latest=false)
+          elif [[ "$(git ls-remote --tags --refs origin 'v*' | cut -d/ -f3 | grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)" != "$TAG" ]]; then
+            flags=(--latest=false)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release download "$TAG" --dir existing
+            for f in dist/*; do cmp "$f" "existing/${f##*/}"; done
+            exit 0
+          fi
+          printf '## Downloads\n\n' > notes.md
+          for arch in arm64 x86_64; do
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/bender-$TAG-macos-$arch.tar.gz"
+            printf -- '- [macOS %s](%s) · [SHA-256](%s.sha256)\n' "$arch" "$url" "$url" >> notes.md
+          done
+          printf '\n[Installation](https://selfdotsend.com/Bender/g-building.html) · [Latest stable](https://github.com/%s/releases/latest)\n' "$GITHUB_REPOSITORY" >> notes.md
           gh release create "$TAG" --verify-tag --title "Bender ${TAG#v}" \
-            --generate-notes "${flags[@]}" dist/*.tar.gz dist/*.sha256
+            --notes-file notes.md --generate-notes "${flags[@]}" dist/*.tar.gz dist/*.sha256
 
   deploy:
+    if: github.ref == 'refs/heads/master'
     needs: [prepare, publish]
     runs-on: ubuntu-latest
     permissions:

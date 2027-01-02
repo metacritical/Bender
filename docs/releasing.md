@@ -67,8 +67,18 @@ compiler, and publishes only after both builds pass.
 ## Automatic versions
 
 The AI-authored release workflow runs after the upstream `master` push
-passes the test matrix. Pull requests, forks, tags and manual runs cannot
-start publication. The workflow needs permission to push a fast-forward
+passes the test matrix. The version commit also updates the README links to
+both Mac packages and their SHA-256 files. `/releases/latest` points to
+the stable release. GitHub release notes include direct downloads.
+
+A pushed `vMAJOR.MINOR.PATCH` tag (optionally suffixed `-alpha.N`, `-beta.N`
+or `-rc.N`) runs the same matrix. It must identify a commit reachable from
+`origin/master` whose header and Meson versions already match the tag.
+CI packages that exact revision without moving the branch, rewriting the
+tag or deploying an older site. Prereleases and backfills of older versions
+leave the latest stable selection alone. Existing packages are compared
+byte for byte and never overwritten. Pull requests, forks and manual runs
+cannot start publication. The workflow needs permission to push a fast-forward
 commit and a new tag atomically, publish releases and deploy GitHub Pages.
 It uses the repository token so the version commit does not trigger another run.
 

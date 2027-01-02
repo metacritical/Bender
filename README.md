@@ -18,6 +18,13 @@ and [three compilation routes](#compiler-architecture).
 [Compiler](docs/compiler.md) · [Architecture](docs/architecture.md#how-an-application-reaches-machine-code) ·
 [Benchmarks](docs/benchmarks.md)
 
+[Latest stable release](https://github.com/metacritical/Bender/releases/latest) ·
+[All releases and previews](https://github.com/metacritical/Bender/releases)
+
+<!-- release-packages -->
+**[Bender v1.0.0](https://github.com/metacritical/Bender/releases/tag/v1.0.0)** · [macOS Apple silicon](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-arm64.tar.gz) ([SHA-256](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-arm64.tar.gz.sha256)) · [macOS Intel](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-x86_64.tar.gz) ([SHA-256](https://github.com/metacritical/Bender/releases/download/v1.0.0/bender-v1.0.0-macos-x86_64.tar.gz.sha256))
+<!-- /release-packages -->
+
 ```clojure
 (defn total-score [{:keys [scores]}]
   (->> scores

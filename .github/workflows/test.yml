@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.repository == 'metacritical/Bender' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
     needs: [test-posix, test-native-regressions, test-posix-sanitizers, test-windows, test-windows-atomic-x86, test-windows-sanitizers, test-windows-min, test-mingw, test-mingw-linux, test-arm-linux, test-s390x-linux, test-cosmo]
     permissions:
       contents: write

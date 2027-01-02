@@ -10,7 +10,7 @@ repo = Path.cwd()
 script = repo / "scripts/bender-version.py"
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
-    for file in ["src/conf/benderconf.h", "meson.build"]:
+    for file in ["src/conf/benderconf.h", "meson.build", "README.md"]:
         (root / file).parent.mkdir(exist_ok=True, parents=True)
         shutil.copy(repo / file, root / file)
 
@@ -46,8 +46,22 @@ with tempfile.TemporaryDirectory() as tmp:
         assert (root / "output").read_text().splitlines()[-1] == "tag=v" + expected
         assert f'"{expected}"' in (root / "src/conf/benderconf.h").read_text()
         assert f"version : '{expected}'" in (root / "meson.build").read_text()
+        readme = (root / "README.md").read_text(encoding="utf8")
+        for arch in ["arm64", "x86_64"]:
+            assert readme.count(f"/download/v{expected}/bender-v{expected}-macos-{arch}.tar.gz") == 2
+        assert "/releases/latest)" in readme
         git("commit", "-qam", "Release Bender v" + expected)
         git("tag", "v" + expected)
+        git("update-ref", "refs/remotes/origin/master", "HEAD")
+        tagged = dict(env, GITHUB_REF="refs/tags/v" + expected, GITHUB_SHA=git("rev-parse", "HEAD"))
+        verify = [*cmd[:-1], "--verify-tag"]
+        subprocess.run(verify, cwd=root, env=tagged, check=True)
+        assert (root / "output").read_text().splitlines()[-1] == "tag=v" + expected
+        for key, value in [("GITHUB_REF", "refs/tags/v1.0"), ("GITHUB_EVENT_NAME", "pull_request"),
+                           ("GITHUB_SHA", "stale"), ("GITHUB_REPOSITORY", "fork/Bender")]:
+            assert subprocess.run(verify, cwd=root, env={**tagged, key: value}, capture_output=True).returncode
+        git("update-ref", "refs/remotes/origin/master", "HEAD^")
+        assert subprocess.run(verify, cwd=root, env=tagged, capture_output=True).returncode
     git("branch", "candidate")
     git("bundle", "create", "candidate.bundle", env["GITHUB_SHA"] + "..candidate")
     git("fetch", "-q", "./candidate.bundle", "refs/heads/candidate")

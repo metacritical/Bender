@@ -69,6 +69,35 @@ def version(target, distance, stage):
     return target if not distance or stage == "stable" else f"{target}-{stage}.{distance}"
 
 
+def verify_tag(env):
+    """A pushed release tag packages an existing master revision unchanged."""
+    tag = env.get("GITHUB_REF", "").removeprefix("refs/tags/")
+    if (env.get("GITHUB_REPOSITORY") != "metacritical/Bender"
+            or env.get("GITHUB_EVENT_NAME") != "push"
+            or env.get("GITHUB_REF") != "refs/tags/" + tag
+            or not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-(?:alpha|beta|rc)\.[0-9]+)?", tag)):
+        raise SystemExit("Expected a Bender release tag push")
+    head = git("rev-parse", "HEAD")
+    if (head != env.get("GITHUB_SHA") or head != git("rev-parse", "refs/tags/" + tag + "^{commit}")
+            or git("merge-base", head, "origin/master") != head):
+        raise SystemExit("Tag must identify this verified revision on master")
+    if (f'#define BENDER_VERSION "{tag[1:]}"' not in Path("src/conf/benderconf.h").read_text().splitlines()
+            or f"  version : '{tag[1:]}')" not in Path("meson.build").read_text().splitlines()):
+        raise SystemExit("Tag must match the compiler and Meson versions")
+    return tag
+
+
+def packages(value):
+    tag = "v" + value
+    base = "https://github.com/metacritical/Bender/releases"
+    label = "Preview" if "-" in tag else "Bender"
+    links = [f"**[{label} {tag}]({base}/tag/{tag})**"]
+    for arch, name in [("arm64", "Apple silicon"), ("x86_64", "Intel")]:
+        url = f"{base}/download/{tag}/bender-{tag}-macos-{arch}.tar.gz"
+        links.append(f"[macOS {name}]({url}) ([SHA-256]({url}.sha256))")
+    return " · ".join(links)
+
+
 def stamp(value):
     # Only in the disposable CI checkout. Keep Make and Meson in sync.
     header = Path("src/conf/benderconf.h")
@@ -86,14 +115,27 @@ def stamp(value):
     project, n = re.subn(r"(?m)^  version : '[^']+'\)", f"  version : '{value}')", meson.read_text())
     if n != 1:
         raise SystemExit("Unexpected Meson project version")
+    readme = Path("README.md")
+    updated, n = re.subn(r"(?<=<!-- release-packages -->\n)[^\n]+(?=\n<!-- /release-packages -->)",
+                         packages(value), readme.read_text(encoding="utf8"))
+    if n != 1:
+        raise SystemExit("Expected one README package block")
+    readme.write_text(updated, encoding="utf8")
     header.write_text(text)
     meson.write_text(project)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--stamp", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--stamp", action="store_true")
+    modes.add_argument("--verify-tag", action="store_true")
     args = parser.parse_args()
+    if args.verify_tag:
+        tag = verify_tag(os.environ)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print("tag=" + tag, file=output)
+        raise SystemExit(0)
     if os.getenv("GITHUB_ACTIONS") or args.stamp:
         if not trusted(os.environ) or git("rev-parse", "HEAD") != os.getenv("GITHUB_SHA"):
             raise SystemExit("Version automation requires an upstream master push at HEAD")
