@@ -15,6 +15,7 @@ bench-wpo-nest: $(NATIVE_TEST_RUNTIME)
 WPO_TOOLS=tools/wpo/driver.ben tools/wpo/report.ben tools/wpo/cfg.ben tools/wpo/ssa.ben tools/wpo/identity.ben
 WPO_TOOLS+=tools/wpo/build-profile.ben tools/wpo/spec-candidates.ben tools/wpo/retain-i32.ben
 WPO_TOOLS+=tools/wpo/retain-batches.ben tools/wpo/packed-banks.ben
+WPO_TOOLS+=tools/wpo/packed-runs.ben
 WPO_TOOLS+=tools/wpo/build-help.ben tools/wpo/help-wpo.ben tools/wpo/help-native.ben
 WPO_TOOLS+=tools/wpo/notes.ben
 WPO_TOOLS+=tools/wpo/profile-notes.ben
@@ -113,6 +114,11 @@ bench-wpo-jit-modes: test-wpo-jit-report $(NATIVE_TEST_RUNTIME) $(BENDER_VM_STAT
 
 bench-wpo-storage: $(NATIVE_TEST_RUNTIME)
 	$(PYTHON) -B bench/wpo_storage.py $(ARGS)
+
+.PHONY: test-wpo-packed-runs
+test-wpo-packed-runs: $(NATIVE_TEST_RUNTIME)
+	@test -z '$(RUN)' && test '$(NATIVE_EXECUTORS_MODE)' = enabled || { echo 'requires host ARM64 NATIVE_EXECUTORS=1' >&2; exit 1; }
+	CC='$(HOSTCC)' WPO_MACHINE_CLIBS='$(CLIBS)' $(PYTHON) -B test/wpo-packed-runs.py
 
 .PHONY: test-wpo-byte-path test-wpo-countdown-pairs
 test-wpo-byte-path test-wpo-countdown-pairs: $(NATIVE_TEST_RUNTIME)

@@ -1,0 +1,131 @@
+# A reversal whose high endpoint is reloaded from a fixed lane becomes
+# the identity at the lower endpoint. Speculate several steps at once
+# inside the private writer. AI-authored by OpenAI GPT-6.3 Astra.
+
+(defn- need [ok] (unless ok (error :packed-run)))
+
+(defn- analyze [plan packed inner swap]
+  (def {:rows rows :flow flow :storage storage} plan)
+  (def records (flow :values))
+  (def lane (swap :lane))
+  (def h (- inner 4))
+  (defn op [pc] (get-in rows [pc :op]))
+  (defn arg [pc i] (get-in rows [pc :args i]))
+  (defn edges [pc] (get-in rows [pc :successors]))
+  (defn operand [pc i] (get-in flow [:uses pc i :value]))
+  (defn producer [id]
+    (def v (records id))
+    (need (= :def (v :kind)))
+    (v :pc))
+  (defn incoming [id pc pred]
+    (def v (records id))
+    (need (and (= :phi (v :kind)) (= pc (v :pc)) (= :i32 (storage id))
+               (= 2 (length (v :inputs)))))
+    (def inputs (filter |(= pred ($ :pred)) (v :inputs)))
+    (need (= 1 (length inputs)))
+    ((first inputs) :value))
+  (need (and lane (pos? h) (has-value? '[neqim gtim] (op h))
+             (= 'jmpno (op (inc h))) (= h (producer (operand (inc h) 0)))))
+  (def end (operand h 0))
+  (def low (arg h 2))
+  (def latch (dec (last (edges (inc h)))))
+  (def tail (+ inner 9))
+  (need (and (<= 0 low 15) (<= 1 (- latch tail) 5)
+             (= 'jmp (op latch)) (= [h] (edges latch))
+             (= [(inc h)] (edges h)) (= [(+ h 2) (inc latch)] (edges (inc h)))))
+  # Only the original entry and latch may feed the test. The existing
+  # interval proof covers the inner branch, exchanges and backedge.
+  (eachp [pc row] rows
+    (when (or (<= (+ h 2) pc (dec inner)) (<= tail pc (dec latch)))
+      (need (= [(inc pc)] (edges pc))))
+    (unless (<= h pc latch)
+      (each target (row :successors)
+        (when (<= h target latch) (need (and (= pc (dec h)) (= target h)))))))
+  (def left (producer (incoming (swap :lo) inner (dec inner))))
+  (def right (producer (incoming (swap :hi) inner (dec inner))))
+  (need (and (not= left right) (<= (+ h 2) left (dec inner)) (<= (+ h 2) right (dec inner))
+             (= 'ldi (op left)) (= low (arg left 1))
+             (has-value? '[movn movf] (op right)) (= end (operand right 0))))
+  (def reload (producer (incoming end h latch)))
+  (need (and (<= tail reload (dec latch)) (= (dec h) (producer (incoming end h (dec h))))))
+  (each pc [(dec h) reload]
+    (need (and (get-in packed [:loads pc]) (has-value? '[calli inim geti] (op pc))
+               (= lane (arg pc 2)) (= 0 (operand pc 0)))))
+  # After the exchange allow only a lane reload and independent,
+  # constant-stride counters. Each must feed its own loop phi directly.
+  (def counters @{})
+  (for pc tail latch
+    (unless (= pc reload)
+      (def id (operand pc 0))
+      (need (and (has-value? '[addim subim] (op pc))
+                 (not= id end) (not (counters id)) (<= -128 (arg pc 2) 127)
+                 (= pc (producer (incoming id h latch))) (incoming id h (dec h))))
+      (put counters id (* (if (= 'addim (op pc)) 1 -1) (arg pc 2)))))
+  # Keep the original terminating comparison and exit transfers. No
+  # other intermediate value may reach them or another loop header.
+  (each v records
+    (def pc (v :pc))
+    (when (and pc (<= h pc latch))
+      (cond
+        (and (= h pc) (= :phi (v :kind))) (need (or (= end (v :id)) (counters (v :id))))
+        (= h pc) nil
+        (do
+          (when (= :phi (v :kind))
+            (need (and (= pc inner) (has-value? [(swap :lo) (swap :hi)] (v :id)))))
+          (each user (v :users)
+            (def target (if (= :phi (user :kind)) ((records (user :value)) :pc) (user :pc)))
+            (need (<= h target latch)))))))
+  {:header h :lane lane :low low :end end :counters (table/to-struct counters)
+   :exchange (swap :polls) :iteration (if (= 'calli (op reload)) 2 1)})
+
+(defn select
+  "Return eligible outer headers for an already proved packed writer."
+  [plan packed]
+  (def runs @{})
+  (eachp [inner swap] (packed :headers)
+    (when-let [proof (try (analyze plan packed inner swap) ([_] nil))]
+      (put runs (proof :header) proof)))
+  runs)
+
+(defn emit
+  "Update only private lanes, header phis, latch count and poll debt.
+   A failed byte-range proof leaves the ordinary packed loop available."
+  [out proof]
+  (def {:lane lane :low low :end end :counters counters} proof)
+  (defn ls [id] (string "ls_" id))
+  (def start (string low))
+  (def k (string lane))
+  (out "#ifndef BENDER_RETAIN_SCALAR_ENDPOINT")
+  (out "#ifndef BENDER_RETAIN_RUN_WIDTH\n#define BENDER_RETAIN_RUN_WIDTH 2\n#endif")
+  (out "#if BENDER_RETAIN_RUN_WIDTH > 0 && BENDER_RETAIN_RUN_WIDTH <= 4")
+  (out "  /* Packed reversal run: the terminal interval is an identity. */")
+  (out "  if (" (ls end) " != " start " && vmaxvq_u8(lanes) < original->count"
+       (if (zero? low) "" (string " && vminvq_u8(lanes) >= " low)) ") {")
+  (out "    const uint8x16_t ramp = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};")
+  (out "    const uint8x16_t offset = vsubq_u8(ramp, vdupq_n_u8(" start "));")
+  (out "    int32_t turns = 0, swaps = 0;")
+  (out "    do {")
+  (out "#pragma clang loop unroll(full)")
+  (out "      for (int u = 0; u < BENDER_RETAIN_RUN_WIDTH; ++u) {")
+  (out "        uint8x16_t stop = vdupq_laneq_u8(lanes, " k ");")
+  (out "        __asm__(\"\" : \"+w\"(stop));")
+  (out "        uint8x16_t order = vsubq_u8(stop, offset);")
+  (unless (zero? low)
+    # Beyond the high endpoint the first few indices still map to real
+    # lanes below low. The unsigned offset also excludes lanes before low.
+    (out "        uint8x16_t span = vsubq_u8(stop, vdupq_n_u8(" start "));")
+    (out "        order = vorrq_u8(order, vcgtq_u8(offset, span));"))
+  (out "        int32_t width = (int32_t)vgetq_lane_u8(lanes, " k ") - " start ";")
+  (out "        lanes = vqtbx1q_u8(lanes, lanes, order);")
+  (out "        turns += width != 0; swaps += (width + 1) / 2;")
+  (out "      }")
+  (out "      if (latches + turns + swaps > 128) return 0;")
+  (out "    } while (vgetq_lane_u8(lanes, " k ") != " start ");")
+  # At most 128 real turns; the last counter value bounds each prefix.
+  (each id (sort (keys counters))
+    (out "    if (__builtin_add_overflow(" (ls id) ", turns * " (string (counters id))
+         ", &" (ls id) ")) return 0;"))
+  (out "    latches += turns + swaps;")
+  (out "    ticks += " (string (proof :iteration)) " * turns + " (string (proof :exchange)) " * swaps;")
+  (out "    " (ls end) " = " start ";")
+  (out "  }\n#endif\n#endif"))

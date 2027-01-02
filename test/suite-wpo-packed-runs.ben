@@ -1,0 +1,63 @@
+# Check the loop-carried endpoint, transfers, independent counters and
+# poll weights. AI-authored by OpenAI GPT-6.3 Astra.
+(import ./helper :prefix "" :exit true)
+(import ../tools/native-unboxed-full-write :as full)
+(import ../tools/wpo/slot-storage-i32 :as signed)
+(import ../tools/wpo/slot-induction-bounds :as bounds)
+(import ../tools/wpo/packed-reverse :as packed)
+(import ../tools/wpo/packed-runs :as runs)
+(start-suite)
+
+(def code '[(len 2 0) (ldi 3 0) (lt 4 3 2) (jmpno 4 5)
+            (call1 5 1 3) (put 0 3 5) (addim 3 3 1) (jmp -5)
+            (ldi 3 72) (calli 4 0 1) (neqim 6 4 1) (jmpno 6 15)
+            (ldi 5 1) (movn 7 4) (lt 8 5 7) (jmpno 8 8)
+            (call1 9 0 5) (call1 10 0 7) (put 0 5 10) (put 0 7 9)
+            (addim 5 5 1) (subim 7 7 1) (jmp -8)
+            (subim 3 3 3) (calli 4 0 1) (jmp -15) (ret 3)])
+(defn analyze [words]
+  (def p (assoc (signed/plan-write (disasm (asm {:arity 2 :bytecode words})))
+                :loop true :retain-i32 true))
+  (def fill (full/prove p))
+  (def variant (packed/select p fill (bounds/select p fill)))
+  (assert variant)
+  [p variant])
+(defn edited [& edits]
+  (def words (array/slice code))
+  (each [pc ins] edits (put words pc ins))
+  (get (runs/select #@(analyze words)) 10))
+(def sample (edited))
+(assert (= 1 (sample :low) (sample :lane)))
+(assert (= [-3] (tuple/slice (values (sample :counters)))))
+(assert (= 2 (sample :iteration)))
+(assert (= 3 (sample :exchange)))
+(assert (= 1 ((edited '[16 (get 9 0 5)] '[17 (in 10 0 7)]) :exchange)))
+(assert (= sample (edited '[10 (gtim 6 4 1)])))
+(assert (= 15 ((edited '[9 (calli 4 0 15)] '[24 (calli 4 0 15)]) :lane)))
+(assert (= [11] (tuple/slice (values ((edited '[23 (addim 3 3 11)]) :counters)))))
+(each edit '[[10 (neqim 6 4 2)] [10 (neqim 6 3 1)]
+             [12 (ldi 5 0)] [23 (addim 3 4 1)]
+             [23 (movn 3 4)] [24 (calli 4 0 2)] [9 (calli 4 0 0)]]
+  (assert (nil? (edited edit)) (string/format "%q" edit)))
+(def [p variant] (analyze code))
+(each pc [9 24]
+  (assert (empty? (runs/select p (assoc variant :loads (table pc true))))))
+(defn changed [pc field replacement]
+  (def rows (array/slice (p :rows)))
+  (put rows pc (assoc (rows pc) field replacement))
+  (runs/select (assoc p :rows rows) variant))
+(each [pc targets] [[8 [9 12]] [8 [10]] [12 [13 24]] [13 [14 23]]
+                    [23 [24 10]] [24 [25 14]] [25 [9]] [11 [12 25]]]
+  (assert (empty? (changed pc :successors targets))))
+(assert (empty? (changed 13 :op 'ldi)))
+(assert (empty? (changed 10 :op 'eqim)))
+(assert (empty? (changed 11 :op 'jmpif)))
+(assert (= 1 (get-in (changed 24 :op 'inim) [10 :iteration])))
+(assert (empty? (changed 23 :args [3 3 128])))
+# Several counters may advance at different constant strides.
+(def wider [#@(slice code 0 8) '(ldi 11 -4) #@(slice code 8 11)
+            '(jmpno 6 16) #@(slice code 12 24) '(addim 11 11 2)
+            (code 24) '(jmp -16) '(add 3 3 11) '(ret 3)])
+(def more (get (runs/select #@(analyze wider)) 11))
+(assert (= [-3 2] (tuple/slice (sort (values (more :counters))))))
+(end-suite)

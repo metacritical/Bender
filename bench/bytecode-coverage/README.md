@@ -373,6 +373,15 @@ the ordinary integer banks and continues there. A refused writer keeps
 the last successful destination. The switch is off by default.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+With packed banks enabled, `BENDER_WPO_I32_REVERSE_RUNS=1` groups
+reversals whose stopping condition compares an unchanged lane number's
+contents to the lower endpoint. After the first terminal value, every
+additional reversal in that group is the identity and costs no polls.
+On little-endian ARM64 macOS or Linux with Clang and Python 3, run
+`make CC=clang NATIVE_EXECUTORS=1 test-wpo-packed-runs` after a clean
+native build. The test uses a scalar oracle, two different lower bounds,
+all four group widths and a disabled control. AI-authored by OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

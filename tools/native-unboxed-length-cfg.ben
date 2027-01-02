@@ -7,6 +7,7 @@
 (def- full-file (string (module/expand-path "native-unboxed-full-write.ben" ":cur:/:all:")))
 (def- bounds-file (string (module/expand-path "wpo/slot-induction-bounds.ben" ":cur:/:all:")))
 (def- reverse-file (string (module/expand-path "wpo/packed-reverse.ben" ":cur:/:all:")))
+(def- runs-file (string (module/expand-path "wpo/packed-runs.ben" ":cur:/:all:")))
 (def- dense-file (string (module/expand-path "native-unboxed-dense.ben" ":cur:/:all:")))
 (def- capture-file (string (module/expand-path "wpo/array-captures.ben" ":cur:/:all:")))
 
@@ -126,6 +127,9 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
                           (= "1" (os/getenv "BENDER_WPO_I32_PACKED_BANKS"))))
   (def staged (and packed vector-result))
   (def copy (when staged (packed :summary)))
+  (def runs-module (when (and staged (= "1" (os/getenv "BENDER_WPO_I32_REVERSE_RUNS")))
+                     (require runs-file)))
+  (def runs (when runs-module ((module/value runs-module 'select) plan packed)))
   (when variant
     (out (module/value reversal 'guard))
     (out "#include <arm_neon.h>")
@@ -190,6 +194,7 @@ static inline int nx_ls_read(const BenderArray *a, double index, double *value) 
     (def dst (when dest (name-of dest)))
     (when (pos? pc) (out "ls_pc_" (string pc) ":"))
     (when (= pc (get copy :header)) ((module/value reversal 'skip-copy) out copy))
+    (when-let [run (get runs pc)] ((module/value runs-module 'emit) out run))
     (when-let [swap (get-in packed [:headers pc])]
       ((module/value reversal 'reverse-loop) out swap))
     # Check the common origin and the actual pointer before staging a
