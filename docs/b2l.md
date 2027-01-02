@@ -1,6 +1,6 @@
 # Dive into Deep Learning
 
-![Dive into Deep Learning · Bender edition](d2l/cover.svg)
+![Dive into Deep Learning · Bender edition](d2l/cover.jpg)
 
 **Alexander J. Smola** · Second edition
 
@@ -14,20 +14,35 @@ How does a program learn a rule you never write down? Start with a few rows of
 numbers. By the end of the second chapter you will have trained a model,
 tested it on unseen data and seen why a model that fits perfectly can fail.
 
-Each section pairs a Python experiment with a Bender program. Predict the
-answer before you run either version. When the answers differ, check shapes,
-units and the definition of the loss before changing the learning rate.
+There are two ways through the book. Start with the [original preface](https://d2l.ai/chapter_preface/index.html)
+and follow **Next** to read the full text with Python examples, figures
+and exercises. Or choose a chapter below to work through the Bender labs.
+Each lab links back to its reading. On a reading page, open **Run the Bender
+example** to compare a small calculation with the original notebook.
+
+The first two chapters pair short Python and Bender programs. Later
+chapters use small, reproducible CPU experiments to isolate a concept
+from each lesson. A memory estimate, for example, lets you explore a
+multi-GPU design on a laptop. The original notebooks cover the full
+training runs, datasets, dependencies and hardware.
 
 Use a [current source build](building.md) for the new Tardigrad library.
 From the repository root, save a Bender block as `lesson.ben` and run
 `BENDER_PATH="$PWD/lib" build/bender lesson.ben` in a POSIX shell.
-Run the corresponding Python block with Python 3 and PyTorch on CPU.
-The paired examples are independent, so you can start each in a fresh process.
+Run each Bender block in a fresh process. The short Python counterparts
+use Python 3 and PyTorch on CPU. Original notebook cells share state.
 To check all pairs from a checkout with PyTorch installed, run
 `python3 -B test/ml-book.py ./build/bender --python`. The standard
-`make test-ways` target runs the Bender examples and checks Python syntax.
+`make test-ways` target runs all 232 Bender examples and checks the
+paired Python syntax.
+
+[Installation](https://d2l.ai/chapter_installation/index.html) ·
+[Notation](https://d2l.ai/chapter_notation/index.html) ·
+[Introduction](https://d2l.ai/chapter_introduction/index.html)
 
 ## Basics
+
+[Part overview](https://d2l.ai/chapter_basics/index.html)
 
 - [1 Preliminaries](b2l-01.md)
   - [1.1 Data Manipulation](b2l-01.md#1-1-data-manipulation)
@@ -44,22 +59,87 @@ To check all pairs from a checkout with PyTorch installed, run
   - [2.5 Concise Implementation of Linear Regression](b2l-02.md#2-5-concise-implementation-of-linear-regression)
   - [2.6 Generalization](b2l-02.md#2-6-generalization)
   - [2.7 Weight Decay](b2l-02.md#2-7-weight-decay)
+- [3 Linear Classification](b2l-03.md)
+- [4 Multilayer Perceptrons](b2l-04.md)
+- [5 Computation](b2l-05.md)
+- [6 Convolutional Neural Networks](b2l-06.md)
+- [7 Modern Convolutional Neural Networks](b2l-07.md)
+- [8 Sequence Models](b2l-08.md)
+
+## Advanced
+
+[Part overview](https://d2l.ai/chapter_advanced/index.html)
+
+- [9 Optimization Algorithms](b2l-09.md)
+- [10 Attention](b2l-10.md)
+- [11 Transformers](b2l-11.md)
+- [12 State Space Models](b2l-12.md)
+- [13 Computational Performance](b2l-13.md)
+- [14 Reinforcement Learning](b2l-14.md)
+- [15 Deep Reinforcement Learning](b2l-15.md)
+- [16 Generative Adversarial Networks](b2l-16.md)
+- [17 Diffusion Models](b2l-17.md)
+
+## Language Models
+
+[Part overview](https://d2l.ai/chapter_language-models/index.html)
+
+- [18 Natural Language Processing: Pretraining](b2l-18.md)
+- [19 Natural Language Processing: Applications](b2l-19.md)
+
+## Image Models
+
+[Part overview](https://d2l.ai/chapter_image-models/index.html)
+
+- [20 Computer Vision](b2l-20.md)
+
+## Mathematics for Deep Learning
+
+[Part overview](https://d2l.ai/chapter_mathematics-for-deep-learning/index.html)
+
+- [21 Linear Algebra](b2l-21.md)
+- [22 Calculus and Automatic Differentiation](b2l-22.md)
+- [23 Optimization](b2l-23.md)
+- [24 Probability and Statistical Learning](b2l-24.md)
+- [25 Information Theory and Divergences](b2l-25.md)
+- [26 Dynamics: Differential Equations and Generative Flows](b2l-26.md)
+
+## Tools for Deep Learning
+
+[Part overview](https://d2l.ai/chapter_tools-for-deep-learning/index.html)
+
+- [27 Tools for Deep Learning](b2l-27.md)
+
+## Attic
+
+[Part overview](https://d2l.ai/chapter_attic/index.html)
+
+- [28 Gaussian Processes](b2l-28.md)
+- [29 Hyperparameter Optimization](b2l-29.md)
+- [30 Recommender Systems](b2l-30.md)
+
+[References](https://d2l.ai/references.html)
 
 ## Sources and permissions
 
-This abridged adaptation of [Dive into Deep Learning](https://d2l.ai/)
+This adaptation of [Dive into Deep Learning](https://d2l.ai/)
 follows the [second edition source](https://github.com/smolix/d2l-neu/tree/f22856488ff84247181008a9e532fa8d7b51dcfc).
-The Bender edition changes the explanations, adds paired experiments
-and uses the Bender site layout. Original figure credits remain with their
+The reading pages preserve the text and examples published on d2l.ai.
+The Bender edition adds labs, converts equations to MathML and replaces
+the original navigation and framework tabs. Original figure credits remain with their
 authors. The adapted text and illustrations are available under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 ([license text](d2l/LICENSE)); see the [sample code license](d2l/LICENSE-SAMPLECODE).
 The book license applies separately from the Bender runtime.
 
-To refresh the local figures and reference cells, run
+Use `make docs` for the offline reader. A direct `bender doc` build
+links the labs to the online readings. To refresh the first two chapters’
+supplemental figures and reference cells, run
 `python3 tools/book-assets.py /path/to/d2l-neu` from the Bender checkout.
 The importer reads the pinned Git revision and normalizes whitespace.
 It does not execute the book’s notebooks.
 
 Pankaj Doharey directed the adaptation. The new teaching material, code,
-cover and mascot were AI-authored by OpenAI GPT-6.3 Astra.
+cover design and mascot were AI-authored by OpenAI GPT-6.3 Astra.
+The cover adapts the [second edition’s Neuschwanstein painting](https://github.com/smolix/d2l-neu/blob/f22856488ff84247181008a9e532fa8d7b51dcfc/static/cover/expressionist-neuschwanstein.png)
+with underwater lighting, illustrated koi and new typography.

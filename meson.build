@@ -681,7 +681,7 @@ install_data('lib/bender/spec/tester.ben', 'lib/bender/spec/fixture-rows.ben',
 install_data('lib/bender/ml.ben', 'lib/bender/ui.ben', 'lib/bender/reader.ben', install_dir : join_paths(bender_path, 'bender'))
 install_data('lib/bender/math/linalg.ben', install_dir : join_paths(bender_path, 'bender', 'math'))
 install_data('lib/bender/dl.ben', install_dir : join_paths(bender_path, 'bender'))
-install_data('lib/bender/dl/tardigrad.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
+install_data('lib/bender/dl/tardigrad.ben', 'lib/bender/dl/layers.ben', install_dir : join_paths(bender_path, 'bender', 'dl'))
 install_data('lib/bender/ml/linear.ben',
              'lib/bender/ml/metrics.ben', 'lib/bender/ml/preprocessing.ben',
              install_dir : join_paths(bender_path, 'bender', 'ml'))

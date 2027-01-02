@@ -84,6 +84,10 @@
                                (def file (string "lib/bender/ml/" part ".ben"))
                                ((ex/source-module (string docs "/../" file) file) :items))
                              ["linear" "metrics" "preprocessing"]))
+                   (= title "bender.dl")
+                   (let [file "lib/bender/dl/layers.ben"]
+                     (array/concat (alias-items path prefix legacy)
+                                   ((ex/source-module (string docs "/../" file) file) :items)))
                    prefix (alias-items path prefix legacy)
                    (= title "bender.clj.core") (clj-items docs path legacy)
                    ((ex/source-module path rel) :items))

@@ -73,12 +73,21 @@ main{flex:1;min-width:0;max-width:64rem;padding:1.6rem 2.2rem 5rem}
 .book-credit{border-left:3px solid currentColor;padding:.5rem .8rem;color:var(--muted)}
 .book-extra{margin:1.4rem 0;padding:1rem;border:1px solid var(--line);border-radius:.65rem}
 .book-extra summary{font-weight:600;cursor:pointer}
+.reading img{display:block;max-width:100%;height:auto;margin:1rem auto;background:#fff;border-radius:.45rem}
+.reading figure{margin:1rem 0}
+.reading figcaption{font-size:.91rem;line-height:1.55;color:var(--muted)}
+.reading .display,.reading table{display:block;overflow-x:auto;padding:.6rem 0}
+.reading details{margin:.5rem 0;border-left:2px solid var(--line);padding-left:.9rem}
+.reading summary{cursor:pointer;font-weight:600}
+.reading .math{font-size:1.08em}
+.reading .math.display math{margin:auto}
+.reading h1{overflow-wrap:anywhere}
 .book-body pre:has(> code.lang-python)::before,.book-body pre:has(> code.lang-bender)::before{display:block;font:600 .8rem sans-serif;margin-bottom:.7rem;color:var(--muted);content:"Python"}
 .book-body pre:has(> code.lang-bender)::before{content:"Bender"}
 .side .book-credit a{padding:.25rem 0;font-weight:bold}
-.flowchart img[src="b2l-cover.svg"]{width:22rem;border-radius:.3rem;box-shadow:0 .6rem 1.2rem #0003}
-.flowchart[href="b2l-cover.svg"] .flow-frame{padding:1.5rem}
-.flowchart img[src^="b2l-"]:not([src="b2l-cover.svg"]){background:white}
+.flowchart img[src="b2l-cover.jpg"]{width:24rem;border-radius:.15rem .45rem .45rem .15rem;transform:perspective(80rem) rotateY(-12deg);box-shadow:-.35rem .03rem #24446b,-.7rem .06rem #0a1c38,-1rem .85rem 1.4rem #0005}
+.flowchart[href="b2l-cover.jpg"] .flow-frame{padding:2rem}
+.flowchart img[src^="b2l-"]:not([src="b2l-cover.jpg"]){background:white}
 .prose :not(pre)>code{overflow-wrap:anywhere}
 .hero .mascot{margin:0;display:grid;justify-items:center;gap:1.25rem}
 .hero .mascot figcaption{position:relative;background:var(--accent-bg);color:var(--accent-fg);padding:.75rem 1.1rem;border-radius:1.3rem;font-size:1.15rem;font-weight:700;text-align:center;text-wrap:balance}

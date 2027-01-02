@@ -83,6 +83,10 @@ The checkout commands below use that same compiler.
 - [Five machine learning tutorials](https://selfdotsend.com/Bender/g-ml-tutorials.html):
   calibrate a thermometer, check a derivative and train a two-layer network.
   All five [example programs](examples/ml) run on the CPU with the included libraries.
+- [Dive into Deep Learning: Bender edition](https://selfdotsend.com/Bender/g-b2l.html):
+  follow the original readings and Python examples alongside 232 short Bender
+  experiments across 30 chapters. Run `make docs` for an offline copy.
+  See [book credits and licenses](docs/b2l.md#sources-and-permissions).
 
 ### Install on macOS
 

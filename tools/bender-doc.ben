@@ -105,14 +105,12 @@
             {:id (string id-prefix base)
              :section (case base
                         "b2l" "ML Book"
-                        "b2l-01" "ML Book"
-                        "b2l-02" "ML Book"
                         "benchmarks" "Benchmarks"
                         "benchmark-legacy" "Benchmark archive"
                         "benchmark-performance" "Benchmark archive"
                         "benchmark-archive" "Benchmark archive"
                         "benchmark-history" "Benchmark archive"
-                        section)
+                        (if (peg/match ~(* "b2l-" (range "09") (range "09") -1) base) "ML Book" section))
              :book (when-let [chapter (case base "b2l" 0 "b2l-01" 1 "b2l-02" 2 nil)]
                      (seq [i :range [1 (get [2 7 8] chapter)]
                            :let [supplement (string dir "/d2l/" chapter "-" i ".md")]
@@ -182,7 +180,7 @@
     (each name (if (os/stat book-dir :mode) (os/dir book-dir) [])
       (def path (string docs "/d2l/" name))
       (when (and (peg/match ~(* (+ "LICENSE-SAMPLECODE" "LICENSE"
-                                   (* (some (+ (range "az" "09") "-")) (+ ".svg" ".txt"))) -1) name)
+                                   "cover.jpg" (* (some (+ (range "az" "09") "-")) (+ ".svg" ".txt"))) -1) name)
                  (= :file (os/stat path :mode)))
         (array/push data [(string "docs/d2l/" name) (string "b2l-" name) (slurp path)])))
     (each name ["tensors.ben" "gradient.ben" "regression.ben" "trends.ben" "alarms.ben"]

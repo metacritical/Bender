@@ -13,4 +13,5 @@
         causal-mask split-heads merge-heads attention embed cross-entropy)
 (expose value-and-grad adam-init adam-step compile-step mps-norm-plan
         mps-norm-plan-runs)
+(import ./dl/layers :prefix "" :export true)
 (expose data/read-documents data/byte-batches io/report! io/save-checkpoint!)

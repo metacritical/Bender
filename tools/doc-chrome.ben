@@ -37,7 +37,7 @@
 
 # --- chapter navigation -----------------------------------------------------
 
-(def- own-number (peg/compile ~(* (some (range "09")) "." (some " ") (<- (any 1)))))
+(def- own-number (peg/compile ~(* (some (range "09")) "." (any (range "09")) (some " ") (<- (any 1)))))
 
 (defn- toc-html
   "Nested, numbered list of the h2/h3 headings of a guide (see md/headings)."
@@ -80,7 +80,10 @@
    (string (when (find |(and (= ($ :section) "ML Book") (= current (guide-href $))) (site :guides))
              "<aside class=\"book-credit\">Adapted from <a href=\"https://d2l.ai/\">Dive into Deep Learning</a>Adapted for Bender by Pankaj Doharey.</aside>")
            (section "Guides" (guides-of "Guides"))
-           (section "ML Book" (guides-of "ML Book"))
+           (section "ML Book" (if (string/has-prefix? "g-b2l" current)
+                                (guides-of "ML Book")
+                                (if (find |(= ($ :id) "b2l") (site :guides))
+                                  [(link "g-b2l.html" "Dive into Deep Learning")] [])))
            (section "Benchmarks" (guides-of "Benchmarks"))
            (section "Benchmark archive" (guides-of "Benchmark archive"))
           (section "Internals" (guides-of "Internals"))

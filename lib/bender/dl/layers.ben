@@ -1,0 +1,62 @@
+# Concrete CPU operations for the book. No tracing or device copies.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ../math/linalg :as la)
+
+(defn- matrix [x]
+  (assert (and (la/tensor? x) (= 2 (la/ndim x)) (pos? (la/numel x))
+               (= :cpu (la/device x)) (not (get x :linalg/node)))
+          "expected a concrete nonempty CPU matrix")
+  (la/shape x))
+
+(defn softmax
+  "Normalize finite logits along each row of a concrete CPU matrix.
+  Returns a new f64 matrix. Use cross-entropy on logits during training."
+  [x]
+  (def [n d] (matrix x))
+  (def out (la/zeros n d))
+  (for i 0 n
+    (var high (- math/inf))
+    (for j 0 d
+      (def a (la/at x i j))
+      (assert (< (- math/inf) a math/inf) "expected finite logits")
+      (set high (max high a)))
+    (var z 0)
+    (for j 0 d
+      (def a (math/exp (- (la/at x i j) high)))
+      (+= z a)
+      (la/set-at! out a i j))
+    (for j 0 d (la/set-at! out (/ (la/at out i j) z) i j)))
+  out)
+
+(defn- windows [x h w stride kernel]
+  (def [rows cols] (matrix x))
+  (each v [stride h w] (assert (and (int? v) (pos? v)) "expected positive window and stride"))
+  (assert (and (<= h rows) (<= w cols)) "window exceeds input")
+  (def oh (inc (div (- rows h) stride)))
+  (def ow (inc (div (- cols w) stride)))
+  (def out (la/zeros oh ow))
+  (for i 0 oh
+    (for j 0 ow
+      (var acc (if kernel 0 (- math/inf)))
+      (for r 0 h
+        (for c 0 w
+          (def a (la/at x (+ (* stride i) r) (+ (* stride j) c)))
+          (set acc (if kernel (+ acc (* a (la/at kernel r c))) (max acc a)))))
+      (la/set-at! out acc i j)))
+  out)
+
+(defn corr2d
+  "Single-channel valid cross-correlation of two concrete CPU matrices.
+  Use the kernel as written, without flipping. Optional stride defaults to 1.
+  Returns a fresh f64 matrix; no automatic differentiation."
+  [x kernel &opt stride]
+  (def [h w] (matrix kernel))
+  (default stride 1)
+  (windows x h w stride kernel))
+
+(defn max-pool2d
+  "Maximum over h by w windows in a concrete CPU matrix. Optional stride
+  defaults to 1. Discard incomplete windows. Returns a new f64 matrix."
+  [x h w &opt stride]
+  (default stride 1)
+  (windows x h w stride nil))

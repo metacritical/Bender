@@ -50,8 +50,10 @@ jobs:
           test -s build/site/g-b2l.html
           test -s build/site/g-b2l-01.html
           test -s build/site/g-b2l-02.html
+          test -s build/site/g-b2l-30.html
+          python3 -B test/book-site.py build/site
           test -s build/site/m-bender.dl.tardigrad.html
-          cmp docs/d2l/cover.svg build/site/b2l-cover.svg
+          cmp docs/d2l/cover.jpg build/site/b2l-cover.jpg
           for program in tensors gradient regression trends alarms; do
             cmp "examples/ml/$program.ben" "build/site/$program.ben"
           done

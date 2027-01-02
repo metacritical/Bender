@@ -273,7 +273,7 @@
 (assert (contains? string-page "id=\"string_2fslice\"") "ids encode slashes")
 (assert (os/stat (string core-dir "/g-getting-started.html")) "guides rendered")
 (each [page marker] [["index" "href=\"g-b2l.html\">Bender ML Book"]
-                     ["g-b2l" "b2l-cover.svg"] ["g-b2l" "<h4>ML Book</h4>"]
+                     ["g-b2l" "b2l-cover.jpg"] ["g-b2l" "<h4>ML Book</h4>"]
                      ["g-b2l-01" "b2l-autograd-comp-graph.svg"]
                      ["g-b2l-02" "b2l-mdl-linreg-ridge-geometry.svg"]
                      ["g-b2l-02" "Adapted for Bender by Pankaj Doharey."]

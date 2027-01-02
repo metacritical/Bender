@@ -31,6 +31,13 @@ directly after a normal Make or Meson install.
 | `bender.dl` | Neural layers, losses, parameter-tree gradients, optimizers and training. |
 | `bender.dl.tardigrad` | Inspect scalar graphs or take a tensor descent step using the existing differentiation engine. |
 
+The [classification](b2l-03.md) and [convolution](b2l-06.md) labs use
+`dl/softmax`, `dl/corr2d` and `dl/max-pool2d` on concrete nonempty CPU
+matrices. These forward operations produce new `:f64` tensors. Pass logits
+directly to `dl/cross-entropy` for a differentiable training loss. The
+single-channel window operators use a positive stride, no padding and
+discard incomplete windows.
+
 ## Where the work runs
 
 - **CPU:** The default, including `:auto`. Use `(la/devices)` to inspect

@@ -2859,6 +2859,7 @@ test-version-policy:
 
 docs: $(BENDER_TARGET)
 	$(RUN) ./$(BENDER_TARGET) doc -o $(DOCS_OUT) $(DOCS_FLAGS)
+	$(PYTHON) -B tools/book-site.py "$(DOCS_OUT)"
 
 cheatsheet: $(BENDER_TARGET)
 	sh tools/build-cheatsheet.sh
@@ -2948,7 +2949,7 @@ install: $(BENDER_TARGET) $(BENDER_LIBRARY) $(BENDER_STATIC_LIBRARY) $(BENDER_VM
 	cp lib/bender/ml.ben lib/bender/ui.ben lib/bender/reader.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
 	mkdir -p '$(DESTDIR)$(BENDER_PATH)/bender/ml' '$(DESTDIR)$(BENDER_PATH)/bender/dl'
 	cp lib/bender/dl.ben '$(DESTDIR)$(BENDER_PATH)/bender/'
-	cp lib/bender/dl/tardigrad.ben '$(DESTDIR)$(BENDER_PATH)/bender/dl/'
+	cp lib/bender/dl/tardigrad.ben lib/bender/dl/layers.ben '$(DESTDIR)$(BENDER_PATH)/bender/dl/'
 	cp lib/bender/ml/*.ben '$(DESTDIR)$(BENDER_PATH)/bender/ml/'
 	cp lib/bender/math/linalg.ben '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	mkdir -p '$(DESTDIR)$(LIBDIR)'
@@ -3015,6 +3016,7 @@ uninstall:
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/math/linalg.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/ml/linear.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/metrics.ben' '$(DESTDIR)$(BENDER_PATH)/bender/ml/preprocessing.ben'
 	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/dl.ben' '$(DESTDIR)$(BENDER_PATH)/bender/dl/tardigrad.ben'
+	-rm -f '$(DESTDIR)$(BENDER_PATH)/bender/dl/layers.ben'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/dl'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/ml'
 	-rmdir '$(DESTDIR)$(BENDER_PATH)/bender/clj'
