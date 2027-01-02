@@ -3,7 +3,7 @@ import argparse
 import csv
 from hashlib import sha256
 import json
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 from statistics import geometric_mean, median
 
@@ -20,6 +20,16 @@ NAMES = ["FASTA", "Binary trees", "Mandelbrot", "Reverse complement", "K-nucleot
 VARIANTS = {"fasta": ["rust", "sbcl"], "k-nucleotide": ["rust", "clang2", "clang3"],
             "fannkuch": ["rust"], "regex-redux": KEYS[1:]}
 PHASES = [("main", "Main inputs"), ("small", "Small inputs")]
+TRIALS_HASH = "7c46aeaba50a070c47ed3ccef1ed55a1c00523cde07c88286df71e720bd07936"
+SESSIONS = {
+    "production": ("15a83767d", 10, 18), "alternate": ("15a83767d", 12, 8),
+    "repeat": ("15a83767d", 40, 4), "wider": ("faf4a7f2f", 12, 12),
+    "game-pairs": ("15a83767d", 24, 2), "recursive": ("912449b39", 30, 4),
+    "strides": ("4d3b44c91", 24, 2), "helpers": ("c9ddb52a8", 30, 2),
+}
+WORKLOADS = {"binarytrees": "Binary trees", "merkletrees": "Merkle trees", "nbody": "N-body",
+             "nsieve": "nsieve", "opensimplex": "OpenSimplex", "sha256": "SHA-256",
+             "hello": "Hello", "primes": "Primes", "fib": "Fibonacci", "tak": "Tak"}
 
 
 def panel(revision, digest, keys, rounds):
@@ -108,6 +118,92 @@ def aligned(programs):
         yield f"| {title} | Geometric mean change | — | — | — | {geometric_mean(ratios) - 1:+.2%} |"
 
 
+def ms(rows, arm):
+    return median(int(row[arm + "_ns"]) for row in rows) / 1e6
+
+
+def trials(programs):
+    raw = (ROOT / "bench/results/application-trials-2027-01.csv").read_text(encoding="utf-8")
+    if sha256(raw.encode()).hexdigest() != TRIALS_HASH:
+        raise ValueError("application trials changed")
+    sessions = {name: {} for name in SESSIONS}
+    launches = 0
+    for row in csv.DictReader(raw.splitlines()):
+        session = row["session"]
+        order = row["order"].split()
+        arms = [key[:-3] for key, v in row.items() if key.endswith("_ns") and v]
+        if (sorted(order) != sorted(arms) or any(int(row[a + "_ns"]) <= 0 for a in arms)
+                or row["revision"] != SESSIONS[session][0]):
+            raise ValueError(f"invalid launch record: {row}")
+        launches += len(arms)
+        group = row["program"], row["input"], int(row["workers"])
+        sessions[session].setdefault(group, []).append(row)
+    if launches != 3548:
+        raise ValueError("incomplete application trials")
+    for session, groups in sessions.items():
+        _, rounds, cases = SESSIONS[session]
+        if len(groups) != cases:
+            raise ValueError(f"{session}: missing cases")
+        for (name, size, workers), rows in groups.items():
+            digest, = {r["stdout_sha256"] for r in rows}
+            if [int(r["round"]) for r in rows] != list(range(1, rounds + 1)):
+                raise ValueError(f"{session}: incomplete rounds")
+            if size in ("main", "small"):
+                ref = programs[name][size]
+                if workers != 1 or digest != ref["stdout_sha256"]:
+                    raise ValueError(f"{session}: workload changed")
+                if session in ("production", "alternate"):
+                    keys, values = ((NATIVE, ref["median"]) if session == "production" else
+                                    (["bender", "rust", "aligned"], ref["aligned_median"]))
+                    for key, expected in zip(keys, values, strict=True):
+                        if not isclose(ms(rows, key), expected, rel_tol=0, abs_tol=1e-9):
+                            raise ValueError(f"{name} {size} {key}: median changed")
+    return sessions
+
+
+def repeat(groups):
+    yield "| Program | Size | Bender ms | Rust ms | Clang -O2 ms | Clang -O3 ms | Bender wins vs Rust |"
+    yield "|---|---|---:|---:|---:|---:|---:|"
+    for name, label in [("revcomp", "Reverse complement"), ("nbody", "N-body")]:
+        for phase, _ in PHASES:
+            rows = groups[name, phase, 1]
+            times = " | ".join(f"{ms(rows, a):,.3f}" for a in NATIVE)
+            wins = sum(int(r["bender_ns"]) < int(r["rust_ns"]) for r in rows)
+            yield f"| {label} | {phase.title()} | {times} | {wins}/{len(rows)} |"
+
+
+def workload(name, size, workers):
+    if name in ("primes", "fib"):
+        size = "below 2 million" if name == "primes" else "24 × fib(30)"
+        size += f", {workers} worker" + ("s" if workers != 1 else "")
+    elif name == "tak":
+        size = "(18, 12, 6) × 1,000"
+    elif name == "nbody":
+        size = {"main": "5 million", "small": "3 million", "8000000": "8 million"}[size] + " steps"
+    return WORKLOADS[name], size
+
+
+def wider(groups):
+    yield "| Workload | Input | Bender | Rust |"
+    yield "|---|---|---:|---:|"
+    for key in sorted(groups, key=lambda k: (list(WORKLOADS).index(k[0]), k[2])):
+        name, size = workload(*key)
+        rows = groups[key]
+        yield f"| {name} | {size} | {ms(rows, 'bender'):,.3f} | {ms(rows, 'rust'):,.3f} |"
+
+
+def experiments(sessions):
+    yield "| Revision | Workload | Input | Option | Default ms | Opt-in ms | Rust ms | Opt-in wins vs Rust |"
+    yield "|---|---|---|---|---:|---:|---:|---:|"
+    for session in ("game-pairs", "recursive", "strides", "helpers"):
+        for key, rows in sorted(sessions[session].items()):
+            name, size = workload(*key)
+            option, = set(rows[0]["order"].split()).intersection({"pairs", "integer", "both", "bounded"})
+            times = " | ".join(f"{ms(rows, a):,.3f}" for a in ["bender", option, "rust"])
+            wins = sum(int(r[option + "_ns"]) < int(r["rust_ns"]) for r in rows)
+            yield f"| {rows[0]['revision']} | {name} | {size} | {option} | {times} | {wins}/{len(rows)} |"
+
+
 def wave(game=False):
     yield "| Session | Runtime | Spawn ms | Handoff ms | Total ms | Process ms | Peak RSS MiB |"
     yield "|---|---|---:|---:|---:|---:|---:|"
@@ -144,6 +240,13 @@ def wave(game=False):
             spawn, handoff, total, wall, rss = [median(float(r[k]) for r in rows)
                 for k in ("spawn_ms", "wave_ms", "total_ms", "wall_ms", "peak_rss_bytes")]
             digits = 1 if game else 0
+            if session == "game-fibers":
+                label = {"go": "Go", "erlang": "Erlang", "rust-tokio": "Rust/Tokio",
+                         "bender-fibers-game-wpo": "Bender fibers, production WPO",
+                         "bender-fibers-native-aot": "Bender fibers, native AOT"}[name]
+                line = f"| {label} | {spawn:,.1f} | {handoff:,.1f} | {total:,.1f} | {wall:,.1f} |"
+                if line not in (ROOT / "README.md").read_text(encoding="utf-8").splitlines():
+                    raise ValueError(f"README wave row must match: {line}")
             yield (f"| {session} | {name} | {spawn:,.{digits}f} | {handoff:,.{digits}f} | {total:,.{digits}f} | "
                    f"{wall:,.1f} | {rss / 1048576:,.1f} |")
 
@@ -163,7 +266,10 @@ if __name__ == "__main__":
             for field in ("input", "stdout_sha256"):
                 if not new[n][phase][field] == old[n][phase][field] == previous[n][phase][field]:
                     raise ValueError(f"{n}: {field} changed")
+    samples = trials(new)
     blocks = {"comparisons": comparisons(new), "current": tables(new, NATIVE),
+              "repeat": repeat(samples["repeat"]), "wider": wider(samples["wider"]),
+              "experiments": experiments(samples),
               "aligned": aligned(new), "game-wave": wave(True), "wave": wave(),
               "previous": tables(previous, NATIVE, "Previous"),
               "earlier": tables(old, KEYS, "Earlier")}
@@ -178,7 +284,8 @@ if __name__ == "__main__":
     if args.check:
         if text != updated or text.count("| Program | Input |") != 6:
             raise SystemExit("Regenerate the tables with python3 bench/application_report.py --write")
-        print("Verified 96 current and 198 earlier medians, 140 wave trials, comparisons, means and ranks")
+        print("Verified 3,548 application trials, 96 current and 198 earlier Game medians, "
+              "140 wave trials, README times, comparisons, means and ranks")
     elif args.write:
         path.write_text(updated, encoding="utf-8")
     else:

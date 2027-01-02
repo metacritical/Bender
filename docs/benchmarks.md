@@ -5,7 +5,14 @@ finished ahead of Rust on **five of five comparable main inputs** and
 **three of five small inputs**. On the main spectral norm input, Bender
 took 608 ms and Rust took 1,159 ms. On small reverse complement, Rust
 took 11.0 ms and Bender took 12.1 ms. The [million-hop wave](#million-hop-trampoline-wave)
-shows a different performance profile: creating the fibers dominates Bender's time.
+measures a different task. Rust/Tokio led all ten rounds. With the same
+production WPO settings as the Game programs, Bender spent 1,328.5 ms
+building the chain and 476.0 ms passing the token.
+
+[Main inputs](#main-inputs) · [Small inputs](#small-inputs) ·
+[Million-hop trampoline](#million-hop-trampoline-wave) ·
+[Wider workloads](#wider-workloads) · [Compiler experiments](#compiler-experiments) ·
+[Download and verify](#check-the-results)
 
 ## Comparisons by language
 
@@ -77,13 +84,30 @@ Fannkuch visits 362,880 permutations at size 9 and 3,628,800 at size 10.
 The FASTA streams contain 2,440,090 and 4,066,745 bytes respectively.
 Comparing these times alone cannot isolate the effect of profile feedback.
 
+### Repeat with balanced input order
+
 Small reverse complement and N-body each won 4/10 paired rounds for
-Bender. A separate 40-round repeat balanced both input order and launch
-position. On small reverse complement, Bender took 11.852 ms and Rust
-11.727 ms (20/40 wins). On small N-body the medians were 121.271 and
-123.665 ms (29/40). Load was higher at 34.93–51.57. The repeat did
-not reproduce the earlier split by input order. It contributes no times
-to the tables above.
+Bender. In both cases, all four wins came when the small input ran
+second. A separate 40-round repeat balanced input order and launch
+position together. It reused the same binaries. All 800 timed launches
+and 20 warm-ups matched the expected output.
+
+<!-- repeat -->
+
+| Program | Size | Bender ms | Rust ms | Clang -O2 ms | Clang -O3 ms | Bender wins vs Rust |
+|---|---|---:|---:|---:|---:|---:|
+| Reverse complement | Main | 15.443 | 16.751 | 148.192 | 146.117 | 30/40 |
+| Reverse complement | Small | 11.852 | 11.727 | 90.168 | 90.229 | 20/40 |
+| N-body | Main | 195.941 | 206.416 | 252.735 | 250.844 | 35/40 |
+| N-body | Small | 121.271 | 123.665 | 153.205 | 153.984 | 29/40 |
+
+<!-- /repeat -->
+
+On small reverse complement, Bender won 10/20 rounds in each input
+order. On small N-body, it won 14/20 when the small input ran first
+and 15/20 when it ran second. The earlier split did not repeat.
+Load was higher at 34.93–51.57. These times stay separate from the
+nine-program results and their geometric means.
 
 ## Four alternate Rust implementations
 
@@ -226,6 +250,8 @@ Worker programs include thread startup and joining. Load peaked at 71.92,
 so these numbers identify areas to investigate. They are excluded from
 the Game rankings.
 
+<!-- wider -->
+
 | Workload | Input | Bender | Rust |
 |---|---|---:|---:|
 | Binary trees | 16 | 179.921 | 313.215 |
@@ -233,13 +259,53 @@ the Game rankings.
 | N-body | 8 million steps | 299.260 | 244.836 |
 | nsieve | 12 | 597.562 | 263.059 |
 | OpenSimplex | 16 | 337.353 | 211.744 |
-| SHA-256 | 400 | 1,296.512 | 206.402 |
+| SHA-256 | 400 | 1,296.511 | 206.402 |
 | Hello | default | 6.740 | 4.360 |
-| Primes | below 2 million, 1 worker | 152.447 | 91.864 |
+| Primes | below 2 million, 1 worker | 152.447 | 91.863 |
 | Primes | below 2 million, 12 workers | 36.470 | 19.996 |
 | Fibonacci | 24 × fib(30), 1 worker | 108.286 | 62.236 |
 | Fibonacci | 24 × fib(30), 12 workers | 25.856 | 13.466 |
-| Tak | (18, 12, 6) × 1,000 | 558.801 | 60.739 |
+| Tak | (18, 12, 6) × 1,000 | 558.801 | 60.738 |
+
+<!-- /wider -->
+
+## Compiler experiments
+
+Can a different compiler setting narrow those gaps? These four
+experiments used generated C with PGO, JIT and incremental reuse off.
+Read each row across: the default and opt-in builds share a revision,
+input and Rust comparison. Each time is a whole-process median in
+milliseconds. The wins column counts paired rounds. These settings
+remain experimental.
+
+<!-- experiments -->
+
+| Revision | Workload | Input | Option | Default ms | Opt-in ms | Rust ms | Opt-in wins vs Rust |
+|---|---|---|---|---:|---:|---:|---:|
+| 15a83767d | N-body | 5 million steps | pairs | 192.193 | 167.589 | 199.350 | 23/24 |
+| 15a83767d | N-body | 3 million steps | pairs | 118.488 | 104.218 | 121.024 | 22/24 |
+| 912449b39 | Fibonacci | 24 × fib(30), 1 worker | integer | 110.014 | 69.333 | 62.842 | 1/30 |
+| 912449b39 | Fibonacci | 24 × fib(30), 12 workers | integer | 27.038 | 20.766 | 14.148 | 1/30 |
+| 912449b39 | N-body | 8 million steps | pairs | 300.761 | 264.105 | 246.368 | 2/30 |
+| 912449b39 | Tak | (18, 12, 6) × 1,000 | integer | 563.209 | 62.976 | 61.324 | 7/30 |
+| 4d3b44c91 | nsieve | 10 | both | 144.408 | 68.638 | 45.669 | 0/24 |
+| 4d3b44c91 | nsieve | 12 | both | 594.736 | 331.448 | 267.313 | 0/24 |
+| c9ddb52a8 | Primes | below 2 million, 1 worker | bounded | 152.248 | 99.979 | 91.124 | 0/30 |
+| c9ddb52a8 | Primes | below 2 million, 12 workers | bounded | 35.240 | 27.345 | 21.816 | 1/30 |
+
+<!-- /experiments -->
+
+- **pairs** (`BENDER_WPO_ARRAY_PAIRS=1`) processes eligible array
+  operations in pairs. On Game N-body it led Rust at both sizes.
+  The eight-million-step workload uses a different Rust program and
+  arithmetic order, with a `2e-9` tolerance on printed energies.
+- **integer** (`BENDER_WPO_RECURSIVE_I32=1`) specializes recursive
+  calls with checked integer arguments. Tak fell from 563.209 to
+  62.976 ms; Rust still led at 61.324 ms.
+- **both** (`BENDER_WPO_BYTE_STRIDES=1`) combines byte stores and
+  searches in nsieve. **bounded** (`BENDER_WPO_HELPER_U32=1`) uses
+  bounded unsigned arithmetic in the prime divisor loop. Rust retained
+  lower medians on both workloads.
 
 See the [measurement notes](internals/application-measurements-15a83767d.md)
 for output tolerances, launch schedules, opt-in optimizations and their
@@ -347,10 +413,17 @@ and checking output digests.
 
 ## Check the results
 
-Download the [production medians and output hashes](../bench/results/applications-15a83767d.json).
+Download the [production medians and output hashes](../bench/results/applications-15a83767d.json)
+and [3,548 timed application launches](../bench/results/application-trials-2027-01.csv).
+The CSV has one row per program, input, worker count and round in each
+session. `order` lists the launch sequence. Each populated `_ns` column
+is a whole-process duration in nanoseconds. Blank cells mean that build
+was absent. Warm-ups are excluded. The separate wave CSVs above preserve
+all 140 timed launches with phase clocks, process time and peak memory.
+
 Run `python3 -B bench/application_report.py --check` from the checkout
-with Python 3.10+ to verify the Game tables, exclusions and wave medians.
-Use `--write` to regenerate them. Neither command runs a timed benchmark.
+with Python 3.10+ to verify the tables, exclusions and README wave times.
+Use `--write` to regenerate the guide tables. Neither command runs a timed benchmark.
 See [architecture](architecture.md) for how native code returns to the VM.
 
 Bender is a one-developer, AI-assisted project directed by Pankaj Doharey

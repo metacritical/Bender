@@ -25,6 +25,10 @@ tool and guides are AI-authored under the maintainer's direction.
 
 - [Getting started](getting-started.md): build Bender, run a script, use the
   REPL, compile to a standalone executable.
+- [Ways of the Bender](ways-of-the-bender.md): build and test a temperature
+  report in twelve lessons.
+- [Five ML tutorials](ml-tutorials.md): work with tensors, differentiate a
+  loss, fit a calibration line and train classifiers on the CPU.
 - [Bender cheat sheet](bender-cheatsheet.md): syntax, portable core, deployment,
   and numeric libraries at a glance.
 - [Clojure-style forms](clojure-style.md) and [core collections](clj-core.md):
@@ -81,7 +85,10 @@ Back-quoted names inside docstrings, such as `map`, link to their entries.
 
 The [application benchmarks](benchmarks.md) compare production Bender
 with optimized Rust and C at two input sizes. An earlier run also covers
-Common Lisp and Ruby. Each measurement includes startup and I/O.
+Common Lisp and Ruby. The [million-hop trampoline wave](benchmarks.md#million-hop-trampoline-wave)
+reports construction, handoff and process time for Bender, Rust/Tokio,
+Go and Erlang. The [compiler experiments](benchmarks.md#compiler-experiments)
+compare opt-in settings with the defaults on the same revision.
 The tables mark algorithm differences and show
 which programs can be ranked together. See [architecture](architecture.md)
 for the path from source to machine code and

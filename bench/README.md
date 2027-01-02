@@ -6,7 +6,15 @@ the [benchmark bytecode coverage gate](bytecode-coverage/README.md).
 See the [application benchmarks](../docs/benchmarks.md) for the current
 production comparison with C and Rust and the earlier multilingual session.
 `python3 bench/application_report.py --check` verifies the published
-Game medians and million-hop trials and recomputes the comparisons.
+Game medians, the README wave times and the million-hop trials. The
+[application CSV](results/application-trials-2027-01.csv) preserves
+3,548 timed launches in eight independent sessions. Each row contains
+one round, with exact process durations in nanoseconds, launch order,
+worker count and the shared output digest. `bender` is the default
+build for that session. `control` disables twelve production passes;
+`aligned` is the alternate Rust program. `clang2` and `clang3` are
+Clang at `-O2` and `-O3`. The opt-in columns and diagnostic controls
+are described in the [measurement notes](../docs/internals/application-measurements-15a83767d.md).
 See [the wave runner](cross-runtime/README.md#use-the-game-production-flags)
 for the production WPO command. `make test-stage1-report` also checks
 the [historical Stage 1 measurements](results/stage1-688345da3/README.md).

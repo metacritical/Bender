@@ -51,6 +51,7 @@ jobs:
             cmp "examples/ml/$program.ben" "build/site/$program.ben"
           done
           test -s build/site/applications-15a83767d.json
+          cmp bench/results/application-trials-2027-01.csv build/site/application-trials-2027-01.csv
           test -s build/site/wave-3d85e8dc6-refresh.csv
           test -s build/site/wave-3d85e8dc6-game-fibers.csv
           test -s build/site/wave-3d85e8dc6-game-actors.csv

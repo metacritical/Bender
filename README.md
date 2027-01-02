@@ -233,6 +233,8 @@ comparable main inputs** and **3/5 small inputs**. Geometric mean process
 time was 27.55% and 24.23% lower respectively. Bender led Clang `-O2`
 on seven of seven at both sizes, taking 49.05% and 41.22% less time.
 Rust led eleven of twelve in a separate [high-load screen](docs/benchmarks.md#wider-workloads).
+Download the [application trial data](bench/results/application-trials-2027-01.csv)
+or compare the [experimental compiler options](docs/benchmarks.md#compiler-experiments).
 
 The [million-hop trampoline wave](https://selfdotsend.com/Bender/g-benchmarks.html#million-hop-trampoline-wave)
 at `3d85e8dc6` measured how long it took to build a chain and pass one
