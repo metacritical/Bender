@@ -361,6 +361,18 @@ to control this one choice. `test-wpo-retain-i32` also compares 344,115
 cases in each endpoint mode, using lane 1 with variable lower bounds.
 AI-authored by OpenAI GPT-6.3 Astra.
 
+`BENDER_WPO_I32_PACKED_BANKS=1` additionally keeps a short source and the
+last successful destination in two NEON vectors between calls. Enable
+the retained caller and `BENDER_WPO_I32_BOUNDS=1` first. The caller
+must leave the destination alone and access the source only through
+proven rotations: save `src[L]`, copy `src[i+1]` to `src[i]` while
+`i < H`, and put the saved byte at `H`. `L` is a constant lane; `H` can
+vary. The source must have at most 16 cells, each an integer from 0
+through 255. An empty or refused rotation expands both vectors into
+the ordinary integer banks and continues there. A refused writer keeps
+the last successful destination. The switch is off by default.
+AI-authored by OpenAI GPT-6.3 Astra.
+
 On ARM64 or x86-64 macOS/Linux, `make NATIVE_EXECUTORS=1 test-wpo-retain-i32`
 checks the caller graph, actual commits, alias and width refusals and
 late overflow. The linked test limits the poll budget, checks all slots

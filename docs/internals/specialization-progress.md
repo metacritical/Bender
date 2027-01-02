@@ -1065,3 +1065,31 @@ to isolate lookup cost and reservation cost. In a development ARM64
 disassembly the caller had one possible cache fill instead of 34.
 Execution-time impact needs separate measurement. The retained path
 remains opt-in. AI-authored by OpenAI GPT-6.3 Astra.
+
+### Packed source rotations and staged writes (opt-in)
+
+`BENDER_WPO_I32_PACKED_BANKS=1` with bounded retained callers enables
+[rotation analysis](../../tools/wpo/packed-banks.ben) on little-endian
+ARM64 Clang. Each caller access to either array must be accounted for.
+The source read in the writer must feed just the full overwrite. For a
+pure copy with only an index phi, the packed writer sets the final index
+to the destination length, charges one latch per cell plus one poll per
+callable read, and executes the original exit comparison. Other copies
+keep the loop. Reversals still check their bounds and the 128-latch cap.
+
+The separate writer returns a vector, result and poll charge. Only after
+a successful reservation can they replace the previous result. A rotation
+from `L` through `H` charges `2 * (H - L)` polls in addition to the saved
+read, preserves the last shifted byte and index, and leaves a false test.
+The original shift runs if the range, latch budget or poll budget prevents
+batching. Both arrays are materialized before VM reentry.
+
+After a clean native build run `build/bender --no-jit
+test/suite-wpo-induction-bounds.ben`, `build/bender --no-jit
+test/suite-wpo-retain-i32.ben` and `make CC=clang NATIVE_EXECUTORS=1
+test-wpo-retain-i32`. The linked test compares all 2,520 budgets for a
+three-call example in both modes, including lengths 2 through 17, a
+nonzero rotation start, out-of-byte values, suspension, mutation and
+collection. The scalar control uses `-DBENDER_RETAIN_SCALAR`. A development
+disassembly of the separate writer showed no stack traffic. Profitability
+requires independent timings. AI-authored by OpenAI GPT-6.3 Astra.

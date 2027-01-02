@@ -1,0 +1,135 @@
+# Keep two byte arrays in registers between full writes. The destination
+# is unobserved until publication; the only source changes are rotations.
+# AI-authored by OpenAI GPT-6.3 Astra.
+(import ./packed-reverse :as reverse)
+(import ./slot-induction-bounds :as bounds)
+(import ./retain-batches :as batches)
+
+(defn- need [ok] (unless ok (error :packed-banks)))
+
+(defn- caller [proof narrow temps ranges flows]
+  (def {:candidate candidate :rows rows} proof)
+  (def [writer source] (candidate :args))
+  (def incoming (table (inc (candidate :call)) 1))
+  (each row (values rows)
+    (each pc (row :successors) (put incoming pc (inc (get incoming pc 0)))))
+  (def reads @{})
+  (def shifts @{})
+  (def covered @{})
+  (each pc (keys (ranges :guards))
+    (when-let [shift (batches/shift-plan proof narrow temps ranges pc)]
+      (when (and (= "decoded" (shift :from)) (= "decoded" (shift :to)))
+        # The original read of a[L] must supply the closing store, with
+        # no other path into the shift or that store. The interval proof
+        # already covers the backedge and all instructions in the body.
+        (def save (dec pc))
+        (def finish (+ pc 8))
+        (defn at [p k] (get-in rows [p k]))
+        (def [old recv lane] (at save :args))
+        (need (and (= 'calli (at save :op)) (= recv source) (<= 0 lane 15)
+                   (= [pc] (at save :successors)) (= 1 (incoming pc))
+                   (= 'ldi (at pc :op)) (= [(shift :i) lane] (at pc :args))
+                   (get-in ranges [:guards pc :limits source])
+                   (= [(+ pc 3) finish] (at (+ pc 2) :successors))
+                   (= 1 (incoming finish)) (= 'put (at finish :op))
+                   (= [source (shift :limit) old] (at finish :args))
+                   (= save (get-in flows [:stores finish]))
+                   (= [(inc finish)] (at finish :successors))
+                   (not (get-in ranges [:guards finish]))))
+        (put reads save lane)
+        (put shifts pc (assoc shift :lane lane :flag (first (at (inc pc) :args))))
+        (each p [save (+ pc 4) (+ pc 5) finish] (put covered p true)))))
+  (need (not (empty? shifts)))
+  # Other receivers already have per-invocation disjointness checks.
+  # Reject even a single unaccounted read or write of either array.
+  (eachp [pc row] rows
+    (def [a b] (row :args))
+    (def op (row :op))
+    (when (or (and (has-value? '[put puti] op) (has-value? [writer source] a))
+              (and (has-value? '[call1 calli] op) (not (row :negation))
+                   (has-value? [writer source] b)))
+      (need (covered pc))))
+  {:reads reads :shifts shifts})
+
+(defn select [proof narrow temps ranges flows writer full]
+  (try
+    (do
+      (def p (assoc writer :retain-i32 true))
+      (def variant (reverse/select p full (bounds/select p full)))
+      (need (get variant :copy-only))
+      (caller proof narrow temps ranges flows))
+    ([_] nil)))
+
+(defn begin [out src]
+  (out reverse/guard)
+  (out "  /* Retained packed banks: the decoded prefix is padded to 16. */")
+  (out "  uint8_t bytes[16];")
+  (out "  uint32_t bits = 0;")
+  (out "  for (int i = 0; i < 16; ++i) { bits |= (uint32_t)decoded[i]; bytes[i] = (uint8_t)decoded[i]; }")
+  (out "  int packed = " src "->count <= 16 && bits <= 255u;")
+  (out "  uint8x16_t source = vld1q_u8(bytes), last = source;")
+  (out "#endif"))
+
+(defn invoke [out fn-name dest src]
+  (out reverse/guard)
+  (out "  if (packed) {")
+  (out "    uint8x16_t staged;")
+  (out "    if (!" fn-name "_retained_packed(" dest ", " src
+       ", &ticks, &result, source, &staged) || !NX_RETAIN_ROOM(ticks)) goto publish;")
+  (out "    last = staged;")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n    ++nx_retained_packed;\n#endif")
+  (out "  } else")
+  (out "#endif"))
+
+(defn load [out lane]
+  (out reverse/guard)
+  (out "  if (packed) value = vgetq_lane_u8(source, " lane "); else")
+  (out "#endif")
+  (out "    value = decoded[index];"))
+
+(defn- expand [out]
+  # One-way conversion, including a partially paid caller. Only a
+  # successful writer has a destination to publish.
+  (out "    vst1q_u8(bytes, source);")
+  (out "    for (int i = 0; i < 16; ++i) decoded[i] = bytes[i];")
+  (out "    if (active >= 0) {")
+  (out "      vst1q_u8(bytes, last);")
+  (out "      for (int i = 0; i < 16; ++i) banks[active][i] = bytes[i];")
+  (out "    }"))
+
+(defn finish [out]
+  (out reverse/guard)
+  (out "  if (packed) {")
+  (expand out)
+  (out "  }\n#endif"))
+
+(defn rotate [out shift window]
+  # N = hi-L, so indices in [L, hi) increase by one and hi reads L.
+  # The guarded scalar loop owns empty, backwards and refused intervals.
+  # Restore the last loop temporaries before assigning the final test.
+  (def {:pc pc :i i :limit limit :key idx :value v :lane lane :flag flag} shift)
+  (def hi (string "idx_" limit))
+  (out reverse/guard)
+  (out "  if (packed) {")
+  (out "    if (" hi " > " lane ") {")
+  (out "      int32_t n = " hi " - " lane ";")
+  (out "      if (edges + (unsigned)n <= 4096 && " (batches/room window "2 * n") ") {")
+  (out "        edges += (unsigned)n;")
+  (batches/consume out window "2 * n")
+  (out "        uint8x16_t stop = vdupq_n_u8((uint8_t)" hi ");")
+  (out "        uint8x16_t start = vdupq_n_u8(" lane ");")
+  (out "        const uint8x16_t ramp = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};")
+  (out "        uint8x16_t move = vandq_u8(vcgeq_u8(ramp, start), vcltq_u8(ramp, stop));")
+  (out "        uint8x16_t order = vbslq_u8(vceqq_u8(ramp, stop), start, vsubq_u8(ramp, move));")
+  (out "        temp_" (+ pc 3) " = " hi ";")
+  (out "        temp_" (+ pc 4) " = vgetq_lane_u8(vqtbl1q_u8(source, stop), 0);")
+  (out "        source = vqtbl1q_u8(source, order); dirty = 1;")
+  (out "        idx_" i " = " hi ";")
+  (out "        s[" idx "] = s[" i "] = bender_wrap_integer(" hi ");")
+  (out "        s[" v "] = bender_wrap_integer(temp_" (+ pc 4) ");")
+  (out "        s[" flag "] = bender_wrap_false();")
+  (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n        ++nx_retained_shifts; ++nx_retained_rotations;\n#endif")
+  (out "        goto r" (+ pc 9) ";")
+  (out "      }\n    }")
+  (expand out)
+  (out "    packed = 0;\n  }\n#endif"))

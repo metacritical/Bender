@@ -3,6 +3,7 @@
 # boundary. AI-authored by OpenAI GPT-6.3 Astra.
 (import ./cfg)
 (import ./retain-batches :as batches)
+(import ./packed-banks :as banks)
 (import ../native-unboxed-forward :as forward)
 (import ../native-unboxed-full-write :as fill)
 (import ../bytecode-compat :as bc)
@@ -248,7 +249,7 @@
 #ifdef BENDER_WPO_UNBOXED_PROBE
 static BENDER_THREAD_LOCAL uint64_t nx_retained_regions, nx_retained_calls;
 static BENDER_THREAD_LOCAL uint64_t nx_retained_updates, nx_retained_shifts;
-static BENDER_THREAD_LOCAL uint64_t nx_retained_packed, nx_retained_windows;
+static BENDER_THREAD_LOCAL uint64_t nx_retained_packed, nx_retained_windows, nx_retained_rotations;
 static void __attribute__((destructor)) nx_retained_report(void) {
   fprintf(stderr, "wpo-retained regions=%" PRIu64 " calls=%" PRIu64 "\n",
           nx_retained_regions, nx_retained_calls);
@@ -256,6 +257,7 @@ static void __attribute__((destructor)) nx_retained_report(void) {
           nx_retained_updates, nx_retained_shifts);
   fprintf(stderr, "wpo-retained packed=%" PRIu64 "\n", nx_retained_packed);
   fprintf(stderr, "wpo-retained windows=%" PRIu64 "\n", nx_retained_windows);
+  fprintf(stderr, "wpo-retained rotations=%" PRIu64 "\n", nx_retained_rotations);
 }
 #endif
 static inline int nx_retained_number(Bender value) {
@@ -280,7 +282,7 @@ static inline double nx_retained_operand(Bender value) {
 }
 ```)
 
-(defn- emit-region [line name proof]
+(defn- emit-region [line name proof writer-plan full]
   (def {:candidate candidate :rows rows :receivers receivers :exits exits} proof)
   (def {:start start :call call :load load :callee callee :dst dst :site site :args args} candidate)
   (def [writer source] args)
@@ -295,6 +297,9 @@ static inline double nx_retained_operand(Bender value) {
   (def flows (if (empty? narrow) {:reads {} :stores {}} (read-values proof narrow temps)))
   (def carried (merge @{} temps (flows :reads)))
   (def window (batches/window-plan proof narrow carried ranges))
+  (def packed (when (and (= "1" (os/getenv "BENDER_WPO_I32_PACKED_BANKS"))
+                         (not (empty? (ranges :guards))))
+                (banks/select proof narrow temps ranges flows writer-plan full)))
   (def aux (get window :array))
   (defn iv [s] (string "idx_" s))
   (out "NX_WPO_UNBOXED_NOINLINE static int32_t " name
@@ -334,12 +339,14 @@ static inline double nx_retained_operand(Bender value) {
   (out "    if (!nx_i32_decode(" src "->data[i].u64, &decoded[i])) return " start ";")
   (batches/borrow out start)
   (when window (batches/begin out window start (proof :slots)))
+  (when packed (banks/begin out src))
   (out "#ifdef BENDER_WPO_UNBOXED_PROBE\n  ++nx_retained_regions;\n#endif")
   (out "r" start ":;")
   (when window (batches/settle out))
   (out "  resume = " start ";")
   (when (= 'ldu (load :op))
     (out "  if (binding->u64 != callee.u64) goto publish;"))
+  (when packed (banks/invoke out (site :fn) dest src))
   (out "  if (!" (site :fn) "_retained(" dest ", " src
        ", banks[active == 0], decoded, cache, &ticks, &result)) goto publish;")
   (out "  NX_RETAIN_CONSUME(ticks);")
@@ -414,6 +421,8 @@ static inline double nx_retained_operand(Bender value) {
           (batches/emit-update out change window))
         (poll)
         (cond
+          (get-in packed [:reads pc])
+          (do (banks/load out (get-in packed [:reads pc])) (integer "value"))
           (= b source) (integer "decoded[index]")
           (= b writer) (integer "banks[active][index]")
           (= b aux) (assign "aux_ok ? bender_wrap_integer(aux[index]) : " (array-name b) "->data[index]")
@@ -440,12 +449,15 @@ static inline double nx_retained_operand(Bender value) {
       (each receiver (sort (keys (guard :limits)))
         (out "      || " hi (if ((guard :limits) receiver) " >= " " > ") (array-name receiver) "->count"))
       (out "     )) { resume = " (inc pc) "; goto publish; }")
+      (when-let [rotation (get-in packed [:shifts pc])]
+        (banks/rotate out rotation window))
       (when-let [shift (batches/shift-plan proof narrow temps ranges pc)]
         (batches/emit-shift out shift window)))
     (out "  goto r" (first succ) ";"))
   (each pc (sort (keys exits)) (out "r" pc ": resume = " pc "; goto publish;"))
   (out "publish:")
   (when window (batches/finish out window))
+  (when packed (banks/finish out))
   (out "  if (dirty) for (int32_t i = 0; i < " src "->count; ++i)")
   (out "    " src "->data[i] = bender_wrap_integer(decoded[i]);")
   (out "  if (active >= 0) for (int32_t i = 0; i < " dest "->count; ++i)")
@@ -476,6 +488,6 @@ static inline double nx_retained_operand(Bender value) {
           ((body :emit) line (string name "_retained") (assoc (body :length-plan) :retain-i32 true))
           (put emitted name true))
         (def region (string "nx_retain_" id "_" start))
-        (emit-region line region proof)
+        (emit-region line region proof (body :length-plan) full)
         (put per (candidate :call) (assoc site :retained region)))))
   (unless (empty? emitted) (line "#undef NX_RETAIN_ROOM\n#undef NX_RETAIN_CONSUME\n#undef NX_RETAIN_VIEW\n#endif")))

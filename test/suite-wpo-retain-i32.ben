@@ -5,6 +5,9 @@
 (import ../tools/native-unboxed-forward :as forward)
 (import ../tools/wpo/retain-i32 :as retain)
 (import ../tools/wpo/retain-batches :as batches)
+(import ../tools/wpo/packed-banks :as banks)
+(import ../tools/wpo/slot-storage-i32 :as signed)
+(import ../tools/native-unboxed-full-write :as full)
 (start-suite)
 
 # Independent entry, clobbers, backedges and multiple reaching loads.
@@ -77,6 +80,44 @@
 (each [pc field x] [[7 :args [8 2 7]] [7 :negation true] [7 :args [8 1 4]]
                     [8 :args [0 4 7]] [9 :args [4 4 2]] [10 :successors [5]]]
   (assert (nil? (shift (assoc interval-rows pc (assoc (interval-rows pc) field x))))))
+
+# A packed caller needs a saved byte, an inclusive bound and the matching
+# closing store. Reject unaccounted array uses even when the rotation
+# itself is valid. AI-authored by OpenAI GPT-6.3 Astra.
+(defn reversed-copy [dst src]
+  (def n (length dst))
+  (for i 0 n (put dst i (src i)))
+  (var i 0) (var j (dst 0))
+  (while (< i j)
+    (def t (dst i)) (put dst i (dst j)) (put dst j t) (++ i) (-- j))
+  i)
+(def reversed-plan (assoc (signed/plan-write (disasm reversed-copy)) :loop true))
+(def rotation-rows
+  (assoc interval-rows
+         2 {:op 'calli :args [9 1 0] :defs [9] :successors [3]}
+         8 (assoc (interval-rows 8) :args [1 4 8] :uses [1 4 8])
+         11 {:op 'put :args [1 5 9] :uses [1 5 9] :defs [] :successors [12]}))
+(defn rotation [rows &opt guards]
+  (def proof {:candidate {:call 1 :args [0 1]} :rows rows})
+  (def narrow {4 :local 5 :guard})
+  (def temps {6 7 7 8})
+  (banks/select proof narrow temps (or guards (retain/intervals proof narrow temps))
+                (retain/read-values proof narrow temps) reversed-plan (full/prove reversed-plan)))
+(assert (= 0 (get-in (rotation rotation-rows) [:shifts 3 :lane])))
+(each lane [1 7 15 16]
+  (def pick (rotation (assoc rotation-rows 2 (assoc (rotation-rows 2) :args [9 1 lane])
+                                           3 (assoc (rotation-rows 3) :args [4 lane]))))
+  (assert (= (if (< lane 16) lane nil) (get-in pick [:reads 2]))))
+(each [pc k x] [[2 :args [9 1 2]] [2 :args [9 0 0]] [2 :op 'call1]
+                [3 :args [4 1]] [7 :args [8 0 7]] [8 :args [0 4 8]]
+                [8 :defs [9]] [11 :args [1 5 8]] [11 :args [1 4 9]] [11 :op 'puti]]
+  (assert (nil? (rotation (assoc rotation-rows pc (assoc (rotation-rows pc) k x))))))
+(each more [{:op 'jmp :defs [] :successors [3]} {:op 'jmp :defs [] :successors [11]}
+            {:op 'calli :args [7 0 0] :defs [7] :successors [13]}
+            {:op 'puti :args [1 8 1] :defs [] :uses [1 8] :successors [13]}]
+  (assert (nil? (rotation (assoc rotation-rows 12 more)))))
+(def r-interval (interval-test rotation-rows 1))
+(assert (nil? (rotation rotation-rows (assoc-in r-interval [:guards 3 :limits 1] false))))
 (def change-rows
   {9 {:op 'call1 :args [9 2 3] :successors [10]}
    10 {:op 'subim :args [8 9 1] :successors [11]}

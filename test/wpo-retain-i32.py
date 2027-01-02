@@ -17,6 +17,7 @@ COUNTS = re.compile(rb"^wpo-retained regions=(\d+) calls=(\d+)$", re.M)
 BATCHES = re.compile(rb"^wpo-retained updates=(\d+) shifts=(\d+)$", re.M)
 PACKED = re.compile(rb"^wpo-retained packed=(\d+)$", re.M)
 WINDOWS = re.compile(rb"^wpo-retained windows=(\d+)$", re.M)
+ROTATIONS = re.compile(rb"^wpo-retained rotations=(\d+)$", re.M)
 PROGRAM = """(defn adjust [dest src]
   (def n (length dest))
   (for i 0 n (put dest i (src i)))
@@ -57,12 +58,13 @@ def qualify(work):
             raise RuntimeError((argv, p.returncode, p.stdout[-500:], p.stderr[-2200:]))
         return p
 
-    def compile_program(name, source, barrier=False, bounds=False):
+    def compile_program(name, source, barrier=False, bounds=False, banks=False):
         image = work / name
         native = work / (name + "-native/native.c")
         if not barrier:
             run(CLI, "--aot", source, "--native", "--no-auto-pgo", "--no-jit", "-c", "-o", image,
-                BENDER_WPO_I32_BOUNDS="1" if bounds else "0")
+                 BENDER_WPO_I32_BOUNDS="1" if bounds else "0",
+                 BENDER_WPO_I32_PACKED_BANKS="1" if banks else "0")
         if bounds:
             assert "int32_t idx_" in native.read_text() and "/* WPO i32 induction bounds */" in native.read_text()
         assert re.search(r"next = nx_retain_\d+_\d+\(", native.read_text())
@@ -178,6 +180,49 @@ def qualify(work):
         assert hits_with_bounds > 0, n
         assert compare(bounded,[n],expected,BENDER_NATIVE_FORCE_DEOPT="1") == (0,0)
     print("permutation: regions",regions,"commits",hits,"full-barrier fallback passed")
+
+    # A separate source and a nonzero rotation start exercise both
+    # materialization and the one-way scalar exit. AI-authored by OpenAI GPT-6.3 Astra.
+    assert "Retained packed banks:" not in code
+    vectors = compile_program("vectors", GAME / "fannkuch.ben", bounds=True, banks=True)
+    code = (work / "vectors-native/native.c").read_text()
+    assert "Retained packed banks:" in code and "vqtbl1q_u8(source, order)" in code
+    assert "Packed copy: all source bytes already in lanes." in code
+    assert "source, &staged) || !NX_RETAIN_ROOM(ticks)" in code
+    for opts in ({}, {"BENDER_TIMESLICE": "1", "BENDER_QUANTUM_REFILL": "0"},
+                 {"BENDER_NATIVE_FORCE_DEOPT": "1"}, {"BENDER_HEAP_VERIFY": "1", "BENDER_GC_VERIFY": "1"}):
+        r = run(vectors, "7", **opts)
+        assert r.stdout == oracle
+        rotations = int(ROTATIONS.findall(r.stderr)[0])
+        if not opts and packed:
+            assert rotations == int(shifts)
+        if "BENDER_NATIVE_FORCE_DEOPT" in opts:
+            assert rotations == 0
+    rotation = work / "rotation.ben"
+    rotation.write_text("""(defn adjust [dst src]
+  (def n (length dst))
+  (for i 0 n (put dst i (src i)))
+  (var i 0) (var j (dst 0))
+  (while (< i j)
+    (def t (dst i)) (put dst i (dst j)) (put dst j t) (++ i) (-- j))
+  (def v (dst 0)) v)
+(defn process [dst src limit]
+  (var total 0) (var i 0)
+  (for pass 0 3
+    (+= total (adjust dst src))
+    (def old (src 1))
+    (set i 1)
+    (while (< i limit)
+      (put src i (src (+ i 1)))
+      (++ i))
+    (put src limit old))
+  total)
+(print (process @[0 0 0 0] @[3 0 1 2] 3))
+""")
+    compile_program("rotation", rotation, bounds=True, banks=True)
+    assert "Retained packed banks:" in (work / "rotation-native/native.c").read_text()
+    for extra in ([], ["-DBENDER_RETAIN_SCALAR"]):
+        check_linked("rotation", rotation.read_text().split("(print (process")[0], ["-DROTATION", *extra])
 
     # An independent interval, arbitrary bytes, and both induction values
     # in the return expression. AI-authored by OpenAI GPT-6.3 Astra.
